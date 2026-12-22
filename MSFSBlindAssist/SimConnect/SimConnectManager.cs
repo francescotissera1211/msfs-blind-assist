@@ -1018,11 +1018,45 @@ public partial class SimConnectManager
         }
     }
 
-    private void ReconnectTimer_Tick(object? sender, EventArgs e)
+    private bool _askingForSim;
+
+    // Every 5 seconds while there is no connection. Opening SimConnect with no simulator running takes about 0.4 s to
+    // fail, and on the UI thread that froze the window: every 5 seconds the lists and panels did not answer the
+    // screen reader (measured 2026-12-22: an arrow key's speech 400 ms late instead of 22). So a throwaway connection
+    // asks first, off the UI thread, and Connect runs only once a simulator has answered.
+    private async void ReconnectTimer_Tick(object? sender, EventArgs e)
     {
-        if (!IsConnected)
+        if (IsConnected || _askingForSim) return;
+        _askingForSim = true;
+        bool answered;
+        try
         {
-            Connect();
+            answered = await Task.Run(SimulatorAnswers);
+        }
+        finally
+        {
+            _askingForSim = false;
+        }
+        // The timer is stopped while Disconnect cleans up, and for good at shutdown.
+        if (answered && !IsConnected && reconnectTimer.Enabled) Connect();
+    }
+
+    private static bool SimulatorAnswers()
+    {
+        try
+        {
+            using var probe = new Microsoft.FlightSimulator.SimConnect.SimConnect("FBWBA probe", IntPtr.Zero, 0, null, 0);
+            return true;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // Not "no simulator": Connect says what is wrong.
+            Log.Debug("SimConnect", $"Probe failed: {ex.GetType().Name}: {ex.Message}");
+            return true;
         }
     }
 
