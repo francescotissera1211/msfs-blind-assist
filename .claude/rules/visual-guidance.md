@@ -1,5 +1,7 @@
 ---
 paths:
+  - "MSFSBlindAssist/Services/HandFlyAutoEnd.cs"
+  - "tests/MSFSBlindAssist.Tests/HandFlyAutoEndTests.cs"
   - "MSFSBlindAssist/Services/VisualGuidance*.cs"
   - "MSFSBlindAssist/Services/HandFlyManager.cs"
   - "MSFSBlindAssist/Services/LiftoffHandoffBreadcrumb.cs"

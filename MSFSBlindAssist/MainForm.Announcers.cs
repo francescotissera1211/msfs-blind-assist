@@ -1216,6 +1216,7 @@ public partial class MainForm
                 hotkeyManager.ExitOutputHotkeyMode();
 
                 handFlyManager.Toggle();                // "Hand fly mode active" (clipped below)
+                _handFlyAutoEnd.Started();
             }
 
             // The Toggles AnnounceImmediate, and AnnounceImmediate interrupts — so speak
