@@ -106,7 +106,12 @@ public partial class SimConnectManager
         bool was = _simState.FlightRunning;
         _simState.OnCameraState(state);
         if (_simState.FlightRunning != was)
+        {
             Log.Debug("SimConnect", $"Camera state {state}: a flight {(was ? "no longer runs" : "runs")}");
+            // AircraftLoaded can come before the new aircraft's title does: ask once more as its flight begins.
+            if (!was)
+                RequestAircraftInfo();
+        }
     }
 
     private void ProcessSimRate(double rate)

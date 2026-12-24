@@ -193,7 +193,7 @@ public partial class SimConnectManager
     // Connection state
     public bool IsConnected { get; private set; }
     public bool IsFullyConnected { get; private set; } // Set to true after aircraft detection completes
-    public double AircraftWingSpan { get; private set; } // Wing span in feet, populated on connect
+    public double AircraftWingSpan { get; private set; } // Wing span in feet, taken on connect and as another aircraft loads
 
     /// <summary>
     /// GSX's own <c>L:FSDT_GSX_COUATL_STARTED</c>, read over the main SimConnect
@@ -448,6 +448,7 @@ public partial class SimConnectManager
     // Aircraft connection announcement - wait for both aircraft info and ATC data
     private AircraftInfo? pendingAircraftInfo = null;
     private bool atcDataReceived = false;
+    private string _identityAtcModel = "";   // the ATC MODEL the identity was last taken with (TakeIdentity)
 
     // Simulator version detection
     public string DetectedSimulatorVersion { get; private set; } = "Unknown";

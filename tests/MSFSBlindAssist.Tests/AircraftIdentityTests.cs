@@ -1,0 +1,31 @@
+using MSFSBlindAssist.Aircraft;
+using MSFSBlindAssist.SimConnect;
+
+namespace MSFSBlindAssist.Tests;
+
+/// <summary>[SIM-23]: another aircraft loaded in the running sim is taken (its wing span judges the stands, its type
+/// docking's door), a repeated answer is not.</summary>
+public class AircraftIdentityTests
+{
+    private const string A350 = "A350-900 (Default Cabin)";
+
+    [Theory]
+    [InlineData(A350, "A350-900", 212.4, false)]              // the same answer again
+    [InlineData(" " + A350 + " ", "A350-900", 212.43, false)] // as read, before trimming; a rounding
+    [InlineData("XCub Asobo", "ATCCOM.AC_MODEL_CC19.0.text", 34.3, true)]
+    [InlineData("A350-900 (ULR)", "A350-900", 212.4, true)]
+    [InlineData(A350, "A350-900", 209, true)]
+    [InlineData(A350, "A35K", 212.4, true)]
+    [InlineData("", "A35K", 0, false)]                        // mid-load: no title, no aircraft
+    [InlineData(null, "", 0, false)]
+    public void Another_aircraft_is_told_by_title_model_or_span(string? title, string model, double span, bool another) =>
+        Assert.Equal(another, SimConnectManager.IsAnotherAircraft(A350, "A350-900", 212.4, title, model, span));
+
+    [Theory]
+    [InlineData(true, A350, true)]
+    [InlineData(true, "XCub Asobo", false)]
+    [InlineData(false, A350, false)]
+    [InlineData(true, "", false)]
+    public void The_a350s_own_alarms_belong_to_a_flight_in_it(bool flight, string title, bool watched) =>
+        Assert.Equal(watched, IniBuildsA350Definition.InA350Flight(flight, title));
+}

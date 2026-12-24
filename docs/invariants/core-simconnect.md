@@ -55,3 +55,13 @@ At the MSFS 2024 main menu and on its world map "Sim" stays 1 and the title stay
 With "Sim" alone, a pilot who left an iniBuilds A350 flight for the main menu was told 10 seconds later "A350 module stopped responding: its displays and controls no longer work", and after 30 more that the A350 was not found in the simulator: the module was gone, but its last heartbeat and a running clock were still served.
 
 The pause, slew and sim-rate speech stays gated by "Sim" only ([SIM-21]): the camera changes and the "Sim" events of a flight load do not arrive in a fixed order. `CAMERA STATE` is requested on change under its own id (`REQUEST_CAMERA_STATE`), apart from the one-shot camera read's rotating range 341-348.
+
+## SIM-23
+
+- The aircraft's title, ATC model and wing span are taken again when another aircraft loads (`SimConnectManager.TryAnnounceConnection`, `TakeIdentity`), silently and without the connect pipeline, and asked for once more as its flight begins (`ProcessCameraState`).
+
+`AircraftLoaded` has always asked for them again. Since the duplicate-answer guard of the connect pipeline (the stalled-load fix), the answers were dropped once the connection was complete, so everything that goes by the aircraft kept the first one's for the whole session: the stand list's fit and the teleport list (wing span), docking's door side (type), the ground-traffic hull (title, type, span), the BlueBird 757's variant (title).
+
+Found on 2026-12-24: MSFS 2024's World Photographer loads its own aircraft (an X Cub) while the A350's profile stays. The title still said A350, so the pilot heard "A350 module stopped responding" and "A350 displays cannot be read". The A350's watchdog and its display words now ask `IniBuildsA350Definition.InA350Flight`: a flight runs AND the title is the A350's.
+
+The title and the ATC model are two answers taken as a pair: once connected, `RequestAircraftInfo` forgets a half pair a load left, or the old title could go with the new model.

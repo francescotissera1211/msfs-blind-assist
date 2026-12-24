@@ -1310,23 +1310,26 @@ public partial class SimConnectManager
         // responses used to re-satisfy both flags and re-run the WHOLE connect pipeline
         // (duplicate "Connected to ..." announce, PMDG data-manager re-init, a fresh
         // 5 s announce blackout). IsFullyConnected is reset only in Disconnect().
-        if (IsFullyConnected)
-        {
-            pendingAircraftInfo = null;
-            atcDataReceived = false;
+        // Another aircraft loaded since is taken silently (TakeIdentity), without that pipeline: the
+        // stand list's fit, docking's door side and the own hull go by it ([SIM-23]).
+
+        // Nothing until both the aircraft info AND the ATC data are in
+        if (pendingAircraftInfo is not { } info || !atcDataReceived)
             return;
-        }
+        pendingAircraftInfo = null;
+        atcDataReceived = false;
 
-        // Only announce when we have both aircraft info AND ATC data
-        if (pendingAircraftInfo.HasValue && atcDataReceived)
-        {
-            CheckAircraftType(pendingAircraftInfo.Value);
-
-            // Reset flags for potential reconnection
-            pendingAircraftInfo = null;
-            atcDataReceived = false;
-        }
+        if (!IsFullyConnected)
+            CheckAircraftType(info);
+        else if (IsAnotherAircraft(currentAircraftTitle, _identityAtcModel, AircraftWingSpan, info.title, currentAircraftAtcModel, info.wingSpan))
+            TakeIdentity(info);
     }
+
+    /// <summary>Whether an answer names another aircraft than the one taken: its title, model or wing span differs. An
+    /// answer without a title comes mid-load and names none.</summary>
+    internal static bool IsAnotherAircraft(string title, string atcModel, double wingSpan, string? newTitle, string newAtcModel, double newWingSpan) =>
+        !string.IsNullOrWhiteSpace(newTitle)
+        && (newTitle.Trim() != title || newAtcModel != atcModel || Math.Abs(newWingSpan - wingSpan) > 0.1);
 
     /// <summary>
     /// Extracts an ICAO type designator from the raw ATC MODEL simvar value.
@@ -1391,9 +1394,6 @@ public partial class SimConnectManager
         }
         // Priority 3: No identification available (just show aircraft type)
 
-        // Store aircraft dimensions
-        AircraftWingSpan = info.wingSpan;
-
         // Announce full aircraft title with ATC identification
         ConnectionStatusChanged?.Invoke(this, $"Connected to {info.title}{identification}");
         wasConnected = true; // Mark that we're now successfully connected
@@ -1408,6 +1408,26 @@ public partial class SimConnectManager
         // This is the earliest reliable moment to enumerate them.
         RequestEnumerateInputEvents();
 
+        TakeIdentity(info);
+
+        // Log whether this is the expected FBW A32NX aircraft
+        if (info.title?.Contains("A32NX") == true || info.title?.Contains("A320") == true)
+        {
+            Log.Debug("SimConnect", $"Successfully connected to FBW A32NX{identification}");
+        }
+        else
+        {
+            Log.Debug("SimConnect", $"Connected to {info.title}{identification} - not FBW A32NX");
+        }
+    }
+
+    /// <summary>Takes the aircraft's title, wing span and type, and publishes the type: at the connection, and again when
+    /// another aircraft is loaded in the running sim.</summary>
+    private void TakeIdentity(AircraftInfo info)
+    {
+        AircraftWingSpan = info.wingSpan;
+        _identityAtcModel = currentAircraftAtcModel;
+
         // Capture the TITLE simvar so the aircraft.cfg catalog fallback (below) can map it to
         // an ICAO when the ATC MODEL doesn't resolve. info.title is the [FLTSIM.N] title.
         currentAircraftTitle = info.title?.Trim() ?? "";
@@ -1416,7 +1436,7 @@ public partial class SimConnectManager
         // can look up per-aircraft door offsets from GSX gsx.cfg files.
         string icao = ExtractIcaoFromAtcModel(currentAircraftAtcModel);
         CurrentAircraftIcaoType = icao;
-        Log.Debug("SimConnect", $"ATC MODEL raw='{currentAircraftAtcModel}' → ICAO='{icao}'");
+        Log.Debug("SimConnect", $"Aircraft '{currentAircraftTitle}': ATC MODEL raw='{currentAircraftAtcModel}' → ICAO='{icao}'");
 
         // FALLBACK: only when the ATC MODEL gave us nothing usable (rare add-on with no clean
         // ATC model), try the universal aircraft.cfg catalog by TITLE. The common case (ATC
@@ -1429,16 +1449,6 @@ public partial class SimConnectManager
         catch { /* never propagate log failures */ }
 
         AircraftIcaoTypeDetected?.Invoke(this, icao);
-
-        // Log whether this is the expected FBW A32NX aircraft
-        if (info.title?.Contains("A32NX") == true || info.title?.Contains("A320") == true)
-        {
-            Log.Debug("SimConnect", $"Successfully connected to FBW A32NX{identification}");
-        }
-        else
-        {
-            Log.Debug("SimConnect", $"Connected to {info.title}{identification} - not FBW A32NX");
-        }
     }
 
     /// <summary>
