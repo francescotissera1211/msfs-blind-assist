@@ -151,7 +151,10 @@ public static class A350GroundDisplays
             var (head, tail) = A350NdMap.TrafficWords(ident, capture.Shapes, figure);
             trafficLines.Add($"Traffic {head}{tail}, {traffic.Colour}");
         }
-        Field("Ground speed", c => c.Colour == "green" && Math.Abs(c.Y - 35) <= 8 && (Math.Abs(c.X - 122) <= 12 || Math.Abs(c.X - 64) <= 12));
+        // The figures at the top are drawn at whole pixels in their places; a waypoint's label passing there is not (MOBUL at 66.5, 33.4 stood in
+        // the ground speed on the take-off run, 2026-12-24), as with the TO waypoint's block below.
+        static bool Fixed(DrawnCell c) => A350NdMap.AtWholePixels(c.X, c.Y);
+        Field("Ground speed", c => Fixed(c) && c.Colour == "green" && Math.Abs(c.Y - 35) <= 8 && (Math.Abs(c.X - 122) <= 12 || Math.Abs(c.X - 64) <= 12));
         // The BTV block at the top left (live 2026-10-30), where the wind is drawn without it.
         foreach (var (name, y) in new[] { ("RWY", 64f), ("EXIT", 89f), ("ROT", 112f), ("TURNAROUND", 136f) })
         {
@@ -170,10 +173,10 @@ public static class A350GroundDisplays
             string colour = row.Skip(1).FirstOrDefault(c => c.Colour is not ("white" or "cyan"))?.Colour ?? row[0].Colour;
             o.Add(BtvRow(name, row.SelectMany(c => c.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToList(), colour));
         }
-        Field("True airspeed", c => c.Colour == "green" && Math.Abs(c.X - 175) <= 12 && Math.Abs(c.Y - 35) <= 8);
+        Field("True airspeed", c => Fixed(c) && c.Colour == "green" && Math.Abs(c.X - 175) <= 12 && Math.Abs(c.Y - 35) <= 8);
         // The wind: its direction and speed (green) either side of a white "/" on 2.0.0 ("203", "/", "23" in flight, "---", "/", "---"
         // on the stand, v2_nd_cpt_arc_10): one figure as the pilot reads it, "203/23".
-        var wind = cells.Where(c => !used.Contains(c) && c.X is >= 60 and < 130 && Math.Abs(c.Y - 63) <= 8).OrderBy(c => c.X).ToList();
+        var wind = cells.Where(c => !used.Contains(c) && Fixed(c) && c.X is >= 60 and < 130 && Math.Abs(c.Y - 63) <= 8).OrderBy(c => c.X).ToList();
         if (wind.Count > 0)
         {
             used.UnionWith(wind);
@@ -184,7 +187,7 @@ public static class A350GroundDisplays
         }
         // The procedure at the top (x 270: the SID on the stand, live 2026-10-30) and the chronometer
         // at the bottom left (x 57 and 114: minutes and seconds, hours and minutes past the hour).
-        Field("Procedure", c => c.X is >= 200 and < 420 && Math.Abs(c.Y - 35) <= 8);
+        Field("Procedure", c => Fixed(c) && c.X is >= 200 and < 420 && Math.Abs(c.Y - 35) <= 8);
         Field("Chrono", c => c.Colour == "green" && c.X is >= 40 and < 130 && Math.Abs(c.Y - 660) <= 8 && Number(c));
         Field("Radar mode", c => A350NdMap.IsRadarMode(c.Text));
         // TERR's two figures under its name (v2_nd_cpt_arc_20_terr: "3" amber at 766,648 over "0" grey at 766,673): the terrain's
@@ -761,6 +764,15 @@ public static class A350GroundDisplays
             var ends = horizon.Count > 1 ? (horizon[0], horizon[^1])
                 : ladder.SelectMany(a => ladder.Where(b => b.LocalX > a.LocalX && Math.Abs(b.LocalY - a.LocalY) < 0.5f).Select(b => (a, b))).FirstOrDefault();
             horizonLines = new List<string> { string.Create(CultureInfo.InvariantCulture, $"Heading: {(degrees % 360 + 360) % 360:000}, {near.ColourName}") };
+            // The FCU's heading or track, a figure over the labels' row while it is off the glass: it turns with the horizon, so on the
+            // glass it can stand among the FMA's columns or beside the selected altitude. Named as the PFD names it, by the FMA.
+            if (capture.Texts.FirstOrDefault(t => !t.Clipped && t.Text.Trim() is { Length: 3 } s && s.All(char.IsDigit)
+                    && Math.Abs(t.LocalY - near.LocalY + HudTargetOverHeadingRow) <= 2) is { } target)
+            {
+                Take(new[] { target });
+                string name = cells.Any(c => c.Y < HudFmaBottom && c.Text is "TRACK" or "FPA") ? "Selected track" : "Selected heading";
+                horizonLines.Add($"{name}: {target.Text.Trim()}, {target.ColourName}");
+            }
             if (ends is ({ } first, { } last))
             {
                 double turn = Math.Atan2(last.Y - first.Y, last.X - first.X) - Math.Atan2(last.LocalY - first.LocalY, last.LocalX - first.LocalX);
@@ -769,10 +781,20 @@ public static class A350GroundDisplays
             }
             horizonLines.Add($"Heading scale: {string.Join(", ", horizon.Select(t => t.Text.Trim()))}, {horizon[0].ColourName}");
         }
+        // The minimum, on the FMA's third row: its reference (x 991) stands under the lateral column, its value (x 1177) under the engagement's.
+        string? minimum = null;
+        if (cells.FirstOrDefault(c => c.Y < HudFmaBottom && c.Text is "BARO" or "RADIO") is { } reference
+            && cells.Where(c => Math.Abs(c.Y - reference.Y) <= 2 && c.X > reference.X && c.Text.All(char.IsDigit)).OrderBy(c => c.X).FirstOrDefault() is { } minimumValue)
+        {
+            used.Add(reference);
+            used.Add(minimumValue);
+            minimum = $"Minimum: {reference.Text} {minimumValue.Text}, {minimumValue.Colour}";
+        }
         Column("autothrust", 0, 520);
         Column("vertical", 520, 760);
         Column("lateral", 760, 1100);
         Column("engagement", 1100, float.MaxValue);
+        if (minimum != null) o.Add(minimum);
         void Named(string name, Func<DrawnCell, bool> which, string separator = " ")
         {
             var found = cells.Where(c => !used.Contains(c) && which(c)).OrderBy(c => c.X).ToList();
@@ -874,8 +896,25 @@ public static class A350GroundDisplays
             used.Add(slope);
             o.Add($"Approach slope reference: {slope.Text} degrees, {A350Rgba.NameOf(box.Colour)}");
         }
+        // METRIC ALT (the cruise at FL220, beside the PFD's own two lines): the altitude in meters under the tape, a figure (x 1405) and its
+        // own "M" (x 1416); the selected one written as one text, "6710M" (x 1409).
+        string? metricAltitude = null;
+        if (cells.FirstOrDefault(c => !used.Contains(c) && c.Text == "M" && c.X >= 1300) is { } meters
+            && cells.Where(c => !used.Contains(c) && Math.Abs(c.Y - meters.Y) <= 2 && meters.X - c.X is > 0 and <= 40
+                && c.Text.TrimStart('-') is { Length: > 0 } m && m.All(char.IsDigit)).FirstOrDefault() is { } metric)
+        {
+            used.Add(meters);
+            used.Add(metric);
+            metricAltitude = $"Altitude in meters: {metric.Text}, {metric.Colour}";
+        }
         // The selected altitude: on the tape at its height (x 1325), or parked above or below it when off the scale (x 1409).
         Named("Selected altitude", c => (c.X >= 1400 && c.Text.Length >= 3 || Math.Abs(c.X - 1325) <= 2 && c.Text.Length >= 3) && Digits(c));
+        foreach (var c in cells.Where(c => !used.Contains(c) && c.X >= 1300 && c.Text.Length > 1 && c.Text[^1] == 'M' && c.Text[..^1].All(char.IsDigit)).ToList())
+        {
+            used.Add(c);
+            o.Add($"Selected altitude in meters: {c.Text[..^1]}, {c.Colour}");
+        }
+        if (metricAltitude != null) o.Add(metricAltitude);
         // The LS block (x 142): its source, ident, frequency and distance top to bottom; an ident not decoded shows the frequency again.
         var ls = cells.Where(c => !used.Contains(c) && Math.Abs(c.X - 142) <= 4 && c.Y is >= 980 and < 1130).OrderBy(c => c.Y).ToList();
         if (ls.Count > 0)
@@ -918,6 +957,10 @@ public static class A350GroundDisplays
 
     /// <summary>The horizon's heading labels: tens of degrees, 640 px apart.</summary>
     private const float HudHeadingLabelSpacing = 640;
+
+    /// <summary>How far over the heading labels' row the selected heading's figure stands, unturned (local x 1570, the right edge, in all 38
+    /// recordings of 2026-12-24 that draw it: 250 and 300 with the PFD's selected heading the same).</summary>
+    private const float HudTargetOverHeadingRow = 42;
 
     /// <summary>The HUD's speed tape symbols in HudElements.png (2048 x 2048), each with the knots it reads above its labels' line (plan
     /// 24, against the PFD on the second flight: the target triangle 220, 250, 335; VFE next 255), and where the tape parks one off its

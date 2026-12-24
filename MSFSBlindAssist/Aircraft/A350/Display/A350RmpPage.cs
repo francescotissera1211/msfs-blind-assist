@@ -4,7 +4,8 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 /// <param name="Key">The key a press on this line presses (A350Rmp's name: LSKn the right-hand key of row n, ADKn the left-hand one), or null.</param>
 /// <param name="Typed">The line takes a typed entry: its key, then the digits (the LS and VOR pages' frequencies and courses).</param>
 /// <param name="IsFrequency">A typed line's entry is a frequency, else a course.</param>
-public sealed record RmpLine(string Spoken, string? Key = null, bool Typed = false, bool IsFrequency = false);
+/// <param name="EntryUnderWay">A radio's standby shows digits typed and not loaded: what the pilot reads, never what the radio holds.</param>
+public sealed record RmpLine(string Spoken, string? Key = null, bool Typed = false, bool IsFrequency = false, bool EntryUnderWay = false);
 
 /// <summary>
 /// An RMP's screen, page by page, read from where each page draws its texts (live 2026-10-30): the radio pages' active and standby, the
@@ -52,11 +53,12 @@ public static class A350RmpPage
             System.Globalization.CultureInfo.InvariantCulture, out double mhz) ? Math.Round(mhz * 1_000_000) : null;
 
     /// <summary>What VHF <paramref name="line"/>'s slot shows, as drawn ("121.500", or "DATA" while VHF 3 is the datalink radio); null
-    /// when the VHF page is not up.</summary>
+    /// when the VHF page is not up, and for a standby whose digits are typed and not loaded yet: a tune is not confirmed by its own keys.</summary>
     public static string? VhfShown(IReadOnlyList<RmpLine> lines, int line, bool active)
     {
         string number = line.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var match = lines.Select(l => VhfLine.Match(l.Spoken)).FirstOrDefault(m => m.Success && m.Groups["line"].Value == number);
+        var match = lines.Where(l => active || !l.EntryUnderWay).Select(l => VhfLine.Match(l.Spoken))
+            .FirstOrDefault(m => m.Success && m.Groups["line"].Value == number);
         return match?.Groups[active ? "active" : "standby"].Value;
     }
 
@@ -82,13 +84,16 @@ public static class A350RmpPage
         foreach (var name in cells.Where(c => c.X is >= LeftColumn and < RightColumn && c.Y >= 120).OrderBy(c => c.Y).ToList())
         {
             var active = cells.FirstOrDefault(c => !used.Contains(c) && c.X < LeftColumn && Math.Abs(c.Y - name.Y) <= 12);
-            var standby = cells.FirstOrDefault(c => !used.Contains(c) && c.X >= RightColumn && Math.Abs(c.Y - name.Y) <= 12);
+            var right = cells.Where(c => !used.Contains(c) && c.X >= RightColumn && Math.Abs(c.Y - name.Y) <= 12).ToList();
+            // Digits typed and not loaded are drawn one by one, 40 px apart ("1", "2", "8", ".", "2", "0", "0", 2026-12-24): one entry.
+            var typed = right.Where(c => c.Text.Length == 1 && (char.IsDigit(c.Text[0]) || c.Text[0] == '.')).OrderBy(c => c.X).ToList();
+            var standby = typed.Count > 0 ? typed[0] with { Text = string.Concat(typed.Select(c => c.Text)) } : right.FirstOrDefault();
             if (active == null && standby == null) continue;
             used.Add(name);
             var parts = new List<string>();
             if (active != null) { used.Add(active); parts.Add($"active {active.Text}, {active.Colour}"); }
-            if (standby != null) { used.Add(standby); parts.Add($"standby {standby.Text}, {standby.Colour}"); }
-            lines.Add(new RmpLine($"{name.Text}: " + string.Join("; ", parts)));
+            if (standby != null) { used.Add(standby); used.UnionWith(typed); parts.Add($"standby {standby.Text}, {standby.Colour}"); }
+            lines.Add(new RmpLine($"{name.Text}: " + string.Join("; ", parts), EntryUnderWay: typed.Count > 0));
         }
         foreach (var rest in cells.Where(c => !used.Contains(c)).OrderBy(c => c.Y).ThenBy(c => c.X))
             lines.Add(new RmpLine(A350DrawLayout.Speak(new[] { rest }), rest.X >= RightColumn && rest.Y >= 430 ? A350Rmp.LineSelectKey(Row(rest.Y)) : null));
