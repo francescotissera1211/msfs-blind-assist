@@ -110,14 +110,19 @@ public class GsxMenuEntryRendererTests
     }
 
     [Fact]
-    public void Enter_past_blank_slots_keeps_the_real_index_and_a_hidden_menu_has_none()
+    public void Enter_past_blank_slots_keeps_the_real_index()
     {
         var m = Fixture("gsx-menu-search-blank.json");
         int first = string.IsNullOrWhiteSpace(m.Title) ? 0 : 1;
         Assert.Equal((0, null), GsxMenuEntryRenderer.RowAt(m, first));
         Assert.Equal((9, null), GsxMenuEntryRenderer.RowAt(m, first + 1));      // "0. Back"
+    }
 
-        Assert.Null(GsxMenuEntryRenderer.RowAt(GsxMenuModel.Empty, 0));         // "GSX Menu hidden. Press F5 to open it."
+    [Fact]
+    public void Enter_on_the_hidden_menus_prompt_opens_the_menu_as_F5_does()
+    {
+        Assert.Equal((null, GsxMenuEntryRenderer.OpenMenuKey), GsxMenuEntryRenderer.RowAt(GsxMenuModel.Empty, 0));
+        Assert.Equal((null, GsxMenuEntryRenderer.OpenMenuKey), GsxMenuEntryRenderer.RowAt(GsxMenuModel.Empty, -1));
     }
 
     [Fact]

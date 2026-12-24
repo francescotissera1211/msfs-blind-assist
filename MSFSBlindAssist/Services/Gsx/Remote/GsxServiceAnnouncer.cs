@@ -329,7 +329,7 @@ public sealed class GsxServiceAnnouncer
                             : $"{Name(s)} in progress by {s.Operator.Trim()}.",
         "completed"  => $"{Name(s)} complete.",
         "available"  => string.Empty,
-        _            => string.IsNullOrEmpty(s.StateText) ? $"{Name(s)}: {s.State}." : s.StateText + ".",
+        _            => string.IsNullOrEmpty(s.StateText) ? $"{Name(s)}: {s.State}." : GsxActiveServiceResolver.StateSentence(s) + ".",
     };
 
     /// <summary>

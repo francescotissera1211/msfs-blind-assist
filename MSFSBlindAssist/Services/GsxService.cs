@@ -24,6 +24,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Services.Gsx.Remote;
@@ -1183,7 +1184,7 @@ public sealed class GsxService : IDisposable
     }
 
     private string RawMessageText() =>
-        _state.TryGet("message", out var v) ? GsxActiveServiceResolver.MessageText(v) : string.Empty;
+        _state.TryGet("message", out var v) ? GsxStatusNarration.Spelled(GsxActiveServiceResolver.MessageText(v)) : string.Empty;
 
     /// <summary>
     /// The spoken invoice line. GSX's <c>/receipt</c> frame publishes NO figure
@@ -1420,10 +1421,17 @@ internal static class GsxActiveServiceResolver
     /// </summary>
     public static string ComposeTooltip(GsxServiceState service)
     {
-        string text = string.IsNullOrWhiteSpace(service.StateText) ? NameOf(service) : service.StateText;
+        string text = string.IsNullOrWhiteSpace(service.StateText) ? NameOf(service) : StateSentence(service);
         string detail = ComposeDetail(service);
         return detail.Length == 0 ? text : $"{text} ({detail})";
     }
+
+    /// <summary>GSX's own sentence for the row's state. GSX writes the row's id into it, and "OperateJetways" and
+    /// "OperateStairs" are no words: such an id reads as the name the row shows ("Jetway service has been requested").</summary>
+    public static string StateSentence(GsxServiceState service) =>
+        Regex.IsMatch(service.Id, "[a-z][A-Z]")
+            ? service.StateText.Replace(service.Id, NameOf(service), StringComparison.Ordinal)
+            : service.StateText;
 
     /// <summary>
     /// GSX's own tooltip slot, the fallback whenever no service is performing —
@@ -1458,9 +1466,10 @@ internal static class GsxActiveServiceResolver
         if (!string.IsNullOrWhiteSpace(service.StatusText))
             // GSX writes statusText as separate lines; the tooltip box is one
             // field and Ctrl+G speaks it as one utterance, so join with commas.
-            return string.Join(", ", service.StatusText
+            // GSX's object names read as words, as the speech has them.
+            return GsxStatusNarration.Spelled(string.Join(", ", service.StatusText
                 .ReplaceLineEndings("\n")
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
 
         var parts = new List<string>();
         if (service.PaxDone is { } done)

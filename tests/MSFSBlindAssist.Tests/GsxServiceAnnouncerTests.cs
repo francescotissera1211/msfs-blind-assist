@@ -112,7 +112,7 @@ public class GsxServiceAnnouncerTests
         a.Update(new[] { Jetway("completed", "all 2 docked, 0:43:57 running $173") });
         Assert.Empty(a.Update(new[] { Jetway("completed", "0:43:58 running $173") }));
 
-        Assert.Equal(new[] { "OperateJetways service has been bypassed." },
+        Assert.Equal(new[] { "Jetway service has been bypassed." },
             a.Update(new[] { Jetway("bypassed", "0:43:58 running $173") }));
         Assert.Equal(new[] { "Jetway 0:43:58 paused $173." },
             a.Update(new[] { Jetway("bypassed", "0:43:58 paused $173") }));

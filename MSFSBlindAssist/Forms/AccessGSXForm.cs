@@ -362,12 +362,13 @@ public sealed class AccessGSXForm : Form
             OnSettingsChangedUi();
     }
 
-    /// <summary>Enter on a row of the menu list: what the key the row names does. The title and the
-    /// "menu hidden" prompt name none.</summary>
+    /// <summary>Enter on a row of the menu list: what the key the row names does, F5 on the "menu hidden" prompt.
+    /// The title names none.</summary>
     private void ChooseMenuRow(int row)
     {
         if (GsxMenuEntryRenderer.RowAt(_renderedMenu, row) is not { } chosen) return;
-        if (!_gsxService.RemoteApiAvailable) AnnounceUnavailable();
+        if (chosen.Shortcut == GsxMenuEntryRenderer.OpenMenuKey) HandleF5();
+        else if (!_gsxService.RemoteApiAvailable) AnnounceUnavailable();
         else if (chosen.Entry is { } index) SelectMenuEntry(index);
         else if (chosen.Shortcut == "C") RequestSettings();
         else RunSystemCommand(chosen.Shortcut!);
@@ -1113,14 +1114,19 @@ internal static class GsxMenuEntryRenderer
         return lines;
     }
 
+    /// <summary>The key the "menu hidden" prompt names.</summary>
+    public const string OpenMenuKey = "F5";
+
     /// <summary>
     /// The option a row of the rendered list stands for: a menu entry's REAL index, or the letter of one of GSX's
-    /// system commands below them. Null for the title, for a row past the end and with no menu open. Counts the
+    /// system commands below them. Null for the title and for a row past the end. With no menu open the list holds the
+    /// "menu hidden" prompt alone, which stands for <see cref="OpenMenuKey"/>. Counts the
     /// rows as <see cref="AccessGSXForm"/> writes them, a line break in GSX's text making two of one.
     /// </summary>
     public static (int? Entry, string? Shortcut)? RowAt(GsxMenuModel menu, int row)
     {
-        if (menu.Count == 0 || row < 0) return null;
+        if (menu.Count == 0) return (null, OpenMenuKey);
+        if (row < 0) return null;
         int at = string.IsNullOrWhiteSpace(menu.Title) ? 0 : Rows(menu.Title);
         if (row < at) return null;
         for (int i = 0; i < menu.Count; i++)
