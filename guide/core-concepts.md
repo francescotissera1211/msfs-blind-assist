@@ -70,6 +70,8 @@ BA speaks through your screen reader. When you are working in BA's own windows, 
 
 **Your screen reader** reads everything you touch: the name of a button as you Tab to it, the new value of a combo box as you arrow through it, the text of a list item. That is ordinary Windows behaviour and BA does not interfere with it.
 
+In every BA combo box you can type what you are looking for, not only its first letter: type 34L in a runway box and it goes to 34L. A pause of a second starts a new word.
+
 **BA** adds its own announcements on top, but only for things your screen reader cannot know about. BA deliberately does not repeat what you have just done. When you choose "On" in a combo box, your screen reader has already said "On", so BA stays quiet rather than saying it a second time. BA speaks in only three situations:
 
 - **A number you typed has been set.** When you type a value into a box and press Enter, BA confirms the exact value, because you need to know the aircraft took exactly the number you meant.

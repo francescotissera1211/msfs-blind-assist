@@ -137,6 +137,8 @@ which writes to `%APPDATA%\MSFSBlindAssist\logs\startup.log`, so **managed** cra
 A crash with **no** logged exception is almost certainly **native** (WebView2 / Coherent / SimConnect) — check Windows Event Viewer →
 Application for the faulting module. Full procedure in [tooling.md §8](tooling.md#8-crash-diagnosis).
 
+- **Type-ahead in drop-down lists**: `Controls/ComboTypeAhead` (a message filter added in `Program.cs`) lets every `DropDownList` box of the app take a typed word; it chooses with both of the box's events, as Windows does for a key. A form needs nothing for it.
+
 ## Dependencies
 
 - **Microsoft.FlightSimulator.SimConnect** (from MSFS SDK)
