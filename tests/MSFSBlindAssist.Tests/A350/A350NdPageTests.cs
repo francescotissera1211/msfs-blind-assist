@@ -411,13 +411,13 @@ public class A350NdPageTests
         Assert.Equal("button", Line(lines, "LDG SHIFT button, grey").Kind);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the STATUS tab open")]
+    // Two columns, each heading over its value, read as rows until 2026-12-24 ("ACTIVE DATABASE SECOND DATABASE, white").
+    [Fact]
     public void The_status_tab_reads_its_databases()
     {
-        var lines = Lines("v2_nd_cpt_anf_status");
-        Assert.Equal("button", Line(lines, "SWAP button").Kind);
-        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken.Contains("ACTIVE DATABASE", StringComparison.Ordinal));
-        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken.Contains("AIRPORT DATABASE", StringComparison.Ordinal));
+        var lines = Lines("v2_nd_tab_status").Select(l => l.Spoken).ToList();
+        Assert.Equal(new[] { "SWAP button", "ACTIVE DATABASE: 24DEC-21JAN, green", "SECOND DATABASE: 26NOV-24DEC, green", "AIRPORT DATABASE: 24DEC-21JAN, green", "Functions button" },
+            lines.SkipWhile(l => l != "SWAP button").Take(5));
     }
 
     [Fact]
@@ -930,7 +930,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(118, withNd);  // 115 before the three of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(119, withNd);  // 115 before the four of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

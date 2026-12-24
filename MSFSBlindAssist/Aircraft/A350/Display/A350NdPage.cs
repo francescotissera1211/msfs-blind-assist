@@ -256,8 +256,18 @@ public static class A350NdPage
             var rest = nd.Where(t => Plain(t) && !taken.Contains(t) && t.Y >= top).ToList();
             foreach (var t in rest) taken.Add(t);
             // A white row of dashes under a figure is a placeholder the panel draws over, not a reading (RWY 04, TORA 3350).
-            foreach (var row in A350DrawLayout.Rows(rest.Where(t => !(t.ColourName == "white" && Word(t.Text) == "none")).Select(t => t with { Text = Word(t.Text) })))
-                lines.Add((row[0].Y, row[0].X, new MfdLine("text", PanelRow(row), -1, -1)));
+            var rows = A350DrawLayout.Rows(rest.Where(t => !(t.ColourName == "white" && Word(t.Text) == "none")).Select(t => t with { Text = Word(t.Text) }));
+            for (int r = 0; r < rows.Count; r++)
+            {
+                if (r + 1 < rows.Count && IsHeadings(rows[r], rows[r + 1]))
+                {
+                    // STATUS's databases: each heading with the value drawn under it, in the heading's place.
+                    foreach (var (heading, value) in rows[r].Zip(rows[r + 1]))
+                        lines.Add((heading.Y, heading.X, new MfdLine("text", $"{heading.Text}: {value.Text}, {value.Colour}", -1, -1)));
+                    r++;
+                }
+                else lines.Add((rows[r][0].Y, rows[r][0].X, new MfdLine("text", PanelRow(rows[r]), -1, -1)));
+            }
         }
 
         // A range map's names, as far as a click lands on them: the flight plan's and the navaids, untransformed in the map's
@@ -394,6 +404,14 @@ public static class A350NdPage
         }
         return string.Join("; ", parts);
     }
+
+    /// <summary>How far under its heading a value is drawn, and how far beside it (STATUS: 34 down, 6 and 28 across).</summary>
+    private const float HeadingDrop = 40, HeadingReach = 40;
+
+    /// <summary>Whether a row is headings alone, each with its value under it in the next row.</summary>
+    private static bool IsHeadings(IReadOnlyList<DrawnCell> row, IReadOnlyList<DrawnCell> next) =>
+        row.Count == next.Count && row.All(c => c.Colour == "white") && next.All(c => c.Colour != "white")
+        && row.Zip(next).All(p => p.Second.Y - p.First.Y <= HeadingDrop && Math.Abs(p.Second.X - p.First.X) <= HeadingReach);
 
     /// <summary>Where the selection goes as the page changes, null to leave it: a menu just opened to its first item, an erase dialog to
     /// its question, where a sighted pilot looks. One just closed under the pilot (<paramref name="on"/>, their line in
