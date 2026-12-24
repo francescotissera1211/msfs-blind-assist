@@ -154,7 +154,8 @@ public class A350EfbAccountBoxTests
         Assert.Contains("bool quiet = ValueFree(el);", box);
         Assert.Contains("SetGoes(secret, typedSinceFocus, tb.Text)", box);
         Assert.Contains("SetRefusal(quiet, _elements, r.AgentIdx, fieldName, KeyToSend(r.ItemKey))", box);
-        Assert.Contains("SetPayload(r.AgentIdx.ToString(), sent, controlType, quiet, KeyToSend(r.ItemKey))", box);
+        Assert.Contains("SetPayload(r.AgentIdx.ToString(), sent, controlType, quiet, KeyToSend(r.ItemKey),", box);
+        Assert.Contains("WaitForAnswer(r, fieldName, controlType, tb.Text, quiet)", box);   // the sim tablet's, said on its answer
         Assert.Contains("_announcer.Announce(FieldSetSpoken(fieldName, tb.Text, quiet));", box);
         // Its four announcements are those, the refusal, "Unavailable" and a slider's "Type a number" (fixed words): no other
         // line of the handler speaks. What is sent is the box's own text, but for a slider's number.
