@@ -2421,6 +2421,14 @@ public class TaxiAssistForm : Form
         bool fitFilterChecked, bool suppressedForExternalDestination, double aircraftWingspanFeet)
         => fitFilterChecked && !suppressedForExternalDestination && aircraftWingspanFeet > 0;
 
+    /// <summary>The status line's "N hidden (occupied by traffic)." while it is the one shown.</summary>
+    private string? _hiddenStandsStatus;
+
+    /// <summary>The status line once no stand is hidden any more (the filter off, the traffic gone, another
+    /// destination type): "N hidden" stands only while it is true. Another message is left alone.</summary>
+    internal static string StatusWithoutHiddenStands(string status, string hiddenLine, int standsListed)
+        => status != hiddenLine ? status : standsListed > 0 ? $"{standsListed} listed." : "";
+
     private void PopulateDestinations()
     {
         cmbDestination.Items.Clear();
@@ -2435,6 +2443,7 @@ public class TaxiAssistForm : Form
         bool isRunway = cmbDestType.SelectedIndex == 0;
         bool isDeice = cmbDestType.SelectedIndex == 3;
         bool isPlace = cmbDestType.SelectedIndex == 4;
+        int occupiedHidden = 0;
 
         if (isRunway)
         {
@@ -2665,7 +2674,6 @@ public class TaxiAssistForm : Form
             // shown form and unfiltered on a hidden one (the SayIntentions import builds
             // it hidden). This block already sits inside the gate branch, which is the
             // condition the Visible flag was standing in for.
-            int occupiedHidden = 0;
             if (chkHideOccupied.Checked && !_suppressOccupiedFilter && _tcasService != null)
             {
                 // Snapshot the traffic ONCE for the whole pass. This runs on every gate-
@@ -2736,8 +2744,15 @@ public class TaxiAssistForm : Form
             // and the screen reader is already talking). Without it a stand that is
             // simply absent from the list reads as missing scenery data.
             if (occupiedHidden > 0)
-                lblStatus.Text = $"{cmbDestination.Items.Count} listed, " +
-                                 $"{occupiedHidden} hidden (occupied by traffic).";
+                _hiddenStandsStatus = lblStatus.Text = $"{cmbDestination.Items.Count} listed, " +
+                                                       $"{occupiedHidden} hidden (occupied by traffic).";
+        }
+
+        if (occupiedHidden == 0 && _hiddenStandsStatus != null)
+        {
+            lblStatus.Text = StatusWithoutHiddenStands(lblStatus.Text, _hiddenStandsStatus,
+                isRunway || isDeice || isPlace ? 0 : cmbDestination.Items.Count);
+            _hiddenStandsStatus = null;
         }
 
         // Progressive Taxi (index 2) lists nothing here: the leg has no destination and ends
