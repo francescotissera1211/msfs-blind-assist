@@ -56,7 +56,6 @@ public class GsxMessageAnnounceGateTests
         Assert.True(GsxMessageAnnounceGate.ShouldAnnounce("", "Set parking brake."));
     }
 
-    // GSX showed one error five times as a flight loaded, 0.2 to 3.7 s apart, a blank between each (2026-12-24).
     // OMDB, 2026-12-24: the slot showed the figure, went blank and showed it again, every 15 s for minutes.
     [Theory]
     [InlineData("Baggage loading progress 37%", "Baggage loading progress 37%", true)]
@@ -69,6 +68,7 @@ public class GsxMessageAnnounceGateTests
     public void A_progress_figure_shown_again_is_a_tick_and_an_instruction_is_not(string said, string text, bool tick) =>
         Assert.Equal(tick, GsxMessageAnnounceGate.IsProgressTick(said, text));
 
+    // GSX showed one error five times as a flight loaded, 0.2 to 3.7 s apart, a blank between each (2026-12-24).
     [Theory]
     [InlineData("SimBrief Error", 0.3, true)]
     [InlineData("SimBrief Error", 4.9, true)]
@@ -78,5 +78,31 @@ public class GsxMessageAnnounceGateTests
     {
         var said = new DateTime(2026, 12, 24, 6, 4, 0, DateTimeKind.Utc);
         Assert.Equal(flicker, GsxMessageAnnounceGate.IsFlicker("SimBrief Error", said, text, said.AddSeconds(seconds)));
+    }
+
+    // GSX restarted ("Restart GSX", or the connection gone) and shows its first progress figure: that session has said nothing yet.
+    [Fact]
+    public void A_new_gsx_session_is_not_held_to_what_the_last_one_said()
+    {
+        var at = new DateTime(2026, 12, 24, 6, 4, 0, DateTimeKind.Utc);
+        var said = new GsxSaidBanner();
+        Assert.False(said.Repeats("Baggage loading progress 37%", at));
+        said.Said("Baggage loading progress 37%", at);
+        Assert.True(said.Repeats("Baggage loading progress 37%", at.AddSeconds(1)));
+        Assert.True(said.Repeats("Baggage loading progress 55%", at.AddMinutes(10)));
+
+        said.Clear();
+        Assert.False(said.Repeats("Baggage loading progress 37%", at.AddSeconds(1)));
+    }
+
+    // Both places that end a session clear it, and a banner only recorded (the baseline) counts as never said: GsxService needs
+    // a window and a socket, so its source is read.
+    [Fact]
+    public void The_said_banner_ends_with_the_session_and_the_baseline_is_not_said()
+    {
+        string source = File.ReadAllText(Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "Services", "GsxService.cs"));
+        Assert.Equal(source.Split("_slotRotation.Clear();").Length, source.Split("_saidBanner.Clear();").Length);
+        Assert.True(source.IndexOf("_saidBanner.Said(", StringComparison.Ordinal) >
+                    source.IndexOf("first message of the session is recorded, not spoken", StringComparison.Ordinal));
     }
 }

@@ -311,9 +311,7 @@ public sealed class GsxService : IDisposable
     private bool _receiptsBaselined;
     // The GSX "message" slot text last SPOKEN (not last seen) — see AnnounceMessageIfChanged.
     private string _lastAnnouncedMessage = string.Empty;
-    /// <summary>The banner last said and when, kept over a blank: <see cref="GsxMessageAnnounceGate.IsFlicker"/>.</summary>
-    private string _spokenMessage = string.Empty;
-    private DateTime _spokenMessageUtc;
+    private readonly GsxSaidBanner _saidBanner = new();
     // False until the first snapshot has seeded _lastAnnouncedMessage — see AnnounceMessageIfChanged.
     private bool _messageBaselined;
     // Longer than one phrase: what separates GSX's rotating progress ticker from its
@@ -451,6 +449,7 @@ public sealed class GsxService : IDisposable
         _lastAnnouncedMessage = string.Empty;
         // A NEW session must narrate in full: a phrase surviving from the dead one must not
         // silence its first showing here.
+        _saidBanner.Clear();
         _slotRotation.Clear();
         _slotRotationHushed = false;
         if (clearReceiptDigests)
@@ -726,6 +725,7 @@ public sealed class GsxService : IDisposable
             _lastAnnouncedMessage = string.Empty;
             // Same reasoning: the restarted engine re-narrates from the top, and its first
             // showing must not be mistaken for the dead engine's ticker cycling back.
+            _saidBanner.Clear();
             _slotRotation.Clear();
             _slotRotationHushed = false;
 
@@ -1126,10 +1126,7 @@ public sealed class GsxService : IDisposable
             return;
 
         _lastAnnouncedMessage = text;
-        if (GsxMessageAnnounceGate.IsFlicker(_spokenMessage, _spokenMessageUtc, text, nowUtc)
-            || GsxMessageAnnounceGate.IsProgressTick(_spokenMessage, text)) return;
-        _spokenMessage = text;
-        _spokenMessageUtc = nowUtc;
+        if (_saidBanner.Repeats(text, nowUtc)) return;
         if (!_messageBaselined)
         {
             // Recorded, not spoken — see summary. Low-rate (once per session), so unlike a
@@ -1139,6 +1136,7 @@ public sealed class GsxService : IDisposable
                                     "first message of the session is recorded, not spoken");
             return;
         }
+        _saidBanner.Said(text, nowUtc);
         Announce(text, GsxSpeechSource.Message);
     }
 
@@ -1509,4 +1507,21 @@ internal static class GsxMessageAnnounceGate
     /// keeps flickering is still said again once the window is over ([GSX-26]).</summary>
     public static bool IsFlicker(string lastSaid, DateTime saidUtc, string current, DateTime nowUtc) =>
         current == lastSaid && nowUtc >= saidUtc && nowUtc - saidUtc < FlickerWindow;
+}
+
+/// <summary>The banner last SAID and when, kept over a blank of the slot. It ends with the GSX session that showed it (the
+/// engine stopped, or the connection gone): the next one speaks from the top ([GSX-26]).</summary>
+internal sealed class GsxSaidBanner
+{
+    private string _text = string.Empty;
+    private DateTime _saidUtc;
+
+    /// <summary>Whether a banner is only the one last said, back after a blank: a flicker, or a progress figure's next tick.</summary>
+    public bool Repeats(string current, DateTime nowUtc) =>
+        GsxMessageAnnounceGate.IsFlicker(_text, _saidUtc, current, nowUtc) || GsxMessageAnnounceGate.IsProgressTick(_text, current);
+
+    /// <summary>A banner was handed to speech; never told of one only recorded.</summary>
+    public void Said(string text, DateTime nowUtc) => (_text, _saidUtc) = (text, nowUtc);
+
+    public void Clear() => (_text, _saidUtc) = (string.Empty, default);
 }
