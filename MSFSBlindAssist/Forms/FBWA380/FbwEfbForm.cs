@@ -1721,7 +1721,7 @@ public class FbwEfbForm : Form
 </style>
 </head>
 <body>
-<div id=""live"" aria-live=""polite""></div>
+<div id=""live"" aria-live=""polite"" aria-atomic=""true""></div>
 <main id=""content"">
   <h1 id=""pgttl"" tabindex=""-1"">{{NOUN}}</h1>
   <div id=""list""><p class=""txt"">Waiting for the {{NOUN}}…</p></div>

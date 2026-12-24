@@ -1425,3 +1425,10 @@ test('A_set_that_was_taken_leaves_the_box_showing_the_tablets_value', (t) => {
   renderAnswering(s, [fld(1, 'Haze', '107 %')]);
   assert.strictEqual(box.value, '9');
 });
+
+// A browser reports a live text's change as its differing part alone: "Activating TechLog" followed by "EFB page: TechLog" was heard as
+// "EFB page:" (live 2026-12-25), and "More (145 %)" after "More (140 %)" as "145". An atomic region is said whole.
+test('the spoken line is said whole, whatever it shares with the line before', () => {
+  const { document } = new JSDOM(shippingShellHtml()).window;
+  assert.strictEqual(document.getElementById('live').getAttribute('aria-atomic'), 'true');
+});

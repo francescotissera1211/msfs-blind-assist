@@ -2104,7 +2104,8 @@
         base = km ? km[2] : e.text;
         if (e.text.indexOf(base) !== 0) continue;
       }
-      var gk = (e.controlType ? 'f|' : 'b|') + base;
+      // One asking to be pressed again ("Delete?", after its press) is still its row's "Delete": it keeps the row's name.
+      var gk = (e.controlType ? 'f|' : 'b|') + (e.controlType ? base : base.replace(/\s*\?$/, ''));
       (groups[gk] = groups[gk] || []).push(e);
     }
     // First by the row's name, else by its whole line; left alone when neither tells them apart.

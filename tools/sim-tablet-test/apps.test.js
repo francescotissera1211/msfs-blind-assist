@@ -1681,3 +1681,10 @@ test('a hover rule makes a control readable, never a list open: a dropdown its h
   assert.equal(p.A.setValue(dd.idx, 'No'), true);
   assert.deepStrictEqual(did, ['toggle', 'pick:No']);
 });
+
+test('a repeated button that asks for a second press keeps its row\'s name (the tone mapper\'s presets, live 2026-12-25)', () => {
+  const row = (name, del) => `<div><p>${name}</p><button>Load</button><button>${del}</button></div>`;
+  const l = lines(scraped(page(row('First', 'Delete') + row('Second', 'Delete?')).A));
+  assert.ok(l.includes('button|First: Delete'));
+  assert.ok(l.includes('button|Second: Delete?'), l.join('\n'));
+});
