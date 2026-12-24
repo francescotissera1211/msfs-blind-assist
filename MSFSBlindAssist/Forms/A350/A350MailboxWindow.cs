@@ -137,6 +137,9 @@ public sealed class A350MailboxWindow : Form
         return ((arrow.ClickX, arrow.ClickY), null);
     }
 
+    /// <summary>What the list says for a mailbox with no message.</summary>
+    internal const string Empty = "The mailbox is empty.";
+
     private static (IReadOnlyList<MfdLine> Lines, IReadOnlyList<string> Shown) PageLinesOf(A350ScreenReading? reading)
     {
         if (reading == null)
@@ -151,7 +154,10 @@ public sealed class A350MailboxWindow : Form
         // The page arrows are no lines of the window: its page keys press them (PageKeys, PageArrow).
         var lines = A350Mailbox.Read(reading.Shown.Capture).Where(l => !A350Mailbox.IsPageArrow(l)).ToList();
         // Each line as the pilot hears it, with no colour ([A350-37]); the lines keep the reader's own text and their click points.
-        var shown = lines.Count == 0 ? new List<string> { "The mailbox is empty." } : lines.Select(A350Mailbox.Said).ToList();
+        // With no message it may still draw PRINT and RECALL (v2_sd_door_air): a line of its own says it is empty, over them, so the
+        // selection has a line to stand on that presses nothing.
+        if (lines.Count > 0 && lines.All(l => l.Spoken is "PRINT button" or "RECALL button")) lines.Insert(0, new MfdLine("text", Empty, -1, -1));
+        var shown = lines.Count == 0 ? new List<string> { Empty } : lines.Select(A350Mailbox.Said).ToList();
         if (reading.Said is { } where)
         {
             lines.Insert(0, new MfdLine("text", where, -1, -1));
@@ -186,10 +192,10 @@ public sealed class A350MailboxWindow : Form
                 if (_shown.Superseded(reading?.Shown?.Capture)) return false;
             }
             if (IsDisposed) return false;
+            var before = _lines;
             (_lines, var shown) = PageLines(reading, _crash(), reading == null ? _refused() : null);
             _listed = reading;
-            var before = _list.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
-            int? follow = A350Mailbox.Follow(before, _list.SelectedIndex, shown);
+            int? follow = A350Mailbox.Follow(before, _list.SelectedIndex, _lines);
             _list.SetLines(shown);
             if (follow is { } line && line < _list.Items.Count) _list.SelectedIndex = line;
             return fresh;
@@ -231,13 +237,14 @@ public sealed class A350MailboxWindow : Form
         var (pressed, fresh) = await PressAsync(
             now => A350Mailbox.ButtonNow(listed, line, LinesOf(now) ?? Array.Empty<MfdLine>()) is { } button ? (button.ClickX, button.ClickY) : null, null);
         if (!pressed || line.Spoken != SendButton) return;
+        int unsent = 0;
         for (int look = 0; look < 20 && !IsDisposed; look++)
         {
             // Judged on a reading made since the press alone: the list may still show the one from before it (F5 pressed meanwhile).
             if (fresh && HasLeft(listed, LinesOf(_listed)) is { } left)
             {
                 if (left) _announcer.Announce(Sent);
-                return;
+                if (left || ++unsent == UnsentLooks) return;
             }
             await Wait(500);
             fresh = await RefreshAsync(true);
@@ -246,6 +253,10 @@ public sealed class A350MailboxWindow : Form
 
     /// <summary>The key that sends the pilot's own message, and what is said once it has left.</summary>
     internal const string SendButton = "SEND button", Sent = "Sent";
+
+    /// <summary>How many readings may still show the message unsent before the look ends: a busy aircraft takes a press late (an MFD
+    /// entry was still half typed 600 ms after it, 2026-12-23), so the first reading decides nothing.</summary>
+    private const int UnsentLooks = 6;
 
     /// <summary>Whether a message SEND was pressed on has left, as the mailbox shows it (OMDB, 2026-12-24): an answer reads SENDING,
     /// then SENT 2 s later, and goes; a request goes at once. Null while it reads SENDING or the mailbox cannot be read

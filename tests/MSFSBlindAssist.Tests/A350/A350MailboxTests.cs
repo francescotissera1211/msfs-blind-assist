@@ -357,30 +357,39 @@ public class A350MailboxTests
     public void A_line_is_said_without_its_colours(string kind, string read, string said) =>
         Assert.Equal(said, A350Mailbox.Said(new MfdLine(kind, read, -1, -1)));
 
+    /// <summary>The mailbox's lines from what each says: a status word in its color, the rest white.</summary>
+    private static List<MfdLine> Lines(params string[] said) => said.Select(s => new MfdLine(s.EndsWith(" button", StringComparison.Ordinal) ? "button" : "text",
+        s is "OPEN" or "WILCO" ? s + ", cyan" : s.EndsWith(" button", StringComparison.Ordinal) ? s : s + ", white", -1, -1)).ToList();
+
     // Flown 2026-12-23 (the Dubai DCL): WILCO pressed, the list kept its index and stood on UNABLE.
     [Fact]
     public void The_selection_never_lands_on_another_answer()
     {
-        string[] asked = { "2052Z FROM OMDB", "CLEARED TO OEJN", "OPEN", "UNABLE button", "WILCO button", "PRINT button" };
-        string[] answered = { "2052Z FROM OMDB", "CLEARED TO OEJN", "WILCO", "PRINT button", "UNABLE button", "SEND button" };
-        string[] sent = { "2052Z FROM OMDB", "CLEARED TO OEJN", "WILCO, sent", "PRINT button", "CLOSE button" };
+        var asked = Lines("2052Z FROM OMDB", "CLEARED TO OEJN", "OPEN", "UNABLE button", "WILCO button", "PRINT button");
+        var answered = Lines("2052Z FROM OMDB", "CLEARED TO OEJN", "WILCO", "PRINT button", "UNABLE button", "SEND button");
+        var sent = Lines("2052Z FROM OMDB", "CLEARED TO OEJN", "WILCO, sent", "PRINT button", "CLOSE button");
         Assert.Equal(5, A350Mailbox.Follow(asked, 4, answered));      // WILCO -> SEND
         Assert.Equal(2, A350Mailbox.Follow(answered, 5, sent));       // SEND gone -> what became of it
         Assert.Equal(3, A350Mailbox.Follow(asked, 5, answered));      // a button still there is followed
-        Assert.Equal(2, A350Mailbox.Follow(asked, 3, new[] { "a", "b", "c", "CLOSE button" }));
+        Assert.Equal(2, A350Mailbox.Follow(asked, 3, Lines("a", "b", "c", "CLOSE button")));
         Assert.Null(A350Mailbox.Follow(asked, 1, answered));          // reading the message: nothing moves
         Assert.Null(A350Mailbox.Follow(asked, 2, answered));          // OPEN became WILCO on the same line
         Assert.Null(A350Mailbox.Follow(asked, -1, answered));
+        // Another message with the same answers: none of them is followed to it, nor SEND.
+        var other = Lines("2101Z FROM OMDB", "CLIMB TO FL350", "OPEN", "UNABLE button", "WILCO button", "PRINT button", "SEND button");
+        Assert.Equal(2, A350Mailbox.Follow(asked, 4, other));
+        Assert.Equal(2, A350Mailbox.Follow(answered, 5, other));
+        Assert.Null(A350Mailbox.Follow(asked, 5, other));             // PRINT, which sends nothing, is
     }
 
     // A line that stands twice in a message: every reading put the selection back on the first, so the pilot could not read past the second.
     [Fact]
     public void The_selection_stays_on_the_second_of_two_equal_lines()
     {
-        string[] twice = { "FROM OMDB", "AT PILOT DISCRETION", "THEN", "AT PILOT DISCRETION", "PRINT button" };
+        var twice = Lines("FROM OMDB", "AT PILOT DISCRETION", "THEN", "AT PILOT DISCRETION", "PRINT button");
         Assert.Null(A350Mailbox.Follow(twice, 3, twice));
         Assert.Null(A350Mailbox.Follow(twice, 1, twice));
-        Assert.Equal(4, A350Mailbox.Follow(twice, 3, twice.Prepend("MSG 1/1").ToList()));
+        Assert.Equal(4, A350Mailbox.Follow(twice, 3, twice.Prepend(Lines("MSG 1/1")[0]).ToList()));
         Assert.Equal(1, A350Mailbox.Follow(twice, 3, twice.Take(3).ToList()));   // the second is gone: the one left
     }
 

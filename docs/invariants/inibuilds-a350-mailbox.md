@@ -32,3 +32,15 @@ The ND window, the MFD window and the mailbox window each have an input of their
 Not run in the sim: the turn is proven by the tests, which drive the three windows' inputs on one turn.
 
 Pinned by `A350KccuTurnTests` (`The_three_windows_inputs_share_the_definitions_turn` among them), `A350NdWindowStepsTests`, `A350MfdWindowRunTests` and `A350MailboxWindowPressTests` (`While_another_window_has_the_kccu_a_press_says_whose_it_is`).
+
+## A350-60
+
+The mailbox draws other buttons at the same places as a message goes through its states, so a list that keeps its index lands on another button. WILCO pressed on the Dubai clearance (2026-12-23) left the selection on UNABLE, the opposite answer. The first fix selected SEND whenever a button had vanished, and that was wrong for every button but an answer (review of 2026-12-24): RECALL pressed and a request shown (`v2_sd_door_air` or `v2_mailbox_recall`, then `v2_mailbox_request`), or CLOSE gone as the next message came (`v2_mailbox_wilco_sent`, then `v2_mailbox_wilco_ready`), stood on SEND, and the next Enter would have sent a message the pilot had not read.
+
+- **SEND only after an answer**: the button that vanished is one of the answers (`A350Mailbox.Answers`) and the message's header and body are the same (`MessageWords`).
+- **Everything else goes to a text line**, the nearest one above, never to a button. A mailbox with no message still draws PRINT and RECALL, so `A350MailboxWindow` lists "The mailbox is empty." above them.
+- **An answer or SEND that is still there under another message's header is not followed**: it is that message's. PRINT, RECALL, CLOSE and CANCEL are followed by name.
+
+Only WILCO, STANDBY and UNABLE have been seen drawn; the other answers are the datalink's standard words. An answer missing from the list costs a few arrow presses, never a wrong transmission.
+
+Pinned by `A350MailboxWindowPressTests` (`A_vanished_button_never_leaves_the_selection_on_one_that_acts`, `An_answer_picked_leads_to_send`, `A_key_still_there_keeps_the_selection`) and `A350MailboxTests` (`The_selection_never_lands_on_another_answer`).

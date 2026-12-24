@@ -171,6 +171,50 @@ public class A350MailboxWindowPressTests
         Assert.Single(rig.Clicks);
     }
 
+    /// <summary>The list on <paramref name="button"/> of <paramref name="before"/>, then the mailbox as <paramref name="after"/> has it: the
+    /// line the selection is on now.</summary>
+    private static async Task<string> FollowedAsync(string before, string button, string after)
+    {
+        using var rig = new Rig(Reading(before));
+        await rig.SelectAsync(button);
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(Reading(after));
+        await rig.Run("RefreshAsync", true);
+        return rig.Window.DisplayList.SelectedItem!.ToString()!;
+    }
+
+    // Review of 2026-12-24: any button that vanished put the selection on SEND, another message's SEND too, one Enter from sending
+    // what the pilot had not read. SEND is only where an answer picked to the message shown leads.
+    [Theory]
+    [InlineData("v2_sd_door_air", "PRINT button", "v2_mailbox_recall")]             // PRINT went with its message
+    [InlineData("v2_mailbox_recall", "RECALL button", "v2_mailbox_request")]        // was SEND
+    [InlineData("v2_sd_door_air", "RECALL button", "v2_mailbox_request")]           // was SEND
+    [InlineData("v2_mailbox_wilco_sent", "CLOSE button", "v2_mailbox_wilco_ready")] // was SEND: CLOSE is no answer
+    [InlineData("v2_mailbox_wilco_ready", "SEND button", "v2_mailbox_wilco_sending")]
+    [InlineData("v2_mailbox_request", "SEND button", "v2_mailbox_recall")]
+    [InlineData("v2_mailbox_request", "SEND button", "v2_sd_door_air")]             // nothing but PRINT and RECALL is drawn then
+    [InlineData("v2_mailbox_wilco_ready", "SEND button", "v2_mailbox_request")]     // another message's SEND
+    [InlineData("v2_sd_wheel_parked", "WILCO button", "v2_mailbox_wilco_ready")]    // answered, but another message shows
+    public async Task A_vanished_button_never_leaves_the_selection_on_one_that_acts(string before, string button, string after) =>
+        Assert.DoesNotContain(" button", await FollowedAsync(before, button, after));
+
+    // The same message with the answer picked: SEND is what it asks for now. A key still there under it keeps the selection.
+    [Theory]
+    [InlineData("WILCO button")]
+    [InlineData("STANDBY button")]
+    public async Task An_answer_picked_leads_to_send(string answer)
+    {
+        var ready = Reading("v2_mailbox_wilco_ready");
+        using var rig = new Rig(With(With(ready, "WILCO", "OPEN"), "SEND", answer[..^7]));
+        await rig.SelectAsync(answer);
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(ready);
+        await rig.Run("RefreshAsync", true);
+        Assert.Equal(A350MailboxWindow.SendButton, rig.Window.DisplayList.SelectedItem);
+    }
+
+    [Fact]
+    public async Task A_key_still_there_keeps_the_selection() =>
+        Assert.Equal("CANCEL button", await FollowedAsync("v2_mailbox_wilco_ready", "CANCEL button", "v2_mailbox_wilco_sending"));
+
     private static readonly A350ScreenReading Nowhere = new(A350Screen.SystemDisplay, null, A350UnitState.On, false, A350ScreenReading.NotShown);
 
     private static readonly A350ScreenReading Unread = new(A350Screen.SystemDisplay, null, A350UnitState.On, false, A350ScreenReading.Unreadable);
@@ -209,6 +253,11 @@ public class A350MailboxWindowPressTests
         Assert.Equal(new[] { A350MailboxWindow.Sent }, await SendAsync(n => n < 2 ? Unread : Reading("v2_mailbox_wilco_sent")));
         Assert.Empty(await SendAsync(_ => Reading("v2_mailbox_wilco_ready")));   // it stands there unsent: the list says so
     }
+
+    // At a busy airport the aircraft draws SENDING a while after the press: the first readings still show SEND.
+    [Fact]
+    public async Task A_message_not_yet_sending_in_the_first_readings_is_looked_at_again() =>
+        Assert.Equal(new[] { A350MailboxWindow.Sent }, await SendAsync(n => Reading(n < 3 ? "v2_mailbox_wilco_ready" : n < 5 ? "v2_mailbox_wilco_sending" : "v2_mailbox_wilco_sent")));
 
     [Fact]
     public async Task While_another_window_has_the_kccu_a_press_says_whose_it_is()

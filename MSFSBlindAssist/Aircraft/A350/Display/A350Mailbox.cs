@@ -96,28 +96,54 @@ public static class A350Mailbox
     public static IReadOnlyList<string> MessageWords(IEnumerable<MfdLine> lines) =>
         lines.Where(l => l.Kind == "text" && !IsCount(l) && !IsStatusWord(l)).Select(Said).ToList();
 
-    /// <summary>The line to select once the mailbox changed under the selection. On an answer that is gone (WILCO pressed: the
-    /// message then draws UNABLE at its place and SEND beside it, 2026-12-23), the list kept its index and stood on UNABLE, one
-    /// Enter from the opposite answer: SEND is selected when it is there, for that is what the message now asks, else the line
-    /// over the buttons. A button still there is followed; a text line never becomes a button. Null: the selection stays.</summary>
-    public static int? Follow(IReadOnlyList<string> before, int selected, IReadOnlyList<string> now)
+    /// <summary>The answers the mailbox offers to a message from ATC (WILCO, STANDBY and UNABLE seen; the others are the datalink's own).
+    /// CLOSE, CANCEL, PRINT and RECALL are none.</summary>
+    private static readonly IReadOnlySet<string> Answers = new HashSet<string>
     {
-        static bool Key(string said) => Regex.IsMatch(said, @" button(, dimmed)?$");
+        "WILCO", "UNABLE", "STANDBY", "STBY", "ROGER", "AFFIRM", "AFFIRMATIVE", "NEGATIVE", "NEGATV", "ACCEPT", "REJECT",
+    };
+
+    private const string Send = "SEND button", Dimmed = ", dimmed";
+
+    /// <summary>What a message's first line looks like: its time, and the station it is from or to.</summary>
+    private static readonly Regex Header = new(@"^\d{4}Z (?:FROM|TO) ", RegexOptions.Compiled);
+
+    /// <summary>The line to select once the mailbox changed under the selection, both lists as the window has them; null: the selection
+    /// stays. An answer picked goes (WILCO pressed: the message then draws UNABLE at its place and SEND beside it, 2026-12-23), and the
+    /// list, keeping its index, stood on UNABLE, one Enter from the opposite answer. SEND is selected then, for that is what the message
+    /// now asks, but only for an answer that is gone and under the same words: any other key that vanished, or another message, would put
+    /// the pilot one Enter from sending what they have not read (review of 2026-12-24: RECALL pressed, and a request's SEND selected). In
+    /// every other case a text line, never a key. A key still there is followed, but for an answer or SEND under another message.</summary>
+    public static int? Follow(IReadOnlyList<MfdLine> before, int selected, IReadOnlyList<MfdLine> now)
+    {
+        static bool Key(MfdLine line) => line.Kind == "button";
         if (selected < 0 || selected >= before.Count) return null;
+        var said = before.Select(Said).ToList();
+        var saidNow = now.Select(Said).ToList();
+        string on = said[selected];
+        string name = Key(before[selected]) ? on.Replace(Dimmed, "").Replace(" button", "") : "";
+        bool transmits = Answers.Contains(name) || name == "SEND";
         // A line that stands twice in the message: the one of the same count among its twins, else the selection jumped back to
         // the first at every reading and the pilot could not arrow past the second.
-        var twins = Enumerable.Range(0, now.Count).Where(i => now[i] == before[selected]).ToList();
-        if (twins.Count > 0)
+        var twins = Enumerable.Range(0, now.Count).Where(i => saidNow[i] == on).ToList();
+        if (twins.Count > 0 && !(transmits && AnotherMessage(before, now)))
         {
-            int at = twins[Math.Min(before.Take(selected).Count(l => l == before[selected]), twins.Count - 1)];
+            int at = twins[Math.Min(said.Take(selected).Count(l => l == on), twins.Count - 1)];
             return at == selected ? null : at;
         }
-        if (Key(before[selected]) && now.ToList().IndexOf("SEND button") is var send and >= 0) return send;
+        if (Answers.Contains(name) && MessageWords(before).SequenceEqual(MessageWords(now)) && saidNow.IndexOf(Send) is var send and >= 0) return send;
         int stays = Math.Min(selected, now.Count - 1);
         if (stays < 0 || !Key(now[stays])) return null;
         int over = stays;
-        while (over > 0 && Key(now[over])) over--;
-        return over;
+        while (over >= 0 && Key(now[over])) over--;
+        return over;   // -1, no line at all: a mailbox of keys alone
+    }
+
+    /// <summary>Whether the two readings hold two messages, by their first lines (the page of one message shown changes its body).</summary>
+    private static bool AnotherMessage(IEnumerable<MfdLine> before, IEnumerable<MfdLine> now)
+    {
+        static string? Of(IEnumerable<MfdLine> lines) => lines.Where(l => l.Kind == "text").Select(Said).FirstOrDefault(l => Header.IsMatch(l));
+        return Of(before) is { } was && Of(now) is { } isNow && was != isNow;
     }
 
     /// <summary>The button <paramref name="listed"/> of the message <paramref name="before"/> held, among the lines read now: the one
@@ -178,7 +204,7 @@ public static class A350Mailbox
     public static string Said(MfdLine line)
     {
         string text = Colour.Replace(line.Spoken, "").Replace("; ", " ").Trim();
-        return line.Kind == "button" && line.Spoken.EndsWith(", grey", StringComparison.Ordinal) ? text + ", dimmed" : text;
+        return line.Kind == "button" && line.Spoken.EndsWith(", grey", StringComparison.Ordinal) ? text + Dimmed : text;
     }
 
     /// <summary>The system display's own capture: out of a capture of two displays (a unit's, <see cref="A350Ewd.Pair"/>'s), its own
