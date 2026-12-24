@@ -249,7 +249,7 @@ public static class A350FlowDefinitions
     private static Flow BuildAfterTakeoff() => new()
     {
         Id = "AFTER_TAKEOFF", Name = "After Takeoff",
-        Description = "Spoilers disarm, autobrake off, nose light off, packs on, flaps and gear up checks.",
+        Description = "Spoilers disarm, autobrake off, nose light off, packs on, gear and flaps up checks.",
         RelatedChecklistGroupIds = new[] { "AFTER_TAKEOFF_CL" },
         Steps = new()
         {
@@ -257,10 +257,10 @@ public static class A350FlowDefinitions
             Done(Skip(SW("AT_AUTOBRAKE", "Autobrake: OFF", "A350_LDG_AUTO_BRK", 0), s => s.IsPosition(A350StateEvaluator.AutoBrakeArmedField, 0)), "AT_AUTOBRAKE"),
             Done(Skip(SW("AT_NOSE_OFF", "Nose light: OFF", "A350_LIGHTS_EXT_NOSE", 2), s => s.IsPosition("A350_LIGHTS_EXT_NOSE", 2)), "AT_NOSE_OFF"),
             Also(Done(Skip(Multi("AT_PACKS", "Packs: ON", ("A350_AIR_PACK_1", 1), ("A350_AIR_PACK_2", 1)), s => s.IsOn(A350StateEvaluator.PacksOnField)), "AT_PACKS"), "ATC_PACKS"),
-            Done(Skip(WaitForField("AT_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, FlapsUpInClimbSeconds), s => s.IsPosition("A350_FLAPS", 0)), "ATC_FLAPS"),
-            // LAST (FO-13): the gear confirmed up from the legs, read only.
+            // The gear confirmed up from the legs, read only, before the flaps' long wait as in the aircraft's own checklist (FO-13).
             Done(Skip(WaitForField("AT_GEAR_UP_CHECK", "Landing gear: UP", A350StateEvaluator.GearUpField, v => v > 0.5, 20),
                 s => s.IsOn(A350StateEvaluator.GearUpField)), "ATC_GEAR"),
+            Done(Skip(WaitForField("AT_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, FlapsUpInClimbSeconds), s => s.IsPosition("A350_FLAPS", 0)), "ATC_FLAPS"),
         }
     };
 

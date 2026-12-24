@@ -187,14 +187,15 @@ public class A350FoStructureTests
         Assert.Contains(approach.Steps, s => s.ActionType == FlowStepActionType.CaptainReminder && s.Id == "AP_AUTOBRAKE");
     }
 
-    // FO-13: the gear lines are read-only, the last step of the flow that latches them.
+    // FO-13: the gear lines are read-only, the last step of the flow that latches them; After Takeoff's alone comes before its five
+    // minutes for the flaps, in the aircraft's own checklist's order: behind them the gear went unchecked that long.
     [Theory]
-    [InlineData("LANDING", "LD_GEAR_DOWN_CHECK", "LDC_GEAR")]
-    [InlineData("AFTER_TAKEOFF", "AT_GEAR_UP_CHECK", "ATC_GEAR")]
-    public void A_gear_line_is_a_read_only_check_and_comes_last(string flowId, string stepId, string line)
+    [InlineData("LANDING", "LD_GEAR_DOWN_CHECK", "LDC_GEAR", 1)]
+    [InlineData("AFTER_TAKEOFF", "AT_GEAR_UP_CHECK", "ATC_GEAR", 2)]
+    public void A_gear_line_is_a_read_only_check_and_comes_last_but_for_the_flaps_wait(string flowId, string stepId, string line, int fromEnd)
     {
         var steps = A350FlowDefinitions.Build().Single(f => f.Id == flowId).Steps;
-        var last = steps[^1];
+        var last = steps[^fromEnd];
         Assert.Equal(stepId, last.Id);
         Assert.Equal(FlowStepActionType.WaitForCondition, last.ActionType);
         Assert.Equal(FlowStepFailurePolicy.Skip, last.FailurePolicy);
@@ -243,14 +244,14 @@ public class A350FoStructureTests
     }
 
     // The flaps come in one step at a time as the speed builds, on the Captain's lever: five seconds timed out on every departure
-    // flown by the speeds. Five minutes, as on the 757; the gear check stays last (FO-13).
+    // flown by the speeds. Five minutes, as on the 757, and nothing waits behind them, as at the end of After Landing.
     [Fact]
     public void After_takeoff_waits_through_the_flap_retraction()
     {
         var steps = A350FlowDefinitions.Build().Single(f => f.Id == "AFTER_TAKEOFF").Steps;
         var check = steps.Single(s => s.Id == "AT_FLAPS_CHECK");
         Assert.True(check.TimeoutSeconds >= 300, $"waits {check.TimeoutSeconds} s");
-        Assert.Equal("AT_GEAR_UP_CHECK", steps[^1].Id);
+        Assert.Same(check, steps[^1]);
     }
 
     // OTHH 2026-12-24: "Captain action required: Flaps: up", and at the end five seconds' wait, "Timed out waiting for: Flaps: 0".
