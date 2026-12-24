@@ -45,3 +45,13 @@ Measured live on 2026-10-17 with a throwaway SimConnect probe on MSFS 2024 (buil
 - Each subscription (`Pause_EX1`, `Sim`, and the CHANGED slew and rate requests) delivers its current state at once, which is why the first delivery only seeds: connecting to an already-paused sim stays silent.
 
 Not measured: MSFS 2020, where a pause may report only bit 1 and so go unspoken; re-measure there before widening the bits spoken. Replay (MSFS 2024): no signal found yet; `Replay`, `ReplayStart`, `ReplayStop`, `REPLAY_PLAY`/`PAUSE`/`TOGGLE`, `TOGGLE_REPLAY` and the simvars `IS IN REPLAY`, `IS REPLAY ACTIVE`, `REPLAY STATE`, `IS REPLAY`, `SIM REPLAY`, `REPLAY` are all unrecognized, and replay could not be started on a parked aircraft with nothing recorded.
+
+## SIM-22
+
+- Whether a flight runs (`SimConnectManager.FlightRunning`, `SimStateTracker.FlightRunning`) is the "Sim" system event AND the camera, never "Sim" alone.
+
+At the MSFS 2024 main menu and on its world map "Sim" stays 1 and the title stays the last aircraft's. `CAMERA STATE` tells them: 32 at the main menu, 35 between its pages, 12 on the world map, 30 while a flight loads. In a flight: 2 in the cockpit, 3 outside, 16 in the opening scene, 34 and 29 as the pause menu opens and closes (measured 2026-12-24, sim 1.9.37). The remaining menu states (13, 14, 15, 21) are the SDK's hangar and menu scenes, not measured.
+
+With "Sim" alone, a pilot who left an iniBuilds A350 flight for the main menu was told 10 seconds later "A350 module stopped responding: its displays and controls no longer work", and after 30 more that the A350 was not found in the simulator: the module was gone, but its last heartbeat and a running clock were still served.
+
+The pause, slew and sim-rate speech stays gated by "Sim" only ([SIM-21]): the camera changes and the "Sim" events of a flight load do not arrive in a fixed order. `CAMERA STATE` is requested on change under its own id (`REQUEST_CAMERA_STATE`), apart from the one-shot camera read's rotating range 341-348.
