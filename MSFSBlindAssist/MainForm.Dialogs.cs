@@ -1269,7 +1269,7 @@ public partial class MainForm
         bool hasIlsDestination = simConnectManager.HasDestinationRunway();
         var arrivalPlan = flightPlanManager?.CurrentFlightPlan;
         // The A350's FMS names its landing runway; its display service answers within a second or two, or not at all.
-        (string Airport, string Runway)? fms = null;
+        AircraftLanding fms = default;
         if (!hasIlsDestination && currentAircraft is Aircraft.IniBuildsA350Definition a350)
         {
             // Said for the seconds in which nothing else happens. A second press meanwhile is told the same and opens no second
@@ -1288,7 +1288,7 @@ public partial class MainForm
             hasIlsDestination ? simConnectManager.GetDestinationRunway()?.RunwayID : null,
             arrivalPlan?.ArrivalICAO,
             arrivalPlan?.ArrivalRunway,
-            fms?.Airport, fms?.Runway);
+            fms.Airport, fms.Runway);
         // Task 1 — Destination prefetch (silent, fire-and-forget; claimed only while online data is on)
         if (!string.IsNullOrEmpty(preset.Icao) && _augmentingProvider?.Enabled == true && _augmentPrefetched.Add(preset.Icao))
             _ = _augmentingProvider?.PrefetchAsync(preset.Icao, force: true);
@@ -1305,7 +1305,7 @@ public partial class MainForm
 
         landingExitForm = new LandingExitForm(
             airportDataProvider, announcer, landingExitPlanner, preset.Icao, preset.RunwayId,
-            simConnectManager, BuildGateDataSource());
+            simConnectManager, BuildGateDataSource(), openingNotice: fms.Missing);
 
         landingExitForm.Show();
         landingExitForm.BringToFront();

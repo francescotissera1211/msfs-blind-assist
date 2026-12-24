@@ -151,21 +151,32 @@ public partial class IniBuildsA350Definition
         }
     }
 
-    /// <summary>The airport and runway the FMS flight plan lands on, for the Landing Exit Planner; null when the aircraft does not
-    /// say both, or not within <paramref name="wait"/> (the window opens then as for any other aircraft).</summary>
-    public async Task<(string Airport, string Runway)?> LandingRunwayAsync(TimeSpan wait)
+    /// <summary>What the exit planner says when the FMS did not answer in time or the question failed.</summary>
+    internal const string LandingRunwayNotRead = "The FMS landing runway could not be read.";
+
+    /// <summary>What it says when the aircraft lists no arrival: it answers alike with none entered and with its airport map not loaded.</summary>
+    internal const string NoArrivalInFms = "No landing runway from the FMS: no arrival entered, or its airport map is not loaded yet.";
+
+    /// <summary>The airport and runway the FMS flight plan lands on, for the Landing Exit Planner. What the aircraft does not say within
+    /// <paramref name="wait"/> is null, with the reason to tell the pilot.</summary>
+    public async Task<Services.AircraftLanding> LandingRunwayAsync(TimeSpan wait)
     {
-        if (Displays is not { } displays) return null;
+        if (Displays is not { } displays) return new(null, null, NotAvailableNow());
         try
         {
             var asked = displays.ArrivalRunwaysAsync();
-            if (await Task.WhenAny(asked, Task.Delay(wait)) != asked) return null;
-            return await asked is { Airport: { Length: > 0 } airport, Landing: { Length: > 0 } runway } ? (airport, runway) : null;
+            if (await Task.WhenAny(asked, Task.Delay(wait)) != asked) return new(null, null, LandingRunwayNotRead);
+            return await asked switch
+            {
+                { Airport: { Length: > 0 } airport, Landing: { Length: > 0 } runway } => new(airport, runway, null),
+                { Airport: { Length: > 0 } airport } => new(airport, null, $"The FMS has no landing runway at {airport} yet: check the runway box."),
+                _ => new(null, null, displays.State == A350.Display.A350DisplayState.Ready ? NoArrivalInFms : NotAvailableNow()),
+            };
         }
         catch (Exception ex)
         {
             MSFSBlindAssist.Utils.Logging.Log.Debug("A350", $"Landing runway for the exit planner not read: {ex.Message}");
-            return null;
+            return new(null, null, LandingRunwayNotRead);
         }
     }
 
