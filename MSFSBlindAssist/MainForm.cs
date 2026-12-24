@@ -1693,6 +1693,10 @@ public partial class MainForm : Form
         }
         catch { }
 
+        // Last: the debugger sockets the clients above let go of finish closing, all within one limit, so the
+        // sim frees their pages for the next start.
+        CoherentPmdgEfbClient.FinishCloses();
+
         base.OnFormClosing(e);
     }
 }

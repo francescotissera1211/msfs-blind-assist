@@ -184,7 +184,7 @@ namespace MSFSBlindAssist.SimConnect
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> _pending = new();
 
         private CancellationTokenSource? _cts;
-        private ClientWebSocket? _ws;
+        private WebSocket? _ws;
         private string _agentJs = "";
         private int _msgId;
         private volatile bool _connected;
@@ -370,25 +370,59 @@ namespace MSFSBlindAssist.SimConnect
             _ = Task.Run(() => RunLoop(_cts.Token));
         }
 
+        /// <summary>
+        /// Ends the client. The socket is closed properly before it is dropped, off the caller's thread
+        /// (<see cref="CloseThenDrop"/>): exit and an aircraft swap stop several clients on the UI thread.
+        /// </summary>
         public void Stop()
         {
-            // Close the socket properly before dropping it. Coherent takes ONE inspector per page, and
-            // a socket that is only aborted stays half-open on its side (FIN_WAIT) for tens of seconds:
-            // measured 2026-11-15, the next client (MSFSBA started again) connected but got no answer
-            // for 48 s. A close handshake releases the page at once. It goes out BEFORE the cancel:
-            // cancelling the token the receive loop waits on aborts a managed WebSocket at once, so a
-            // close sent after it never leaves. Bounded, as Stop runs at exit.
-            var ws = _ws;
-            if (ws != null && ws.State == WebSocketState.Open)
-            {
-                try { ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None).Wait(300); } catch { }
-            }
             _cts?.Cancel();
-            try { _ws?.Abort(); } catch { }
-            _ws = null;
+            var ws = Interlocked.Exchange(ref _ws, null);
+            var claim = Interlocked.Exchange(ref _pageClaim, null);
+            if (ws != null) CloseThenDrop(ws, claim); else claim?.Dispose();
             ReleasePage();
             _connected = false;
             _agentInstalled = false;
+        }
+
+        private const int CloseLimitMs = 300;
+        // The sockets still closing, of every client.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Task, byte> Closing = new();
+
+        /// <summary>
+        /// Sends the close frame, within <see cref="CloseLimitMs"/>, then drops the socket and lets its page go.
+        /// Coherent takes ONE inspector per page, and a socket that is only aborted stays half-open on its side
+        /// (FIN_WAIT) for tens of seconds: measured 2026-11-15, the next client (MSFSBA started again) connected
+        /// but got no answer for 48 s. The receive loop therefore holds no token: cancelling the token a receive
+        /// waits on aborts a managed WebSocket at once, so a close sent after it never leaves.
+        /// </summary>
+        private static void CloseThenDrop(WebSocket ws, IDisposable? claim)
+        {
+            var closing = Task.Run(async () =>
+            {
+                try
+                {
+                    using var limit = new CancellationTokenSource(CloseLimitMs);
+                    if (ws.State == WebSocketState.Open) await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, limit.Token);
+                }
+                catch { /* the sim is gone, or did not take it in time */ }
+                finally
+                {
+                    try { ws.Abort(); } catch { }
+                    claim?.Dispose();
+                }
+            });
+            Closing[closing] = 0;
+            _ = closing.ContinueWith(t => Closing.TryRemove(t, out _), TaskScheduler.Default);
+        }
+
+        /// <summary>
+        /// At the end of exit: waits for the closes still under way, all of them within one limit, as the
+        /// process ending would cut them short.
+        /// </summary>
+        internal static void FinishCloses(int limitMs = CloseLimitMs)
+        {
+            try { Task.WaitAll(Closing.Keys.ToArray(), limitMs); } catch { /* a close never fails (above) */ }
         }
 
         /// <summary>
@@ -666,6 +700,13 @@ namespace MSFSBlindAssist.SimConnect
                 return false;
             }
             _ws = ws;
+            // Stop() cancels, then takes _ws: a socket stored after that is dropped here, or nothing ever would.
+            if (ct.IsCancellationRequested)
+            {
+                if (Interlocked.Exchange(ref _ws, null) is { } late) CloseThenDrop(late, Interlocked.Exchange(ref _pageClaim, null));
+                ReleasePage();
+                ct.ThrowIfCancellationRequested();
+            }
             foreach (var kv in _pending) kv.Value.TrySetCanceled();   // cancel evals orphaned by the reconnect (else they hang to timeout)
             _pending.Clear();
             if (_readFrames)
@@ -679,7 +720,7 @@ namespace MSFSBlindAssist.SimConnect
                 _runtimeEnabled = false;
                 _runtimeEnableTries = 0;
             }
-            _ = Task.Run(() => ReceiveLoop(ws, ct));
+            _ = Task.Run(() => ReceiveLoop(ws));
 
             // The sim closes a connection to a view another inspector already holds, within a second,
             // and the install's send then fails (as a WebSocketException, or as an
@@ -1404,7 +1445,8 @@ namespace MSFSBlindAssist.SimConnect
             return "";
         }
 
-        private async Task ReceiveLoop(ClientWebSocket ws, CancellationToken ct)
+        // Ends when the socket does: whoever drops a socket aborts it (CloseThenDrop says why there is no token).
+        private async Task ReceiveLoop(WebSocket ws)
         {
             var buf = new byte[131072];
             // Accumulate raw bytes and decode once at EndOfMessage — decoding each read
@@ -1412,13 +1454,13 @@ namespace MSFSBlindAssist.SimConnect
             var ms = new System.IO.MemoryStream();
             try
             {
-                while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+                while (ws.State == WebSocketState.Open)
                 {
                     ms.SetLength(0);
                     WebSocketReceiveResult res;
                     do
                     {
-                        res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), ct);
+                        res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), CancellationToken.None);
                         if (res.MessageType == WebSocketMessageType.Close)
                         {
                             _connected = false; _agentInstalled = false;
