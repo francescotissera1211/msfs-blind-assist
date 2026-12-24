@@ -358,18 +358,88 @@ public class A350NdPageTests
         var cross = Assert.Single(Lines("v2_nd_mapdata_cross"), l => l.Spoken.StartsWith("Cross", StringComparison.Ordinal));
         Assert.Equal("Cross on runway 16R/34L: 6 o'clock, 1.5 km, off the screen", cross.Spoken);
         Assert.Equal("text", cross.Kind);
-        // On the map and clear of the panel it is a place to press, as a name is; so is a flag, known by its size.
+        // On the map and clear of the panel it is a place to press, as a name is; so is a flag (its sprite at 679,100, v2_nd_cross_flag).
         var nd = Nd("v2_nd_mapdata_cross");
         var drawn = nd.Shapes!.Single(s => s.PatternW == 930 && s.PatternH == 400 && Math.Abs(s.X1 - s.X0 - 23) < 0.5f && Math.Abs(s.Y1 - s.Y0 - 23) < 0.5f);
         var l2 = Lines("v2_nd_mapdata_cross").Single(l => l.Spoken.StartsWith("Taxiway L2,", StringComparison.Ordinal));
-        DrawnShape At(DrawnShape s, float x, float y, float w, float h) => s with
+        DrawnShape At(DrawnShape s, float x, float y, float w, float h, float atlasX, float atlasY) => s with
         {
             X0 = x - w / 2, X1 = x + w / 2, Y0 = y - h / 2, Y1 = y + h / 2,
-            PatternX = x - w / 2 - (drawn.X0 - drawn.PatternX), PatternY = y - h / 2 - (drawn.Y0 - drawn.PatternY),
+            PatternX = x - w / 2 - atlasX, PatternY = y - h / 2 - atlasY,
         };
-        var marks = A350NdPage.Read(nd with { Shapes = new[] { At(drawn, l2.ClickX, l2.ClickY, 23, 23), At(drawn, 100, 300, 18, 26) } });
+        var marks = A350NdPage.Read(nd with { Shapes = new[] { At(drawn, l2.ClickX, l2.ClickY, 23, 23, 712, 101), At(drawn, 100, 300, 18, 26, 679, 100) } });
         Assert.Equal("map", Assert.Single(marks, l => l.Spoken.StartsWith("Cross on taxiway L2: 4 o'clock, ", StringComparison.Ordinal)).Kind);
         Assert.Equal("map", Assert.Single(marks, l => l.Spoken.StartsWith("Flag: ", StringComparison.Ordinal)).Kind);
+    }
+
+    // OMDB B1, 2026-12-25, the STATUS tab open: Enter on "Stand B2" opened the menu of the flight plan's OMDB30R. Its name and its last
+    // item, DATA (the draw's last control), read twenty rows lower among the map's texts: nothing said which point DELETE takes.
+    [Fact]
+    public void A_points_menu_reads_whole_under_its_name_with_the_function_panel_open()
+    {
+        var lines = Lines("v2_nd_wpt_menu");
+        Assert.Equal(new[] { "Menu of OMDB30R, green", "FROM P.POS DIR TO *", "INSERT NEXT WPT", "DELETE *", "DATA", "MAP DATA tab" }, lines.Take(6).Select(l => l.Spoken));
+        Assert.Equal(("menu", 522d, 561d), (lines[4].Kind, Math.Round(lines[4].ClickX), Math.Round(lines[4].ClickY)));
+        Assert.DoesNotContain(lines, l => l.Spoken is "OMDB30R, green" or "DATA, white");
+    }
+
+    // The aircraft's own menu there: one item, which is the draw's last control.
+    [Fact]
+    public void The_aircraft_positions_menu_is_a_menu()
+    {
+        var lines = Lines("v2_nd_after_menu");
+        Assert.Equal(new[] { "Menu of P.POS, white", "DIR TO", "MAP DATA tab, selected" }, lines.Take(3).Select(l => l.Spoken));
+        Assert.Equal(("menu", 404d, 547d), (lines[1].Kind, Math.Round(lines[1].ClickX), Math.Round(lines[1].ClickY)));
+        Assert.DoesNotContain(lines, l => l.Spoken is "P.POS, white" or "DIR TO, white");
+        Assert.Contains("Menu of P.POS, white", A350NdPage.Panel(Nd("v2_nd_after_menu")));
+    }
+
+    // A menu's last item in amber is the menu's, never a message of the ND.
+    [Fact]
+    public void A_menus_last_item_is_no_nd_message()
+    {
+        var nd = Nd("v2_nd_after_menu");
+        var amber = nd with { Texts = nd.Texts.Select(t => t.Text == "DIR TO" ? t with { Colour = A350Rgba.Of("amber") } : t).ToList() };
+        Assert.Equal(new[] { ("NAV ACCUR DOWNGRADED", "amber") }, A350GroundDisplays.NdMessages(amber));
+    }
+
+    // Both marks of 2.0.0 by their own places in its atlas (this flag's at 679,100): another sprite of the flag's size is no flag.
+    [Fact]
+    public void The_flag_is_known_by_its_place_in_the_atlas()
+    {
+        var nd = Nd("v2_nd_cross_flag");
+        var said = Lines("v2_nd_cross_flag").Select(l => l.Spoken).ToList();
+        Assert.Contains("Cross: 2 o'clock, 1.5 km, off the screen", said);
+        Assert.Contains("Flag: 2 o'clock, 1.5 km, off the screen", said);
+        Assert.Contains("DEL CROSS button", said);
+        var other = nd with { Shapes = nd.Shapes!.Select(s => s.PatternW == 930 && Math.Abs(s.X1 - s.X0 - 18) < 0.5f ? s with { PatternX = s.PatternX + 200 } : s).ToList() };
+        Assert.DoesNotContain(A350NdPage.Read(other), l => l.Spoken.StartsWith("Flag", StringComparison.Ordinal));
+    }
+
+    // With OMDB30R's menu open, Enter on Taxiway Y brought the map's own menu, and the selection stayed on Taxiway Y with nothing said.
+    [Fact]
+    public void Another_menu_takes_the_selection_as_a_first_one_does()
+    {
+        var point = Lines("v2_nd_wpt_menu").ToList();
+        var map = Lines("v2_nd_map_menu").ToList();
+        int taxiway = point.FindIndex(l => l.Spoken.StartsWith("Taxiway Y,", StringComparison.Ordinal));
+        Assert.Equal(0, A350NdPage.SelectionFor(point, map, taxiway));
+        Assert.Equal(0, A350NdPage.SelectionFor(map, point, taxiway));
+        // Closed, it goes back to Taxiway Y, not to the row the first menu was opened from.
+        var from = A350NdPage.OpenedFrom(A350LinePlace.Of(point, 0), point, map, taxiway);
+        var closed = Lines("v2_nd_cross_flag").ToList();
+        Assert.StartsWith("Taxiway Y,", closed[A350NdPage.SelectionFor(map, closed, 0, from)!.Value].Spoken);
+
+        // The same menu, drawn again: an item turned grey, all of it a few pixels on as the map moves. The pilot's place stands.
+        var again = map.Select(l => l.Kind == "menu" ? l with { Spoken = l.Spoken == "ADD FLAG" ? "ADD FLAG, grey" : l.Spoken, ClickX = l.ClickX + 9, ClickY = l.ClickY - 9 } : l).ToList();
+        Assert.Null(A350NdPage.SelectionFor(map, again, 3));
+        // The same items at another place of the map are another menu.
+        var elsewhere = map.Select(l => l.Kind == "menu" ? l with { ClickX = l.ClickX + 95 } : l).ToList();
+        Assert.Equal(0, A350NdPage.SelectionFor(map, elsewhere, taxiway));
+        // The function panel's list turned by Page Down is the same list.
+        var list = Lines("v2_nd_mapdata_rwy_list").ToList();
+        var turned = list.Select(l => l.Kind == "menu" ? l with { Spoken = l.Spoken + "X" } : l).ToList();
+        Assert.Null(A350NdPage.SelectionFor(list, turned, list.FindIndex(l => l.Kind == "menu")));
     }
 
     // 34L picked from the open Map item list (OTHH, 2026-12-24): the window stayed at the row number, on "ARPT SEL tab".
@@ -702,8 +772,8 @@ public class A350NdPageTests
     {
         MfdLine Line(string kind, string said) => new(kind, said, 1, 1);
         var map = new[] { Line("text", "Ground speed: 0, green"), Line("map", "Taxiway M9: east, 480 m") };
-        var menu = new[] { Line("text", "DB407, green"), Line("menu", "FROM P.POS DIR TO"), Line("menu", "DELETE") };
-        Assert.Equal(1, A350NdPage.SelectionFor(map, menu));
+        var menu = new[] { Line("text", "Menu of DB407, green"), Line("menu", "FROM P.POS DIR TO"), Line("menu", "DELETE") };
+        Assert.Equal(0, A350NdPage.SelectionFor(map, menu));   // its name first: DIR TO and DELETE take that point
         Assert.Null(A350NdPage.SelectionFor(menu, menu));   // already open: the pilot's place stands
         Assert.Null(A350NdPage.SelectionFor(menu, map));
         var dialog = new[] { Line("text", "ERASE ALL CROSSES?"), Line("button", "CANCEL button"), Line("button", "ERASE button") };
@@ -785,7 +855,7 @@ public class A350NdPageTests
     public void A_waypoints_menu_reads_its_title_first()
     {
         var lines = Lines("v2_nd_cpt_cruise_wpt_menu");
-        Assert.Equal("TVM, green", lines[0].Spoken);
+        Assert.Equal("Menu of TVM, green", lines[0].Spoken);
         Assert.Equal("FROM P.POS DIR TO *", lines[1].Spoken);
         Assert.Equal("INSERT NEXT WPT", lines[2].Spoken);
         Assert.Equal("DELETE *", lines[3].Spoken);
@@ -985,7 +1055,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(138, withNd);  // 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(144, withNd);  // 140 before the four of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced
