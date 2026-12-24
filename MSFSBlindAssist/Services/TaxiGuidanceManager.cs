@@ -913,6 +913,7 @@ public partial class TaxiGuidanceManager : IDisposable
     // Speed-aware warnings
     private DateTime _lastSpeedWarningTime = DateTime.MinValue;
     private const double SPEED_WARNING_COOLDOWN_SEC = 8.0;
+    private const double TAXIING_MIN_KTS = 5.0;   // below it no speed warning is said
     // FAA / airline standard taxi speeds:
     //   - Straight, unrestricted: 30 kt max (our cap)
     //   - Normal turn: 10 kt max
@@ -2633,6 +2634,13 @@ public partial class TaxiGuidanceManager : IDisposable
         lock (_stateLock)
         {
         _lastGroundSpeedKts = groundSpeedKts;
+        // Slowed right down or stopped, the pilot has done as told: speeding up again before the turn, they are told again.
+        // Here, not in CheckSpeedWarnings, which no frame of a hold reaches.
+        if (groundSpeedKts < TAXIING_MIN_KTS)
+        {
+            _sharpAdviceRoute = null;
+            _sharpAdviceIndex = -1;
+        }
 
         // NOTE: the periodic ground-speed announcer used to live here. It has been moved to
         // the global Services/GroundSpeedAnnouncer (fed by the always-on GROUND_VELOCITY
@@ -4274,12 +4282,12 @@ public partial class TaxiGuidanceManager : IDisposable
     /// Lookahead scales with speed (6 s at current GS, 10 s for a sharp turn, clamped
     /// 40–150 m) so the warning fires early enough to actually bleed off energy before
     /// the turn. Cooldown prevents spam; a sharp turn's advice is said once for each
-    /// junction (<see cref="SharpAdviceAgain"/>).
+    /// junction (<see cref="SharpAdviceAgain"/>), until the aircraft has been below 5 kt.
     /// </summary>
     private void CheckSpeedWarnings(double distToTargetM, TaxiRouteSegment currentSeg)
     {
         if (_route == null) return;
-        if (_lastGroundSpeedKts < 5) return;  // not taxiing
+        if (_lastGroundSpeedKts < TAXIING_MIN_KTS) return;
 
         if ((MSFSBlindAssist.Utils.SimClock.UtcNow - _lastSpeedWarningTime).TotalSeconds < SPEED_WARNING_COOLDOWN_SEC)
             return;
@@ -4300,8 +4308,9 @@ public partial class TaxiGuidanceManager : IDisposable
 
         if (sharpTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_SHARP_TURN_KTS)
         {
-            // Once for each junction, and again only as SharpAdviceAgain has it: a pilot braking as told was still above
-            // the limit 8 s later, and the repeat ran into "Sharp right now." or cut it off (VirtualPilot, KDFW, KATL).
+            // Once for each junction, and again only as SharpAdviceAgain has it or once the aircraft has been below 5 kt
+            // (UpdatePositionFrame): a pilot braking as told was still above the limit 8 s later, and the repeat ran into
+            // "Sharp right now." or cut it off (VirtualPilot, KDFW, KATL).
             if (ReferenceEquals(_sharpAdviceRoute, _route)
                 && RouteAhead.IsSameJunction(_route.Segments, _sharpAdviceIndex, sharpIndex)
                 && !SharpAdviceAgain(_lastGroundSpeedKts, sharpMetres))
