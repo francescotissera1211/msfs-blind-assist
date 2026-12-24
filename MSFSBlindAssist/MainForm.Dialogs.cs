@@ -1246,7 +1246,7 @@ public partial class MainForm
     /// there's no duplicate UI for picking the destination — the pilot only picks the
     /// exit taxiway here.
     /// </summary>
-    private void ShowLandingExitForm()
+    private async void ShowLandingExitForm()
     {
         if (airportDataProvider == null)
         {
@@ -1265,11 +1265,17 @@ public partial class MainForm
         // flightPlanManager can be null after an aircraft switch.
         bool hasIlsDestination = simConnectManager.HasDestinationRunway();
         var arrivalPlan = flightPlanManager?.CurrentFlightPlan;
+        // The A350's FMS names its landing runway; its display service answers within a second or two, or not at all.
+        (string Airport, string Runway)? fms = null;
+        if (!hasIlsDestination && currentAircraft is Aircraft.IniBuildsA350Definition a350)
+            fms = await a350.LandingRunwayAsync(TimeSpan.FromSeconds(2.5));
+        if (IsDisposed) return;
         var preset = LandingExitPlannerPreset.Resolve(
             hasIlsDestination ? simConnectManager.GetDestinationAirport()?.ICAO : null,
             hasIlsDestination ? simConnectManager.GetDestinationRunway()?.RunwayID : null,
             arrivalPlan?.ArrivalICAO,
-            arrivalPlan?.ArrivalRunway);
+            arrivalPlan?.ArrivalRunway,
+            fms?.Airport, fms?.Runway);
         // Task 1 — Destination prefetch (silent, fire-and-forget; claimed only while online data is on)
         if (!string.IsNullOrEmpty(preset.Icao) && _augmentingProvider?.Enabled == true && _augmentPrefetched.Add(preset.Icao))
             _ = _augmentingProvider?.PrefetchAsync(preset.Icao, force: true);

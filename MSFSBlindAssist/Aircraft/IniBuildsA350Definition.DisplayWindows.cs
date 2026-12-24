@@ -151,6 +151,24 @@ public partial class IniBuildsA350Definition
         }
     }
 
+    /// <summary>The airport and runway the FMS flight plan lands on, for the Landing Exit Planner; null when the aircraft does not
+    /// say both, or not within <paramref name="wait"/> (the window opens then as for any other aircraft).</summary>
+    public async Task<(string Airport, string Runway)?> LandingRunwayAsync(TimeSpan wait)
+    {
+        if (Displays is not { } displays) return null;
+        try
+        {
+            var asked = displays.ArrivalRunwaysAsync();
+            if (await Task.WhenAny(asked, Task.Delay(wait)) != asked) return null;
+            return await asked is { Airport: { Length: > 0 } airport, Landing: { Length: > 0 } runway } ? (airport, runway) : null;
+        }
+        catch (Exception ex)
+        {
+            MSFSBlindAssist.Utils.Logging.Log.Debug("A350", $"Landing runway for the exit planner not read: {ex.Message}");
+            return null;
+        }
+    }
+
     /// <summary>A fresh draw of the unit's two screens for the E/WD, in one new reading; null with no reader running or a screen unread.</summary>
     private async Task<A350.Display.A350DrawCapture?> FreshEwdDrawAsync() =>
         Displays is { } service && await service.ReadAsync(EwdScreens) is { } readings ? A350.Display.A350Ewd.Pair(readings) : null;

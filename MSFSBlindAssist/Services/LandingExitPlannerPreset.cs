@@ -13,7 +13,7 @@ public readonly record struct PresetRunwaySelection(int Index, bool PresetApplie
 
 /// <summary>
 /// What the Landing Exit Planner pre-fills (PR #236 review, finding F11). The ILS destination wins
-/// when one is set; otherwise the loaded flight plan's arrival airport and runway, when it names
+/// when one is set, then the aircraft's own flight plan where it can be read (the A350); otherwise the loaded flight plan's arrival airport and runway, when it names
 /// both. With neither, the runway box used to fall back to the airport's first runway, and a plan
 /// made against that default is how issue #234 began (OMDB: planned on 12L, landed on 30L).
 ///
@@ -23,12 +23,17 @@ public static class LandingExitPlannerPreset
 {
     public static LandingExitPlannerPresetResult Resolve(
         string? ilsIcao, string? ilsRunwayId,
-        string? flightPlanArrivalIcao, string? flightPlanArrivalRunway)
+        string? flightPlanArrivalIcao, string? flightPlanArrivalRunway,
+        string? aircraftIcao = null, string? aircraftRunway = null)
     {
         if (!string.IsNullOrWhiteSpace(ilsIcao))
             return new LandingExitPlannerPresetResult(
                 ilsIcao.Trim().ToUpperInvariant(),
                 string.IsNullOrWhiteSpace(ilsRunwayId) ? null : ilsRunwayId.Trim());
+
+        // The aircraft's own flight plan (the A350's FMS), when it names both: what will be flown.
+        if (!string.IsNullOrWhiteSpace(aircraftIcao) && !string.IsNullOrWhiteSpace(aircraftRunway))
+            return new LandingExitPlannerPresetResult(aircraftIcao.Trim().ToUpperInvariant(), aircraftRunway.Trim());
 
         if (!string.IsNullOrWhiteSpace(flightPlanArrivalIcao) && !string.IsNullOrWhiteSpace(flightPlanArrivalRunway))
             return new LandingExitPlannerPresetResult(

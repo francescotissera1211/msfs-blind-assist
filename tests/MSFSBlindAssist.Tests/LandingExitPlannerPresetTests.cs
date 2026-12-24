@@ -12,6 +12,14 @@ public class LandingExitPlannerPresetTests
     private static readonly LandingExitPlannerPresetResult Nothing = new(null, null);
 
     [Fact]
+    public void The_aircrafts_own_flight_plan_comes_after_the_ils_and_before_a_loaded_plan()
+    {
+        Assert.Equal(new("OEJN", "34L"), LandingExitPlannerPreset.Resolve(null, null, "OMDB", "12L", "oejn", " 34L "));
+        Assert.Equal(new("OMDB", "30L"), LandingExitPlannerPreset.Resolve("OMDB", "30L", null, null, "OEJN", "34L"));
+        Assert.Equal(new("OMDB", "12L"), LandingExitPlannerPreset.Resolve(null, null, "OMDB", "12L", "OEJN", null));
+    }
+
+    [Fact]
     public void The_ils_destination_wins_over_the_flight_plan()
         => Assert.Equal(new LandingExitPlannerPresetResult("OMDB", "12R"),
             LandingExitPlannerPreset.Resolve("omdb", "12R", "OMAA", "31L"));
