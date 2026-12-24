@@ -215,6 +215,42 @@ public class GsxStatusNarrationTests
                      GsxStatusNarration.VehicleLines("pumping, fuel 4,801 lb"));
     }
 
+    // OTHH, 2026-12-24 (gsx.log 14:51:48 to 15:00:52). Said as "Deboard front loader raising belt, rear loader
+    // approaching, front train on the way, on the way).", "... front train unloading bags, unloading bags)." and
+    // "... front loader lowering belt, front train leaving, leaving).".
+    [Fact]
+    public void A_hold_with_its_train_in_brackets_is_one_clause()
+    {
+        string[] blocks =
+        {
+            "front loader approaching, rear loader on the way, front hold 0/6 ULDs (train 1 of 2, idle), rear hold 0/5 ULDs (idle)",
+            "front loader raising belt, rear loader approaching, front train on the way, front hold 0/6 ULDs (train 1 of 2, on the way), rear hold 0/5 ULDs (idle)",
+            "front loader unloading, rear loader approaching, front train unloading bags, front hold 0/6 ULDs (train 1 of 2, unloading bags), rear hold 0/5 ULDs (idle)",
+            "front loader lowering belt, rear loader approaching, front train leaving, front hold 6/6 ULDs (train 2 of 2, leaving), rear hold 0/5 ULDs (idle)",
+        };
+        var said = new List<string>();
+        for (int i = 1; i < blocks.Length; i++)
+            said.Add(string.Join(", ", GsxStatusNarration.NewSince(
+                GsxStatusNarration.VehicleLines(blocks[i]), GsxStatusNarration.VehicleLines(blocks[i - 1]))));
+
+        Assert.Equal(new[]
+        {
+            "front loader raising belt, rear loader approaching, front train on the way, front hold 0/6 ULDs (train 1 of 2, on the way)",
+            "front loader unloading, front train unloading bags, front hold 0/6 ULDs (train 1 of 2, unloading bags)",
+            "front loader lowering belt, front train leaving, front hold 6/6 ULDs (train 2 of 2, leaving)",
+        }, said);
+    }
+
+    [Fact]
+    public void A_countdown_inside_the_brackets_stays_a_tick()
+    {
+        // gsx.log 2026-12-23 20:14:44: "rear hold 0/4 ULDs (on the way, ETA 13 mins 11 secs)".
+        var before = GsxStatusNarration.VehicleLines("rear hold 0/4 ULDs (on the way, ETA 13 mins 11 secs)");
+        Assert.Single(before);
+        Assert.Empty(GsxStatusNarration.NewSince(
+            GsxStatusNarration.VehicleLines("rear hold 0/4 ULDs (on the way, ETA 13 mins 10 secs)"), before));
+    }
+
     [Fact]
     public void A_metered_refuel_clause_settles_after_one_reading()
     {

@@ -65,8 +65,10 @@ internal static class GsxStatusNarration
     // A comma NOT sitting inside a number: "fuel 4,801 lb" is ONE clause, and splitting it
     // would leave "801 lb" to re-announce on every tick. The negative lookahead is what keeps
     // a thousands separator joined, since GSX writes those with no following space.
+    // Nor one inside brackets: "front hold 0/6 ULDs (train 1 of 2, on the way)" cut there left "on the way)" to be
+    // read alone, a repeated status with a stray bracket (OTHH, 2026-12-24).
     private static readonly Regex ClauseSeparator =
-        new(@",\s*(?!\d)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        new(@",\s*(?!\d)(?![^()]*\))",RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     // GSX's own object names inside a sentence: "waiting for BaggageTrainEmptyRear to clear the way" (OMDB, 2026-12-24).
     // Three humps or more, so a brand of two ("FedEx", "EasyJet") stays as it is written.
