@@ -13,6 +13,10 @@ public sealed record MfdLine(string Kind, string Spoken, float ClickX, float Cli
     /// <summary>A list item under the KCCU's cyan box (<see cref="A350MfdPage.ListOf"/>).</summary>
     public bool Highlighted { get; init; }
 
+    /// <summary>The first or the last row on screen of a list that goes on past it, as its scroll bar shows a sighted pilot.</summary>
+    public bool MoreAbove { get; init; }
+    public bool MoreBelow { get; init; }
+
     /// <summary>On a field that is a list box (the aircraft's DropdownTextBox), where a click opens its list: its arrow, right of the
     /// text box inside it, on the line's own height [A350-21]. The line's click point is that text box, where a text is typed; a
     /// click there closes the list. Null on a plain text box.</summary>
@@ -791,12 +795,18 @@ public static class A350MfdPage
         // and its keys (the owner's question at the stand, 2026-12-21).
         foreach (var dialog in shownDialogs)
             ordered = WithDialogTogether(ordered, l => HasClickPoint(l) && Inside(dialog, l.ClickX, l.ClickY));
-        // The list item under the KCCU's cyan box, the one DOWN and UP move (plan 09 Task 4).
-        if (ListOf(screen) is { Highlight: int boxed } && menuItems.Count > 0)
+        // The list item under the KCCU's cyan box, the one DOWN and UP move (plan 09 Task 4), and the rows a longer list goes on from.
+        if (ListOf(screen) is { } open && menuItems.Count > 0)
         {
             var listRows = menuItems.DistinctBy(e => (e.X, e.Y)).OrderBy(e => e.Y).ToList();
-            if (boxed < listRows.Count && ordered.FindIndex(l => AtCentre(l, listRows[boxed])) is int at && at >= 0)
-                ordered[at] = ordered[at] with { Highlighted = true };
+            void Mark(int row, Func<MfdLine, MfdLine> marked)
+            {
+                if (row < listRows.Count && ordered.FindIndex(l => AtCentre(l, listRows[row])) is int at && at >= 0)
+                    ordered[at] = marked(ordered[at]);
+            }
+            if (open.Highlight is int boxed) Mark(boxed, l => l with { Highlighted = true });
+            if (open.First > 0) Mark(0, l => l with { MoreAbove = true });
+            if (open.First + open.Visible < open.Total) Mark(open.Visible - 1, l => l with { MoreBelow = true });
         }
         // Only the common frame was read: the pilot hears it, then that the page's body cannot be read yet.
         if (!screen.BodyDescribed)
@@ -921,6 +931,12 @@ public static class A350MfdPage
     /// <summary>The KCCU UP presses that page a list a screen back: to the first row, then one a row scrolled; null at its top.</summary>
     public static int? PageUpPresses(MfdList list) =>
         list.First <= 0 ? null : (list.Highlight ?? 0) + Math.Min(list.Visible, list.First);
+
+    /// <summary>The KCCU presses that bring a list's row <paramref name="first"/> to the top of its rows: UP to the first row and one a
+    /// row more where it lies above, DOWN to the last row and one a row more where it lies below.</summary>
+    public static int PressesTo(MfdList list, int first) => first < list.First
+        ? (list.Highlight ?? 0) + list.First - first
+        : list.Visible - 1 - (list.Highlight ?? 0) + first - list.First;
 
     /// <summary>Whether a list's draw shows it scrolled since another.</summary>
     public static bool ListMoved(MfdList before, MfdList after) => before.First != after.First;
@@ -1139,15 +1155,16 @@ public static class A350MfdPage
     /// "&lt;text&gt;, &lt;role&gt;[, state][, dimmed]", its colours in the owner's words (<see cref="A350MfdWording.Speak"/>). A field and the
     /// scratchpad are an "edit"; a key, a menu's item and an F-PLN row (it opens its waypoint's or discontinuity's revision menu) a "button"; a list
     /// opener a "combo box", collapsed or expanded; a tab a "tab"; a check box a "check box"; a selector's option a "radio button".
-    /// A grey control, or one read unavailable, ends "dimmed"; the list row under the KCCU's box "highlighted". Texts, the title
-    /// and a message have no role.</summary>
+    /// A grey control, or one read unavailable, ends "dimmed"; the list row under the KCCU's box "highlighted"; the row a list goes on
+    /// from "more above" or "more below". Texts, the title and a message have no role.</summary>
     public static string Shown(MfdLine line)
     {
         string s = A350MfdWording.Speak(line);
         bool dimmed = A350MfdWording.IsDimmed(line);
         if (s.EndsWith(Unavailable, StringComparison.Ordinal)) s = s[..^Unavailable.Length];
         bool open = s.EndsWith(MenuOpen, StringComparison.Ordinal);
-        string Ends(string shown) => shown + (dimmed ? ", dimmed" : "") + (line.Highlighted ? ", highlighted" : "");
+        string Ends(string shown) => shown + (dimmed ? ", dimmed" : "") + (line.Highlighted ? ", highlighted" : "")
+            + (line.MoreAbove ? ", more above" : "") + (line.MoreBelow ? ", more below" : "");
         // A list box is both: a text can be typed into it, and its list opens under it [A350-21].
         if (line.ListX != null)
             return Ends($"{(open ? s[..^MenuOpen.Length] : s)}, combo box, editable, {(open ? "expanded" : "collapsed")}");

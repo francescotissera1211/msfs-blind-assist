@@ -613,6 +613,9 @@ public static class A350Pfd
             used.UnionWith(flaps);
             o.Add("Flaps: " + A350DrawLayout.Speak(flaps));
         }
+        // The same symbol's speed brake pointer and ground spoiler arrow, shapes with no text.
+        if (A350PfdSpeedBrake.Line(capture) is { } brake)
+            o.Add(brake);
         if (parkMemo.Count > 0)
             o.Add("Parking brake: on");
 
