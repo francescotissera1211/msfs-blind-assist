@@ -461,7 +461,8 @@
       var readDialog = function (dlg) {
         A.own(dlg);
         var head = dlg.querySelector('.runway-dialog__header'), title = head ? A.text(head) : '';
-        if (title) push(null, { kind: 'heading', level: 2, text: title, key: 'heading:' + title });
+        // (ois-panel: the window takes the focus into it as it opens, and back to the button pressed as it closes)
+        if (title) push(null, { kind: 'heading', level: 2, text: title, key: 'ois-panel:' + title });
         var icao = dlg.querySelector('.runway-dialog__icao input'), top = dlg.querySelector('.runway-dialog__top');
         if (icao && A.shown(icao)) {
           var il = top && top.firstElementChild && top.firstElementChild.tagName === 'SPAN' ? A.text(top.firstElementChild) : 'ICAO';
@@ -666,7 +667,7 @@
         if (A.hasCls(e, 'charts-popup__title')) {
           A.own(e);
           var cpFirst = e.firstElementChild ? A.text(e.firstElementChild) : A.text(e);
-          if (cpFirst) push(null, { kind: 'heading', level: 2, text: cpFirst, key: 'heading:' + cpFirst });
+          if (cpFirst) push(null, { kind: 'heading', level: 2, text: cpFirst, key: 'ois-panel:' + cpFirst });   // (as the runway dialog's)
           continue;
         }
         // OIS Settings (the Options page): a label over a group of radios, each with its own label; the one checked is the value.

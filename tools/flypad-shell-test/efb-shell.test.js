@@ -547,6 +547,32 @@ test('with focus following, a list that opens under a button takes focus on its 
   assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('PANEL STATES'), 'focus did not come back to the button');
 });
 
+// Flown 2026-12-23: Terml Chart's AIRPORT opened AIRPORT MANAGEMENT above the button, unsaid; choosing TO OEJN dropped the focus on Menu.
+test('with focus following, a panel the press opened is said and takes the focus, and gives it back as it closes', (t) => {
+  const s = loadShell(t);
+  const head = { idx: 0, kind: 'heading', controlType: '', text: 'AIRPORT MANAGEMENT', clickable: false, level: 2, key: 'ois-panel:AIRPORT MANAGEMENT' };
+  follow(s, 'Terml Chart', [btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'CHARTS')]);
+  const airport = s.buttonByLabel('AIRPORT');
+  airport.focus();
+  airport.click();
+  follow(s, 'Terml Chart', [head, btn(4, 'FROM OMDB'), btn(5, 'TO OEJN'), btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'CHARTS')]);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('FROM OMDB'), 'focus did not go into the panel');
+  const to = s.buttonByLabel('TO OEJN');
+  to.focus();
+  to.click();
+  follow(s, 'Terml Chart', [btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'CHARTS'), btn(6, 'ARR')]);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('AIRPORT'), 'focus did not come back to the button that opened it');
+});
+
+test('with focus following, a panel already open when the page is first read leaves focus alone', (t) => {
+  const s = loadShell(t);
+  const head = { idx: 0, kind: 'heading', controlType: '', text: 'CLIPS MANAGER', clickable: false, level: 2, key: 'ois-panel:CLIPS MANAGER' };
+  follow(s, 'Terml Chart', [btn(1, 'Menu'), btn(2, 'CLIPS')]);
+  s.buttonByLabel('Menu').focus();
+  follow(s, 'Terml Chart', [head, btn(4, 'OMDB AIRPORT'), btn(1, 'Menu'), btn(2, 'CLIPS')]);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Menu'));
+});
+
 test('with focus following, a dialog that appears by itself leaves focus where it was', (t) => {
   const s = loadShell(t);
   follow(s, 'LOADSHEET', [btn(1, 'SET FUEL'), btn(2, 'SET ZFW')]);

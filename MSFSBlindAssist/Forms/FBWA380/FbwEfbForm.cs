@@ -2012,6 +2012,9 @@ public class FbwEfbForm : Form
   // top on every poll. Full teardown happens ONLY on a real page change.
   // A toast, a result or a warning line the OIS shows (ois-toast:, ois-result:, ois-warning:) is read where it stands and never takes the focus.
   function passive(node) { return /\|k:ois-(toast|result|warning):/.test(node.getAttribute('data-key') || ''); }
+  // A panel the OIS opens over its page (ois-panel:, its title: AIRPORT / RUNWAY, AIRPORT MANAGEMENT, CLIPS MANAGER): read first, so
+  // it stood above the button pressed and nothing said it had opened; closed, the focus fell on any control (flown 2026-12-23).
+  function panel(node) { return /\|k:ois-panel:/.test(node.getAttribute('data-key') || ''); }
   window.__render = function (payload) {
     var sig = JSON.stringify(payload);
     if (sig === window.__lastRenderSig) return;        // identical payload — nothing to do
@@ -2030,6 +2033,8 @@ public class FbwEfbForm : Form
     var heldNode = held >= 0 ? list.children[held] : null, heldWasCollapsed = !!heldNode && /\(collapsed\)$/.test(heldNode.textContent);
     var alertsBefore = {};
     for (var ab = 0; ab < list.children.length; ab++) if (list.children[ab].getAttribute('data-alert') && !passive(list.children[ab])) alertsBefore[list.children[ab].getAttribute('data-key')] = true;
+    var panelsBefore = {};
+    for (var pb = 0; pb < list.children.length; pb++) if (panel(list.children[pb])) panelsBefore[list.children[pb].getAttribute('data-key')] = 1;
     // The node the pilot's own press came from, remembered before a page change rebuilds the list (a bar or tab press keeps its place).
     var pressedKey = heldNode ? heldNode.getAttribute('data-key') : justPressed ? lastClick.key : null;
     if (justPressed && lastClick.key) pressedKey = lastClick.key;
@@ -2115,6 +2120,15 @@ public class FbwEfbForm : Form
         if (ch.getAttribute('data-alert') && !passive(ch) && !alertsBefore[ch.getAttribute('data-key')]) { dialog = ch; break; }
       }
       for (var ak in alertsBefore) if (!used[ak]) closed = true;
+      for (var pk in panelsBefore) if (!used[pk]) closed = true;
+      // A panel the press brought up: its title said, focus on its first control.
+      if (!dialog && justPressed) for (var np = 0; np < list.children.length; np++) {
+        var pn = list.children[np];
+        if (!panel(pn) || panelsBefore[pn.getAttribute('data-key')]) continue;
+        opener = pressedKey;
+        announce(pn.textContent || '');
+        for (var px = pn.nextSibling; px; px = px.nextSibling) { var pc = focusableIn(px); if (pc) { pc.focus(); return; } }
+      }
       // A list the press opened under its button ('(collapsed)' now '(expanded)'): focus on its first item.
       var opened = heldNode && heldWasCollapsed && heldNode.parentNode === list && /\(expanded\)$/.test(heldNode.textContent);
       var from = dialog && justPressed ? dialog : opened ? heldNode : null;
