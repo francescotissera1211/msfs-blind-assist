@@ -79,6 +79,8 @@ Reworded 2026-11-30: the one-line form said "one a Turn pick (or an end-of-row s
 
 It runs on the UI thread, for up to six junctions and again for each taxiway [RTE-39] tries to leave out. As first written that added up to 690 ms to a calculation at KATL, 650 at OMDB and 610 at LFPG (40 clearances an airport, the aircraft pointing away from the route; the median 1 to 78 ms). A router with an `Aircraft` now keeps the distance maps it has computed (`TaxiRouter.KeepDistances`), a junction whose shortest way on is already too long is not built, and `FindRunwayBridge` collects the next taxiway's nodes once instead of looking for them among all the airport's nodes for every node of the first (50 to 70 ms a build, straight on or not). The routes are the same node for node; the most it adds is 36 ms a build and 63 ms for the whole judgement of the start (KDFW, KATL, EHAM, OMDB, ZBAA, KORD, EGLL, LFPG, LTFM).
 
+A route across an uncharted gap has a router of its own (`FindCrossComponentPath`) and gets the same aircraft for the leg on its own side; the leg beyond the gap is built without one, since the aircraft is not there (`RouteStraightOnLoadTests`).
+
 The off-route recalculation does not use it: tried, and not one of 5,593 routes or finding lines changed, so there was nothing to show for it.
 
 Measured (`taxi`, `missedexit`, `departures`, `wrongturn`, 100 busiest fs2024 airports): 68 routes of 5,593 changed, at 42 airports; every finding code that changed fell. Figures: docs/virtual-pilot.md, fifteenth round.

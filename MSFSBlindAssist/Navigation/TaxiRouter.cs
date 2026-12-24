@@ -2748,8 +2748,8 @@ public class TaxiRouter
         if (crossing.EntryNodeId != endNodeId)
         {
             leg2 = leg2Seq is { Count: > 0 }
-                ? FindConstrainedPath(crossing.EntryNodeId, endNodeId, leg2Seq,
-                    destinationIsRunway: destinationIsRunway)
+                // Never from the Aircraft, which is on the other side of the gap.
+                ? ClearedPath(crossing.EntryNodeId, endNodeId, leg2Seq, destinationIsRunway)
                 : FindShortestPath(crossing.EntryNodeId, endNodeId);
             if (leg2 == null || leg2.Segments.Count == 0)
             {

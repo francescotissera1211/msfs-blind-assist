@@ -56,6 +56,24 @@ public class RouteStraightOnLoadTests
         Assert.Contains("First taxi via Y to reach A.", summary);
     }
 
+    // The stand is on an island across 200 m of uncharted apron, reached from B's south-east corner: A meets B 150 m behind the
+    // aircraft and 170 m ahead. The way across has a router of its own, which knew no aircraft and opened by turning it round.
+    [Fact]
+    public void A_route_across_an_uncharted_gap_goes_on_ahead_too()
+    {
+        var graph = TaxiGraph.Build(new List<TaxiPath>
+        {
+            T("A", 0, -150, 0, 0), T("A", 0, 0, 0, 170), T("B", 0, -150, 150, -150), T("B", 0, 170, 150, 170), T("B", 150, 170, 150, -150),
+            T("S", 350, -150, 500, -150),
+        }, new List<ParkingSpot>(), new List<StartPosition>());
+        var manager = new TaxiGuidanceManager(new SpeechCapture());
+        Assert.Null(manager.LoadRoute(new NoAirport(), "TEST", 0, 0, 0,
+            graph.FindNearestNode(-150 / MetresPerDegree, 500 / MetresPerDegree)!.NodeId, "Stand 1", new List<string> { "A", "B", "S" }, prebuiltGraph: graph));
+        var route = manager.CurrentRoute!;
+        Assert.Contains(route.Segments, s => s.IsUncharted);
+        Assert.Equal(170.0, Math.Round(route.Segments[0].ToNode.Latitude * MetresPerDegree));
+    }
+
     // KNZY "B2, G" to a runway: one way to B2 leaves the runway just behind the aircraft, another 255 m ahead. On the pavement "ahead" is a
     // run along the runway, which the runway gate cannot see: a route that starts on the pavement has not entered it.
     [Theory]

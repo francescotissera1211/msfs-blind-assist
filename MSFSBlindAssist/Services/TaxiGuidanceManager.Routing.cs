@@ -509,6 +509,8 @@ public partial class TaxiGuidanceManager
                     crossStart ??= aircraftNearestNode;
 
                     var crossRouter = new TaxiRouter(_graph);
+                    if (string.IsNullOrEmpty(startTaxiwayName) && !landingRolloutRoute)
+                        crossRouter.Aircraft = StraightOnFrom(aircraftLat, aircraftLon, aircraftHeading + aircraftHeadingMagVar);
                     crossingRoute = crossRouter.FindCrossComponentPath(
                         crossStart.NodeId, destinationNodeId, taxiwaySequence,
                         isRunwayDestination, TaxiRouter.UNCHARTED_CROSSING_MAX_M,
