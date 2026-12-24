@@ -326,10 +326,28 @@ public class A350NdPageTests
         var exit = Line(lines, "BTV EXIT AT: none M FROM THRESHOLD, grey");
         Assert.Equal("field", exit.Kind);
         Assert.Equal((219 + 71.5f, 961 + 19.5f), (exit.ClickX, exit.ClickY));
-        Assert.Contains("RWY, white; none none, green; M, cyan; ROW LDG DIST:, white; none, green; M, cyan", lines.Where(l => l.Kind == "text").Select(l => l.Spoken));
+        Assert.Contains("RWY: none, green; ROW LDG DIST: none, green", lines.Where(l => l.Kind == "text").Select(l => l.Spoken));
         var held = Lines("v2_nd_cpt_plan_zoom_landing_tab_10").Select(l => l.Spoken).ToList();
-        Assert.Contains("RWY, white; 10 2440, green; M, cyan; ROW LDG DIST:, white; 1490, green; M, cyan", held);
+        Assert.Contains("RWY: 10 2440 M, green; ROW LDG DIST: 1490 M, green", held);
         Assert.Contains("BTV EXIT AT: none M FROM THRESHOLD, cyan", held);
+        Assert.Equal("10", MSFSBlindAssist.Aircraft.A350.A350BtvArming.LandingTabRunway(Lines("v2_nd_cpt_plan_zoom_landing_tab_10")));
+    }
+
+    // OTHH, 2026-12-24, nothing entered: "RWY, white; none none, green; M, cyan; ROW LDG DIST:, white; none, green; M, cyan".
+    [Fact]
+    public void An_empty_landing_tab_reads_its_names_with_none()
+    {
+        var lines = Lines("v2_nd_tab_landing_empty");
+        Assert.Equal("text", Line(lines, "RWY: none, green; ROW LDG DIST: none, green").Kind);
+        Assert.Null(MSFSBlindAssist.Aircraft.A350.A350BtvArming.LandingTabRunway(lines));
+    }
+
+    // The runway's lengths read "RWY 34L TORA, white; 4250, green; M, grey" (OTHH, 2026-12-24). The rows stay where they were.
+    [Fact]
+    public void Map_datas_runway_lengths_read_as_names_and_values()
+    {
+        var lines = Lines("v2_nd_mapdata_34l").Select(l => l.Spoken).ToList();
+        Assert.Equal(new[] { "RWY 34L TORA: 4250 M, green", "OTHER", "LDA: 4250 M, green" }, lines.SkipWhile(l => !l.StartsWith("RWY 34L", StringComparison.Ordinal)).Take(3));
     }
 
     // 34L picked from the open Map item list (OTHH, 2026-12-24): the window stayed at the row number, on "ARPT SEL tab".
@@ -474,14 +492,6 @@ public class A350NdPageTests
         var cross = Assert.Single(lines, l => l.Spoken.StartsWith("Cross:", StringComparison.Ordinal));
         Assert.Equal("map", flag.Kind);
         Assert.Equal("map", cross.Kind);
-    }
-
-    [Fact(Skip = "needs a 2.0.0 capture: MAP DATA with a runway chosen, its rows")]
-    public void Placeholder_dashes_in_a_panels_rows_are_not_read()
-    {
-        var lines = Lines("v2_nd_cpt_anf_map_data_runway");
-        Assert.Contains(lines, l => l.Spoken == "RWY, white; 12L, green; TORA, white; 4050, green; M, cyan");
-        Assert.Contains(lines, l => l.Spoken == "LDA, white; 0, green; M, cyan");
     }
 
     // PLAN at the zoom with the panel open (v2_nd_cpt_plan_zoom_airport): the letters are a scale, and the map's centre is between N and S.
@@ -920,7 +930,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(117, withNd);  // 115 before the two of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(118, withNd);  // 115 before the three of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

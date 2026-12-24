@@ -257,7 +257,7 @@ public static class A350NdPage
             foreach (var t in rest) taken.Add(t);
             // A white row of dashes under a figure is a placeholder the panel draws over, not a reading (RWY 04, TORA 3350).
             foreach (var row in A350DrawLayout.Rows(rest.Where(t => !(t.ColourName == "white" && Word(t.Text) == "none")).Select(t => t with { Text = Word(t.Text) })))
-                lines.Add((row[0].Y, row[0].X, new MfdLine("text", A350DrawLayout.Speak(row), -1, -1)));
+                lines.Add((row[0].Y, row[0].X, new MfdLine("text", PanelRow(row), -1, -1)));
         }
 
         // A range map's names, as far as a click lands on them: the flight plan's and the navaids, untransformed in the map's
@@ -372,6 +372,27 @@ public static class A350NdPage
                         o.Add(new MfdLine("map", A350NdMap.Place(frame, x, y) is { } where ? $"{name}: {where}" : name, x, y));
                     }
         return o;
+    }
+
+    /// <summary>A row of the function panel as named values, as its fields read: white names what follows it, in its value's colour
+    /// ("RWY 34L TORA: 4250 M, green"; "RWY: none, green; ROW LDG DIST: 1490 M, green"). A value of dashes alone is "none", without
+    /// its unit; a row that starts with no name, or is a name alone, reads as drawn (ARPT SEL's "HAMAD INTL, green").</summary>
+    internal static string PanelRow(IReadOnlyList<DrawnCell> row)
+    {
+        if (row[0].Colour != "white" || row.All(c => c.Colour == "white")) return A350DrawLayout.Speak(row);
+        var parts = new List<string>();
+        for (int i = 0; i < row.Count;)
+        {
+            var name = row.Skip(i).TakeWhile(c => c.Colour == "white").ToList();
+            var value = row.Skip(i + name.Count).TakeWhile(c => c.Colour != "white").ToList();
+            i += name.Count + value.Count;
+            if (value.Count == 0) { parts.Add(A350DrawLayout.Speak(name)); continue; }
+            // The figures stand in the value's first colour, the unit after them in its own.
+            bool empty = value.TakeWhile(c => c.Colour == value[0].Colour).All(c => c.Text == "none");
+            string figure = empty ? "none" : string.Join(" ", value.Select(c => c.Text));
+            parts.Add($"{string.Join(" ", name.Select(c => c.Text)).TrimEnd(':', ' ')}: {figure}, {value[0].Colour}");
+        }
+        return string.Join("; ", parts);
     }
 
     /// <summary>Where the selection goes as the page changes, null to leave it: a menu just opened to its first item, an erase dialog to

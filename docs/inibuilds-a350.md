@@ -129,6 +129,9 @@ Picking from the function panel's list puts the selection on the field it belong
 erase dialog puts it back on the line it was opened from, or the nearest one left (`A350NdPage.SelectionFor`,
 `A350LinePlace`). The MFD window does the same with a question of the aircraft's (`A350MfdPage.QuestionJustClosed`).
 
+The function panel's rows read as names with their values (`A350NdPage.PanelRow`): "RWY 34L TORA: 4250 M, green"; with
+nothing entered on LANDING, "RWY: none, green; ROW LDG DIST: none, green".
+
 BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
 rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
 480, 290, 140.

@@ -193,10 +193,10 @@ public static class A350BtvArming
     public static string OtherAirportSentence(string runway, string airport) =>
         $"The airport map does not show {airport}, so runway {runway} cannot be set there: choose runway {runway} in the MFD's arrival.";
 
-    private static readonly Regex TabRunway = new(@"^RWY, [a-z]+; (\S+)", RegexOptions.Compiled);
+    private static readonly Regex TabRunway = new(@"^RWY: ([^\s,]+)", RegexOptions.Compiled);
 
-    /// <summary>The runway the function panel's LANDING tab holds ("RWY, white; 13L 3010, green; ..."), or null with none ("RWY none
-    /// none" until a landing runway is set).</summary>
+    /// <summary>The runway the function panel's LANDING tab holds ("RWY: 13L 3010 M, green; ..."), or null with none ("RWY: none, green"
+    /// until a landing runway is set).</summary>
     public static string? LandingTabRunway(IEnumerable<MfdLine> lines) =>
         lines.Where(l => l.Kind == "text").Select(l => TabRunway.Match(l.Spoken)).FirstOrDefault(m => m.Success)?.Groups[1].Value
             is { } rwy && rwy != "none" ? rwy : null;
