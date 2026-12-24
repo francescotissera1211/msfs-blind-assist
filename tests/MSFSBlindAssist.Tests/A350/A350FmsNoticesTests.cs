@@ -7,7 +7,7 @@ public class A350FmsNoticesTests
 {
     private static IReadOnlyList<MfdLine> Page(string system, string? notice)
     {
-        var lines = new List<MfdLine> { new("combo", $"{system} combo box, menu closed", 60, 25) };
+        var lines = new List<MfdLine> { new("menu", $"{system} menu, cyan", 116, 26) };
         if (notice != null) lines.Add(new MfdLine("text", notice + ", white", 250, 26));
         lines.Add(new MfdLine("text", "Flight number: UAE8MK, white", 613, 29));
         lines.Add(new MfdLine("title", "ACTIVE/F-PLN", 300, 90));
@@ -55,6 +55,23 @@ public class A350FmsNoticesTests
         for (int i = 0; i < 3; i++) Assert.Null(n.Observe(Page("ATC COM", "CHECK FMS MESSAGE")));
         for (int i = 0; i < 3; i++) Assert.Null(n.Observe(Page("ATC COM", null)));
         for (int i = 0; i < 3; i++) Assert.Null(n.Observe(Page("FMS 1", "D-ATIS RECEIVED")));
+    }
+
+    // The system selector open on ATC COM lists "FMS 1 button" over the flight number: ATC COM's page was taken for the FMS's, and its CHECK
+    // FMS MESSAGE said as a notice in the place of the one agreed on.
+    [Fact]
+    public void The_selector_open_on_another_system_decides_nothing()
+    {
+        var open = A350MfdFixtures.Lines("v2_mfd_selector_open");
+        Assert.Contains(open, l => l.Spoken == "FMS 1 button");
+        Assert.Null(A350FmsNotices.Notice(open));
+        var n = new A350FmsNotices();
+        n.Observe(Page("FMS 1", null));
+        n.Observe(Page("FMS 1", null));
+        for (int i = 0; i < 3; i++) Assert.Null(n.Observe(open));
+        // Open on the FMS's own page, its line still says so.
+        var fms = open.Select(l => l.Kind == "menu" ? l with { Spoken = "FMS 1 menu, cyan, menu open" } : l).ToList();
+        Assert.Equal("CHECK FMS MESSAGE", A350FmsNotices.Notice(fms));
     }
 
     // A live capture: the notice's place on the page is the reader's, not this test's.
