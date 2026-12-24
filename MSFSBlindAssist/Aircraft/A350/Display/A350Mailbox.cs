@@ -104,8 +104,14 @@ public static class A350Mailbox
     {
         static bool Key(string said) => Regex.IsMatch(said, @" button(, dimmed)?$");
         if (selected < 0 || selected >= before.Count) return null;
-        int at = now.ToList().IndexOf(before[selected]);
-        if (at >= 0) return at == selected ? null : at;
+        // A line that stands twice in the message: the one of the same count among its twins, else the selection jumped back to
+        // the first at every reading and the pilot could not arrow past the second.
+        var twins = Enumerable.Range(0, now.Count).Where(i => now[i] == before[selected]).ToList();
+        if (twins.Count > 0)
+        {
+            int at = twins[Math.Min(before.Take(selected).Count(l => l == before[selected]), twins.Count - 1)];
+            return at == selected ? null : at;
+        }
         if (Key(before[selected]) && now.ToList().IndexOf("SEND button") is var send and >= 0) return send;
         int stays = Math.Min(selected, now.Count - 1);
         if (stays < 0 || !Key(now[stays])) return null;

@@ -6,7 +6,8 @@ namespace MSFSBlindAssist.Tests.A350;
 
 /// <summary>
 /// Enter in the mailbox window presses a button only of the message the list shows (review of PR 392): it clicked the point of the last
-/// list read, up to a second old, where a message arrived meanwhile draws its own answer buttons. SEND is never pressed by a test.
+/// list read, up to a second old, where a message arrived meanwhile draws its own answer buttons. Every click here goes to a fake: no
+/// SEND reaches an aircraft.
 /// </summary>
 public class A350MailboxWindowPressTests
 {
@@ -168,6 +169,45 @@ public class A350MailboxWindowPressTests
         reading.SetResult(request);
         await Task.WhenAll(first, second);
         Assert.Single(rig.Clicks);
+    }
+
+    private static readonly A350ScreenReading Nowhere = new(A350Screen.SystemDisplay, null, A350UnitState.On, false, A350ScreenReading.NotShown);
+
+    private static readonly A350ScreenReading Unread = new(A350Screen.SystemDisplay, null, A350UnitState.On, false, A350ScreenReading.Unreadable);
+
+    /// <summary>SEND pressed on the WILCO made ready; <paramref name="after"/> gives each reading made since the click.</summary>
+    private static async Task<IReadOnlyList<string>> SendAsync(Func<int, A350ScreenReading> after)
+    {
+        var ready = Reading("v2_mailbox_wilco_ready");
+        using var rig = new Rig(ready);
+        await rig.SelectAsync(A350MailboxWindow.SendButton);
+        int since = 0;
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(rig.Clicks.Count == 0 ? ready : after(since++));
+        await rig.Run("ActivateAsync");
+        Assert.Single(rig.Clicks);
+        return rig.Speech.All;
+    }
+
+    [Fact]
+    public async Task Sent_is_said_once_the_aircraft_shows_it() =>
+        Assert.Equal(new[] { A350MailboxWindow.Sent }, await SendAsync(n => Reading(n < 2 ? "v2_mailbox_wilco_sending" : "v2_mailbox_wilco_sent")));
+
+    // A system display that goes dark or off every screen after the press holds no message: it was taken for an emptied mailbox.
+    [Fact]
+    public async Task A_mailbox_that_cannot_be_seen_never_says_sent()
+    {
+        Assert.Empty(await SendAsync(_ => Nowhere));
+        Assert.Empty(await SendAsync(_ => Reading("v2_mailbox_empty") with { Dark = true }));
+        Assert.Equal(new[] { A350MailboxWindow.Sent }, await SendAsync(n => n < 3 ? Nowhere : Reading("v2_mailbox_empty")));
+    }
+
+    // With no reading of its own the list falls back to the monitor's latest, from before the press: SEND still stood there, the
+    // look ended and "Sent" was never said.
+    [Fact]
+    public async Task A_failed_reading_after_send_is_looked_at_again()
+    {
+        Assert.Equal(new[] { A350MailboxWindow.Sent }, await SendAsync(n => n < 2 ? Unread : Reading("v2_mailbox_wilco_sent")));
+        Assert.Empty(await SendAsync(_ => Reading("v2_mailbox_wilco_ready")));   // it stands there unsent: the list says so
     }
 
     [Fact]

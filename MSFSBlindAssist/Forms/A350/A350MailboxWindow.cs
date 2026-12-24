@@ -160,36 +160,45 @@ public sealed class A350MailboxWindow : Form
         return (lines, shown);
     }
 
-    private async Task RefreshAsync(bool now)
+    /// <returns>Whether the list now shows a reading this call made (<paramref name="now"/>): false when another one was under way,
+    /// or when none could be made and the monitor's latest stands in.</returns>
+    private async Task<bool> RefreshAsync(bool now)
     {
-        if (IsDisposed) return;
+        if (IsDisposed) return false;
         if (_busy)
         {
             _refreshAgain = true;
-            return;
+            return false;
         }
         _busy = true;
+        bool fresh = false;
         try
         {
             var reading = now ? await _readNow() : null;
-            if (reading is { Failed: false } && reading.Shown is not { Capture.Ok: false }) _shown.Fresh(_latest()?.Shown?.Capture);
+            if (reading is { Failed: false } && reading.Shown is not { Capture.Ok: false })
+            {
+                _shown.Fresh(_latest()?.Shown?.Capture);
+                fresh = true;
+            }
             else
             {
                 reading = _latest();
-                if (_shown.Superseded(reading?.Shown?.Capture)) return;
+                if (_shown.Superseded(reading?.Shown?.Capture)) return false;
             }
-            if (IsDisposed) return;
+            if (IsDisposed) return false;
             (_lines, var shown) = PageLines(reading, _crash(), reading == null ? _refused() : null);
             _listed = reading;
             var before = _list.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
             int? follow = A350Mailbox.Follow(before, _list.SelectedIndex, shown);
             _list.SetLines(shown);
             if (follow is { } line && line < _list.Items.Count) _list.SelectedIndex = line;
+            return fresh;
         }
         catch (Exception ex)
         {
             // Best-effort: the last good read stays; each distinct failure once a window, so a report can name it.
             if (_failures.Add(ex.Message)) Utils.Logging.Log.Warn("A350Display", "Mailbox window refresh: " + ex);
+            return false;
         }
         finally
         {
@@ -218,18 +227,20 @@ public sealed class A350MailboxWindow : Form
             _announcer.AnnounceImmediate("Nothing to press on this line");
             return;
         }
-        var listed = LinesOf(_listed);
-        bool pressed = await PressAsync(now => A350Mailbox.ButtonNow(listed, line, LinesOf(now)) is { } button ? (button.ClickX, button.ClickY) : null, null);
+        var listed = LinesOf(_listed) ?? Array.Empty<MfdLine>();
+        var (pressed, fresh) = await PressAsync(
+            now => A350Mailbox.ButtonNow(listed, line, LinesOf(now) ?? Array.Empty<MfdLine>()) is { } button ? (button.ClickX, button.ClickY) : null, null);
         if (!pressed || line.Spoken != SendButton) return;
         for (int look = 0; look < 20 && !IsDisposed; look++)
         {
-            if (HasLeft(listed, LinesOf(_listed)) is { } left)
+            // Judged on a reading made since the press alone: the list may still show the one from before it (F5 pressed meanwhile).
+            if (fresh && HasLeft(listed, LinesOf(_listed)) is { } left)
             {
                 if (left) _announcer.Announce(Sent);
                 return;
             }
             await Wait(500);
-            await RefreshAsync(true);
+            fresh = await RefreshAsync(true);
         }
     }
 
@@ -237,18 +248,20 @@ public sealed class A350MailboxWindow : Form
     internal const string SendButton = "SEND button", Sent = "Sent";
 
     /// <summary>Whether a message SEND was pressed on has left, as the mailbox shows it (OMDB, 2026-12-24): an answer reads SENDING,
-    /// then SENT 2 s later, and goes; a request goes at once. Null while it reads SENDING, false when it still stands there unsent
+    /// then SENT 2 s later, and goes; a request goes at once. Null while it reads SENDING or the mailbox cannot be read
+    /// (<paramref name="now"/> null: an unread mailbox is not an empty one), false when it still stands there unsent
     /// (the aircraft's own words on it are in the list).</summary>
-    internal static bool? HasLeft(IReadOnlyList<MfdLine> sent, IReadOnlyList<MfdLine> now)
+    internal static bool? HasLeft(IReadOnlyList<MfdLine> sent, IReadOnlyList<MfdLine>? now)
     {
+        if (now == null) return null;
         if (now.Any(l => A350Mailbox.Said(l) == "SENT")) return true;
         if (now.Any(l => A350Mailbox.Said(l) == "SENDING")) return null;
         return sent.Count > 0 && now.All(l => A350Mailbox.Said(l) != A350Mailbox.Said(sent[0]));
     }
 
-    /// <summary>The mailbox's lines as a reading has them; none without a mailbox to read.</summary>
-    private static IReadOnlyList<MfdLine> LinesOf(A350ScreenReading? reading) =>
-        reading?.Shown is { Capture.Ok: true } shown ? A350Mailbox.Read(shown.Capture) : Array.Empty<MfdLine>();
+    /// <summary>The mailbox's lines as a reading has them; null without a mailbox to read (not read, unreadable, dark, on no screen).</summary>
+    private static IReadOnlyList<MfdLine>? LinesOf(A350ScreenReading? reading) =>
+        reading is { Failed: false, Dark: false, Shown: { Capture.Ok: true } shown } ? A350Mailbox.Read(shown.Capture) : null;
 
     /// <summary>A page key (<see cref="PageKeys"/>): presses the mailbox's own arrow for the next or the previous page of the
     /// message shown and says "Next page" or "Previous page" once the click is made, as the MFD window's page keys do. It turns
@@ -291,25 +304,24 @@ public sealed class A350MailboxWindow : Form
     /// <summary>Clicks a point of the mailbox with the KCCU cursor brought to it, then reads the mailbox again. A press while one
     /// runs does nothing; a click that cannot be made says why, another message shown (<paramref name="place"/> finds nothing) and
     /// another window at the KCCU [A350-54] too. <paramref name="said"/> is spoken once the click is made.</summary>
-    /// <returns>Whether the click was made.</returns>
-    private async Task<bool> PressAsync(Func<A350ScreenReading, (float X, float Y)?> place, string? said)
+    /// <returns>Whether the click was made, and whether the list shows a reading made since.</returns>
+    private async Task<(bool Pressed, bool Fresh)> PressAsync(Func<A350ScreenReading, (float X, float Y)?> place, string? said)
     {
         switch (await _input.PressAsync(place))
         {
             case MfdAction.Busy:
-                return false;
+                return (false, false);
             case MfdAction.Changed:
                 _announcer.AnnounceImmediate(MessageChanged);
                 await RefreshAsync(true);
-                return false;
+                return (false, false);
             case MfdAction.Unreachable or MfdAction.Dark or MfdAction.NotShown or MfdAction.HeldElsewhere:
                 _announcer.AnnounceImmediate(_input.LastRefusal ?? A350DisplayClicker.UnreachableSaid);
-                return false;
+                return (false, false);
         }
         if (said != null) _announcer.Announce(said);
         await Wait(600);
-        await RefreshAsync(true);
-        return true;
+        return (true, await RefreshAsync(true));
     }
 
     /// <summary>The wait between a press and the read after it; tests replace it.</summary>

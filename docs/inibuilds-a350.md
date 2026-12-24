@@ -248,6 +248,8 @@ title.
 - The **mailbox** is drawn by the center upper unit's SD display, own y 0 to 270; its keys SEND (637, 9), CANCEL (637, 61),
   PRINT (29, 163). Its window is Input Ctrl+Shift+D. Its lines are said without colours (`A350Mailbox.Said`, [A350-37]);
   the reader (`A350Mailbox.Read`) keeps them.
+- **"Sent" after SEND** (`A350MailboxWindow.HasLeft`) is said only from a mailbox read since the press: one that cannot be read, is
+  dark or is on no screen is looked at again, up to 20 times half a second apart, never taken for an emptied one.
 - **The mailbox's page arrows are no lines of its window** (the owner, 2026-12-19: it "should behave similarly to the MFD
   where there are no controls for this"). The mailbox draws them at own (557, 50) and (557, 94), in a one-page message
   too; `A350Mailbox.Read` still returns them, `A350MailboxWindow.PageLines` leaves them out (`A350Mailbox.IsPageArrow`),

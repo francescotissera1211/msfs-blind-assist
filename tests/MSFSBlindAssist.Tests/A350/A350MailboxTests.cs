@@ -69,6 +69,7 @@ public class A350MailboxTests
         Assert.True(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_wilco_sent"))));
         Assert.True(A350MailboxWindow.HasLeft(A350Mailbox.Read(Own("v2_mailbox_request")), A350Mailbox.Read(Own("v2_mailbox_recall"))));
         Assert.True(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_empty"))));
+        Assert.Null(A350MailboxWindow.HasLeft(ready, null));   // a mailbox that cannot be read is no empty one
     }
 
     // The owner's mailbox at the stand at KJFK (2026-12-21, 17:18), after he answered his departure clearance: empty again, and
@@ -370,6 +371,17 @@ public class A350MailboxTests
         Assert.Null(A350Mailbox.Follow(asked, 1, answered));          // reading the message: nothing moves
         Assert.Null(A350Mailbox.Follow(asked, 2, answered));          // OPEN became WILCO on the same line
         Assert.Null(A350Mailbox.Follow(asked, -1, answered));
+    }
+
+    // A line that stands twice in a message: every reading put the selection back on the first, so the pilot could not read past the second.
+    [Fact]
+    public void The_selection_stays_on_the_second_of_two_equal_lines()
+    {
+        string[] twice = { "FROM OMDB", "AT PILOT DISCRETION", "THEN", "AT PILOT DISCRETION", "PRINT button" };
+        Assert.Null(A350Mailbox.Follow(twice, 3, twice));
+        Assert.Null(A350Mailbox.Follow(twice, 1, twice));
+        Assert.Equal(4, A350Mailbox.Follow(twice, 3, twice.Prepend("MSG 1/1").ToList()));
+        Assert.Equal(1, A350Mailbox.Follow(twice, 3, twice.Take(3).ToList()));   // the second is gone: the one left
     }
 
     // The keys drawn at SEND's place with nothing of their own (the request draws CLOSE's and others there) are no buttons.
