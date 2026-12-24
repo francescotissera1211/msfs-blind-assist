@@ -57,8 +57,8 @@ public partial class MainForm
         _universalAutomationTimer.Tick += (_, _) =>
         {
             if (!simConnectManager.IsConnected) return;
-            if (_handFlyAutoEnd.Update(handFlyManager.IsActive, () => currentAircraft?.IsAutopilotEngaged(simConnectManager)))
-                handFlyManager.Toggle();
+            if (_handFlyAutoEnd.Update(handFlyManager.IsActive, () => currentAircraft?.IsAutopilotFlying(simConnectManager)))
+                handFlyManager.EndForAutopilot();
             var s = SettingsManager.Current;
             universalAutomation.AutoGearUpEnabled       = s.FOAutoGearUpEnabled;
             universalAutomation.AutoGearDownEnabled     = s.FOAutoGearDownEnabled;

@@ -3,7 +3,8 @@ namespace MSFSBlindAssist.Services;
 /// <summary>
 /// Ends the hand fly mode that takeoff assist started at liftoff once the autopilot flies: its pitch and bank callouts went
 /// on through the whole climb (flown 2026-12-23, A350). Only the mode takeoff assist started: one the pilot turned on is the
-/// pilot's to turn off. An aircraft that cannot say whether its autopilot is on (null) never ends it.
+/// pilot's to turn off. An aircraft that cannot say whether its autopilot is on (null) never ends it. A change of aircraft
+/// leaves the mode on, and it stays takeoff assist's: the new aircraft's autopilot then ends it.
 /// </summary>
 public sealed class HandFlyAutoEnd
 {
@@ -25,15 +26,15 @@ public sealed class HandFlyAutoEnd
     public void Stopped() => _ours = false;
 
     /// <summary>Asked once a second. True once, when the mode should be turned off now.</summary>
-    public bool Update(bool handFlyActive, Func<bool?> autopilotEngaged)
+    public bool Update(bool handFlyActive, Func<bool?> autopilotFlying)
     {
         if (!_ours) return false;
         if (!handFlyActive)
         {
-            Stopped();   // the pilot, or an aircraft switch, turned it off: the next one on is not ours
+            Stopped();   // the next one on is not ours
             return false;
         }
-        _engaged = autopilotEngaged() == true ? _engaged + 1 : 0;
+        _engaged = autopilotFlying() == true ? _engaged + 1 : 0;
         if (_engaged < Needed) return false;
         _ours = false;
         return true;
