@@ -270,6 +270,7 @@ public class A350GroundDisplaysTests
     [InlineData("v2_pfd_cpt_flight2_mach_selected", "LDG 06R WET-5 2239, green; M, cyan")]
     [InlineData("v2_pfd_cpt_flight2_approach_flaps1", "LDG 06R WET-5 2239, green; M, cyan")]
     [InlineData("v2_pfd_cpt_flight2_final_full_158kt", "LDG 06R WET-5 2239, green; M, cyan")]
+    [InlineData("v2_unit_inner_left_flight1_202", "LDG 34L WET-5 2637, green; M, cyan")]
     public void The_metres_unit_of_the_ldg_block_stays_beside_its_figure(string fixture, string ldg)
     {
         var nd = A350GroundDisplays.ReadNd(NdOf(fixture));

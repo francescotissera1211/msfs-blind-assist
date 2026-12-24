@@ -316,6 +316,17 @@ public class A350PfdFlightTests
         Assert.Equal(2040, A350Pfd.RadioAltitude(turned));
     }
 
+    // The same in a recording: 16 degrees of bank on the ILS 34L intercept at OTHH, 2026-12-24.
+    [Fact]
+    public void In_a_recorded_turn_the_radio_altitude_reads()
+    {
+        var pfd = A350Fixtures.OwnOf("v2_unit_inner_right_flight1_170.json", "PFD")!;
+        var lines = A350Pfd.Read(pfd);
+        Assert.Contains("Bank: 16 degrees right", lines);
+        Assert.Contains("Radio altitude: 2500, green", lines);
+        Assert.Equal(2500, A350Pfd.RadioAltitude(pfd));
+    }
+
     // Above 2500 ft no radio altitude is drawn; in a turn the pitch ladder's white labels cross its place and are none (a "20" read as
     // one said "Radio altitude: 20" and held the ND's waypoint call-outs as below 400 ft).
     [Theory]
