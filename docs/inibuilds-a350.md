@@ -109,7 +109,9 @@ Read from the captain's or first officer's PFD wherever it is shown (`A350Pfd`).
 foot, its index at y 393.3; the drum 1.0 px a foot, window center 390.9; speed tape 4.8 px a knot; heading 7.2 px a degree,
 index at x 356.0. Flags read one line each (V/S, TCAS among them). Also read: the take-off trim reminder ("T.O THS FOR: 41.1
 %, amber", "FMS CG: 26.4 %, magenta"), the LS type ("LS: ILS, …"), the white selected altitude, a linear deviation off its
-scale. Several sprite-drawn lines are not read on 2.0.0, and about 50 PFD tests are skipped with "needs a 2.0.0 capture".
+scale. The wing symbol's speed brake pointer and ground spoiler arrow are shapes with no text, read by their boxes after the
+flaps (`A350PfdSpeedBrake`): in words against the scale's two marks, half and full, as the pointer's angle gives no percent (at
+half lever it stood at 0.556). Several sprite-drawn lines are not read on 2.0.0, and about 50 PFD tests are skipped with "needs a 2.0.0 capture".
 The alpha speeds have no source on 2.0.0: Shift+5 says "Alpha protection not available".
 
 ### ND, the airport map and BTV
