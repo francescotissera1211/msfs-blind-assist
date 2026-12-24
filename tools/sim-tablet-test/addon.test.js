@@ -334,6 +334,7 @@ test('AtmosphereMod: Less and More step once and are let go', () => {
     assert.equal(p.press('Haze strength: More (100 %)'), true);
     assert.equal(s.value, 105);
     assert.equal(s.held, 0, 'left pressed, it would run to the end of its range');
+    has(lines(p.read()), 'button|Haze strength: More (105 %)');
     assert.equal(p.press('Haze strength: Less (105 %)'), true);
     assert.equal(s.value, 100);
     assert.equal(s.held, 0);
@@ -491,7 +492,72 @@ test('a slider or number box a page draws itself is read with its value and set 
   assert.equal(answer('Volume (slider)', '-10'), 'set:50');
   assert.equal(answer('Volume (slider)', '400'), 'set:100');
   assert.equal(answer('Crew', '4'), 'set:4');
-  assert.equal(answer('Deaf (slider)', '9'), 'refused', 'its keys do nothing');
+  assert.equal(answer('Volume (slider)', '100'), 'set:100');
+  assert.equal(answer('Volume (slider)', '120'), 'refused', 'at its end already');
+  assert.equal(answer('Deaf (slider)', '9'), 'unsure', 'its keys do nothing, or the page follows later');
+});
+
+test('a slider whose page shows the step only later is not said to be unchanged', async () => {
+  const p = made(`<div role="slider" aria-label="Fog" aria-valuemin="0" aria-valuemax="10" aria-valuenow="4" ${V}></div>`);
+  const fog = p.document.querySelector('[role=slider]');
+  let v = 4;
+  fog.addEventListener('keydown', () => { v++; setTimeout(() => fog.setAttribute('aria-valuenow', v), 0); });
+  assert.equal(p.A.answerSet(p.at('Fog (slider)').idx, '6', p.window.__gel), 'unsure');
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(p.at('Fog (slider)').value, '5');
+});
+
+test('a typed thousand is read as the slider writes it, and its own words back change nothing', () => {
+  const p = open('addon-atmosphere-haze');
+  const s = valueRow(p, 'Haze strength', { min: 950, max: 1050, step: 1, value: 1013, format: x => String(x).replace(/^(\d)(\d{3})$/, '$1,$2') + ' hPa' });
+  const answer = value => p.A.answerSet(p.at('Haze strength (slider)').idx, value, p.window.__gel);
+  assert.equal(answer('1,020'), 'set:1,020 hPa');
+  assert.equal(answer('1,020 hPa'), 'set:1,020 hPa', 'Enter again on the box\'s own text');
+  assert.equal(answer('980'), 'set:980 hPa');
+  assert.equal(answer('1,013'), 'set:1,013 hPa', 'its read-out groups only from a thousand on');
+  assert.equal(s.value, 1013);
+  const q = made(`<div role="slider" aria-label="QNH" aria-valuemin="950" aria-valuemax="1050" aria-valuenow="1013" aria-valuetext="1,013 hPa" ${V}></div>`);
+  const qnh = q.document.querySelector('[role=slider]');
+  let keys = 0;
+  qnh.addEventListener('keydown', e => {
+    keys++;
+    const v = +qnh.getAttribute('aria-valuenow') + (e.key === 'ArrowRight' ? 1 : -1);
+    qnh.setAttribute('aria-valuenow', v);
+    qnh.setAttribute('aria-valuetext', String(v).replace(/^(\d)(\d{3})$/, '$1,$2') + ' hPa');
+  });
+  const answerQ = value => q.A.answerSet(q.read()[0].idx, value, q.window.__gel);
+  assert.equal(answerQ('1,013 hPa'), 'set:1,013 hPa');
+  assert.equal(keys, 0);
+  assert.equal(answerQ('1,016'), 'set:1,016 hPa');
+  assert.equal(answerQ('998'), 'set:998 hPa');
+  assert.equal(answerQ('1,001'), 'set:1,001 hPa');
+});
+
+test('a number box never takes ten for ten thousand, and says the value it holds', () => {
+  const p = made(`<label ${V}>Fuel <input type="number" value="5" ${V}></label><label ${V}>Bags <input type="number" step="1" min="0" max="20000" value="5" ${V}></label>` +
+    `<label ${V}>Feet <input type="number" min="1000" max="45000" value="2000" ${V}></label><label ${V}>Rate <input type="number" min="0" max="20" step="0.001" value="2" ${V}></label>`);
+  const box = text => p.A.find(p.at(text).idx), answer = (text, value) => p.A.answerSet(p.at(text).idx, value, p.window.__gel);
+  assert.equal(answer('Fuel', '10,000'), 'refused', 'ten, or ten thousand');
+  assert.equal(box('Fuel').value, '5');
+  assert.equal(answer('Fuel', '+10,000'), 'refused');
+  assert.equal(answer('Fuel', '1,234,567'), 'set:1234567');
+  assert.equal(answer('Fuel', '0,125'), 'set:0.125');
+  assert.equal(answer('Fuel', '0,5'), 'set:0.5');
+  assert.equal(answer('Bags (0 to 20000)', '10,000'), 'refused', 'both fit');
+  assert.equal(answer('Bags (0 to 20000)', '10,500'), 'set:10500', 'its step takes no half');
+  assert.equal(answer('Feet (1000 to 45000)', '10,000'), 'set:10000', 'its least is a thousand');
+  assert.equal(answer('Rate (0 to 20)', '1,125'), 'set:1.125', 'its most is twenty');
+  const os = made(`<div class="textbox" ${V}><input type="number" aria-label="Pilot" value="5" ${V}></div>`);
+  assert.equal(os.A.answerSet(os.at('Pilot').idx, '900', os.window.__gel), 'set', 'the OS\'s own box limits its number a tick later');
+});
+
+test('a tick box the page puts back is not said to be taken', () => {
+  const p = made(`<label ${V}><input type="checkbox" ${V}> Auto</label><label ${V}><input type="checkbox" ${V}> Beacon</label>`);
+  const auto = p.document.querySelector('input');
+  auto.addEventListener('change', () => { auto.checked = false; });
+  const answer = text => p.A.answerSet(p.at(text).idx, 'true', p.window.__gel);
+  assert.equal(answer('Auto'), 'unsure', 'the page may still tick it, once its server answers');
+  assert.equal(answer('Beacon'), 'set');
 });
 
 test('a text a page lets the pilot edit in place is a text box', () => {

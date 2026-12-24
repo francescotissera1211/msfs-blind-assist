@@ -61,7 +61,7 @@ Measured live and read from `efb_os.js` (STAB-1 to STAB-3):
 - buttons, tabs, dropdown items and switches take `el.click()`; the Flight Planner's search results take a mousedown only; an add-on's control gets the one event it listens to (STAB-13), and one held between a down and its up gets both (STAB-2);
 - a text box takes `.value` plus an `input` event with NO focus: focusing one hands the pilot's keyboard to the tablet; a page's own box also gets `change`; a text box a page focuses by itself within 5 s of a press (GSX's parking search, once Couatl answers) is handed back through its own blur path, once per press, unless input that chose that box (a press on it, its label or its field, never on the page's background; a key typed into a box) came first (STAB-1);
 - an OS slider is dragged along its bar to the typed value, read back from its read-out, a value bar in one hold (STAB-12); a native slider takes `.value`, refusing anything that is no number;
-- each set is answered: a refusal is said and the control shows the tablet's own value again, and a typed slider says the value it reached (STAB-18);
+- each set is answered: a refusal is said and the control shows the tablet's own value again, and a typed slider or number box says the value it reached or holds, and "10,000" is refused where it could be ten as well (STAB-18);
 - disabled is the `disabled` attribute (on list items too, or on a group around the control: Settings' Tablet size row while the sim shows no tablet) or the control's shown `.disabled-layer`.
 
 ## Show the tablet in the sim

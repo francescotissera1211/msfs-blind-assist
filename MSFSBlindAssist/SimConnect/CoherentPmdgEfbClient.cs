@@ -486,11 +486,12 @@ namespace MSFSBlindAssist.SimConnect
 
         /// <summary>The state push that carries the answer to one set, from a client that <see cref="AnswersSets"/>: its
         /// <c>ticket</c>, its <c>outcome</c> (<see cref="SetTaken"/>, <see cref="SetRefused"/>, or <see cref="SetUnknown"/> when no answer
-        /// came), and <c>landed</c>, the value the control then showed, where the agent tells it.</summary>
+        /// came or the page does not show the value yet), and <c>landed</c>, the value the control then showed, where the agent tells it.</summary>
         internal const string SetAnswerType = "efb_set_answer";
         internal const string SetTaken = "taken", SetRefused = "refused", SetUnknown = "unknown";
 
-        /// <summary>The agent's answer to a set: "set", "set:" and the value landed on, or "refused"; anything else is no answer. The
+        /// <summary>The agent's answer to a set: "set", "set:" and the value landed on, or "refused"; anything else is not known ("unsure": the
+        /// page got it and does not show it yet; or no answer came). The
         /// window is told, and after a set the page did not take it gets the page as it is. Internal for the tests.</summary>
         internal void TakeSetAnswer(Dictionary<string, string>? payload, string answer)
         {

@@ -33,6 +33,7 @@ public class SimTabletSetAnswerTests
     [InlineData("set", "taken", null)]
     [InlineData("set:130 %", "taken", "130 %")]
     [InlineData("refused", "refused", null)]
+    [InlineData("unsure", "unknown", null)]    // the page had not followed yet
     [InlineData("", "unknown", null)]          // a timeout, a lost socket
     [InlineData("False", "unknown", null)]     // the reader is not in the page
     public void ASetsAnswer_ComesBackToTheWindow_ByItsTicket(string answer, string outcome, string? landed)

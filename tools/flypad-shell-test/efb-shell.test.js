@@ -1386,7 +1386,7 @@ test('A_refused_set_puts_the_tablets_own_value_back_in_the_control_the_pilot_is_
     s.window.__setAnswer(lastSet(s).ticket, false, null);
     renderAnswering(s, items);
     assert.strictEqual(read(), back);
-    assert.strictEqual(s.window.document.activeElement, c);
+    assert.ok(s.window.document.activeElement === c);   // compared alone: a failed strictEqual would print the whole page
   };
   tryOne(box, () => { typeIn(s.window, box, '130'); keydown(s.window, box, 'Enter'); }, () => box.value, '100 %');
   tryOne(cb, () => { cb.checked = true; }, () => cb.checked, false);

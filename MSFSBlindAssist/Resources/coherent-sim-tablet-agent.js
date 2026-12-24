@@ -2988,6 +2988,8 @@
   // very end.
   // `hold` keeps a value bar held from one drag to the next: down once, and up only at A.letGo.
   A._heldBar = null;
+  A._landed = '';
+  A._unsure = false;
   A.letGo = function () { var b = A._heldBar; A._heldBar = null; if (b) A.mouse(b.ownerDocument, 'mouseup', b.__msfsbaX, b.__msfsbaY); };
   A.dragSlider = function (el, pct, hold) {
     var bar = el.querySelector('.slider-bar') || el, r = bar.getBoundingClientRect();
@@ -3013,8 +3015,24 @@
   // A number the page shows: "1,013 hPa" is a thousand and thirteen (a comma before three digits groups
   // thousands), "0,5" a half.
   A.readoutNumber = function (s) {
-    var t = String(s == null ? '' : s).replace(/−/g, '-').replace(/(\d),(\d{3})(?!\d)/g, '$1$2');
+    var t = String(s == null ? '' : s).replace(/−/g, '-').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
     return A.numberIn(t);
+  };
+  A.isGrouped = function (s) { return /\d,\d{3}(?!\d)/.test(String(s == null ? '' : s)); };
+  // A number the pilot typed for a control that takes min to max in steps (each may be NaN: not known). "10,000" is ten thousand to
+  // one pilot and ten to another: ten thousand where the control writes its own value so (`grouped`) or no decimal reads that way
+  // ("1,234,567", "1,013.2"), else the one the control can take. Null when it could take either: never a guess.
+  A.typedNumber = function (s, min, max, step, grouped) {
+    var t = String(s == null ? '' : s).replace(/\u2212/g, '-');
+    var m = /^[^\d.,]*[1-9]\d{0,2}((?:,\d{3})+)(?![\d,])(\.\d)?/.exec(t), whole = A.readoutNumber(t), part = A.numberIn(t);
+    if (!m) return part;
+    if (grouped || m[1].length > 4 || m[2]) return whole;
+    function fits(v) {
+      if (v < min || v > max) return false;
+      var n = (v - (isNaN(min) ? 0 : min)) / step;
+      return !(step > 0) || Math.abs(n - Math.round(n)) < 1e-6;
+    }
+    return fits(whole) === fits(part) ? null : fits(whole) ? whole : part;
   };
   // Set a slider that shows its value beside it: find along the bar where the read-out says the
   // typed number (or the nearest the slider's steps allow). The read-out follows the slider in the
@@ -3032,6 +3050,7 @@
     var ro = A.sliderReadout(el), start = A.ratioOf(el);
     var want = A.numberIn(text);
     if (want === null) return false;
+    if (ro && A.norm(text) === A.norm(A.lineText(ro))) { A._landed = A.lineText(ro); return true; }   // its own words back
     var signed = /^\s*[+\-−]/.test(String(text));
     if (!ro) {                                              // a range of its travel
       if (signed && start === null) return false;           // "+5" from where? Not shown.
@@ -3049,12 +3068,17 @@
     if (now === null || start === null) return false;
     // An end that reads as a word ("Off") is measured just inside it, and its value is then set
     // there (loAt, hiAt), never on the end itself.
+    var grouped = A.isGrouped(A.lineText(ro));
     drag(0); var lo = read(), loAt = 0;
+    grouped = grouped || A.isGrouped(A.lineText(ro));
     if (lo === null) { drag(2); lo = read(); loAt = 2; }
     drag(100); var hi = read(), hiAt = 100;
     if (hi === null) { drag(98); hi = read(); hiAt = 98; }
     if (lo === null || hi === null || lo === hi) return giveUp();
-    if (signed && (/^\s*\+/.test(String(text)) || Math.min(lo, hi) >= 0)) want = now + want;
+    var from = signed && (/^\s*\+/.test(String(text)) || Math.min(lo, hi) >= 0) ? now : 0;
+    want = A.typedNumber(text, Math.min(lo, hi) - from, Math.max(lo, hi) - from, NaN, grouped || A.isGrouped(A.lineText(ro)));
+    if (want === null) return giveUp();
+    want += from;
     var up = hi >= lo, a = 0, b = 100, best = hiAt, bestErr = Math.abs(hi - want);
     if (Math.abs(lo - want) < bestErr) { best = loAt; bestErr = Math.abs(lo - want); }
     for (var i = 0; i < 14 && bestErr > 0; i++) {
@@ -3070,8 +3094,9 @@
     A._landed = A.lineText(ro);
     return true;
   };
-  // Set a slider or number box a page draws itself by its arrow keys, one step at a time, to the step nearest the number. Refused
-  // when the keys do not move it in the same tick. "+5" and "-5" as in A.setSliderNow.
+  // Set a slider or number box a page draws itself by its arrow keys, one step at a time, to the step nearest the number. Stops
+  // when a key does not move it in the same tick: refused at its end, else not known (A._unsure), as a page that shows the step later
+  // has taken that one. "+5" and "-5" as in A.setSliderNow.
   A.pressKey = function (el, key, code) {
     var ev = new ((el.ownerDocument.defaultView || window).KeyboardEvent)('keydown', { bubbles: true, cancelable: true });
     try {
@@ -3089,9 +3114,15 @@
       else A.pressKey(el, up ? 'ArrowUp' : 'ArrowDown', up ? 38 : 40);
       return read();
     }
-    var want = A.numberIn(text), now = read(), min = parseFloat(A.attr(el, 'aria-valuemin'));
-    if (want === null || now === null) return false;
-    if (/^\s*\+/.test(String(text)) || (/^\s*[-\u2212]/.test(String(text)) && min >= 0)) want = now + want;
+    function num(name) { return parseFloat(A.attr(el, 'aria-value' + name)); }
+    var now = read(), min = num('min'), max = num('max'), shown = A.attr(el, 'aria-valuetext');
+    if (A.numberIn(text) === null || now === null) return false;
+    if (shown && A.norm(text) === A.norm(shown)) { A._landed = A.roleValue(el); return true; }          // its own words back
+    var from = /^\s*\+/.test(String(text)) || (/^\s*[-\u2212]/.test(String(text)) && min >= 0) ? now : 0;
+    var same = num('now') === now;                          // its bounds are in the number it shows ("50 %" of 0 to 1 is not)
+    var want = A.typedNumber(text, same ? min - from : NaN, same ? max - from : NaN, NaN, A.isGrouped(shown));
+    if (want === null) return false;
+    want += from;
     var moved = false;
     for (var i = 0; i < A.KEY_STEPS && now !== want; i++) {
       var up = want > now, next = step(up);
@@ -3101,7 +3132,10 @@
       if ((next > want) === up && next !== want) { now = next; break; }      // past it, and as near
       now = next;
     }
-    if (!moved && now !== want) return false;
+    if (!moved && now !== want) {
+      A._unsure = !(want > now ? num('now') >= max : num('now') <= min);
+      return false;
+    }
     A._landed = A.roleValue(el);
     return true;
   };
@@ -3113,10 +3147,11 @@
     finally { A._pressing = was; }
   };
   // The same, answered for the window: "set", "set:" and the value the control then showed where a slider or a number box may land
-  // off the one typed, or "refused".
+  // off the one typed, "refused", or "unsure" when the page got it and does not show it: it may yet, once its server answers.
   A.answerSet = function (idx, text, gel) {
     A._landed = '';
-    try { if (!A.setValue(idx, text, gel)) return 'refused'; } catch (e) { return 'refused'; }
+    A._unsure = false;
+    try { if (!A.setValue(idx, text, gel)) return A._unsure ? 'unsure' : 'refused'; } catch (e) { return 'refused'; }
     return 'set' + (A._landed ? ':' + A._landed : '');
   };
   // The OS's own text boxes take 'input' alone (STAB-1): the TextBox component and the Flight
@@ -3217,7 +3252,8 @@
           el.click();                                      // the browser flips it and fires input + change
           A._dirty = true;
           A.releaseKeyboard();
-          return true;
+          A._unsure = el.checked !== on;                   // the page put it back, for good or until its server answers
+          return !A._unsure;
         }
         if (ty === 'range') {
           // A browser puts a range given no number back to its midpoint: refuse instead.
@@ -3229,7 +3265,11 @@
           return true;
         }
         // A number, date or time box empties itself of what is none: refused, and nothing is told to the page.
-        if (ty === 'number' && /^\s*[-+]?\d+,\d+\s*$/.test(want)) want = want.replace(',', '.');
+        if (ty === 'number' && /^\s*[-+]?(?:\d+,\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?)\s*$/.test(want)) {
+          var typed = A.typedNumber(want, parseFloat(el.min), parseFloat(el.max), parseFloat(el.step), false);
+          if (typed === null) return false;                // "10,000" where ten would do as well as ten thousand
+          want = String(typed);
+        }
         if (ty === 'number' || A.DATE_HINT[ty]) {
           if (ty === 'number') want = A.norm(want).replace(/^\+/, '');
           var probe = el.ownerDocument.createElement('input');
@@ -3242,6 +3282,7 @@
         A.typeInto(el, want, !A.isOsBox(el));
         A._dirty = true;
         A.releaseKeyboard();
+        if (el.type === 'number' && !A.isOsBox(el)) A._landed = String(el.value);   // the OS's own box limits its number a tick later
         return true;
       }
       if (A.switchValue(el) !== null) {
