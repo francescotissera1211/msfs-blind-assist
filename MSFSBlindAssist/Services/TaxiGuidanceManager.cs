@@ -930,6 +930,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // A normal turn keeps 6 s: its notice is 10 s out, and an earlier advice would talk over it.
     private const double TURN_SPEED_WARN_SEC_LEAD = 6.0;
     private const double SHARP_TURN_SPEED_WARN_SEC_LEAD = 10.0;
+    // A second "Slow for sharp turn." for the same junction (SharpAdviceAgain).
+    private const double SHARP_TURN_FAR_TOO_FAST_KTS = 12.0;
+    private const double SHARP_ADVICE_AGAIN_MIN_SEC_BEFORE_NOW = 3.0;
     private const double TURN_SPEED_WARN_MIN_M = 40.0;
     private const double TURN_SPEED_WARN_MAX_M = 150.0;
 
@@ -4254,6 +4257,15 @@ public partial class TaxiGuidanceManager : IDisposable
         TURN_IMMINENT_MIN_M, TURN_IMMINENT_MAX_M) * (sharpTurn ? SHARP_TURN_IMMINENT_FACTOR : 1.0);
 
     /// <summary>
+    /// Whether "Slow for sharp turn." is said a second time for one junction: only to a pilot still far too fast for it, and
+    /// only with time for the words, and to act on them, before its "… now".
+    /// </summary>
+    internal static bool SharpAdviceAgain(double groundSpeedKts, double toTurnMetres) =>
+        groundSpeedKts > SHARP_TURN_FAR_TOO_FAST_KTS
+        && toTurnMetres - TurnNowMetres(groundSpeedKts, sharpTurn: true)
+            > groundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot * SHARP_ADVICE_AGAIN_MIN_SEC_BEFORE_NOW;
+
+    /// <summary>
     /// Warns if ground speed is too high for the current situation.
     /// Per FAA / major-carrier SOPs:
     ///   - >30 kt straight: "Taxi speed" (exceeding max straight-line taxi speed)
@@ -4261,7 +4273,8 @@ public partial class TaxiGuidanceManager : IDisposable
     ///   - >8 kt with a SHARP (≥60°) turn ahead: "Slow for sharp turn"
     /// Lookahead scales with speed (6 s at current GS, 10 s for a sharp turn, clamped
     /// 40–150 m) so the warning fires early enough to actually bleed off energy before
-    /// the turn. Cooldown prevents spam.
+    /// the turn. Cooldown prevents spam; a sharp turn's advice is said once for each
+    /// junction (<see cref="SharpAdviceAgain"/>).
     /// </summary>
     private void CheckSpeedWarnings(double distToTargetM, TaxiRouteSegment currentSeg)
     {
@@ -4280,18 +4293,18 @@ public partial class TaxiGuidanceManager : IDisposable
         // sharp turn.", 2026-11-26), where the 6 s lookahead wanted it 56 m out.
         var turnsAhead = RouteAhead.TurnsWithin(
             _route.Segments, _currentSegmentIndex, distToTargetM, turnWarnDist, SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M);
-        int sharpIndex = RouteAhead.TurnsWithin(
+        var (_, sharpTurnComing, sharpIndex, sharpMetres) = RouteAhead.TurnsWithin(
             _route.Segments, _currentSegmentIndex, distToTargetM,
-            TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: true), SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M).SharpIndex;
-        bool sharpTurnComing = sharpIndex >= 0;
+            TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: true), SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M);
         bool normalTurnComing = turnsAhead.Turn && !sharpTurnComing;
 
         if (sharpTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_SHARP_TURN_KTS)
         {
-            // Said once already, and the turn called since: a repeat here, 8 s after the first, cut "Sharp right
-            // now." off a fifth of a second in (VirtualPilot, OTHH, EHAM).
-            if (ReferenceEquals(_sharpAdviceRoute, _route) && _sharpAdviceIndex == sharpIndex
-                && ReferenceEquals(_turnImminentJunctionRoute, _route) && _turnImminentJunctionIndex == sharpIndex)
+            // Once for each junction, and again only as SharpAdviceAgain has it: a pilot braking as told was still above
+            // the limit 8 s later, and the repeat ran into "Sharp right now." or cut it off (VirtualPilot, KDFW, KATL).
+            if (ReferenceEquals(_sharpAdviceRoute, _route)
+                && RouteAhead.IsSameJunction(_route.Segments, _sharpAdviceIndex, sharpIndex)
+                && !SharpAdviceAgain(_lastGroundSpeedKts, sharpMetres))
                 return;
             SpeakNow("Slow for sharp turn.");
             _lastSpeedWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
