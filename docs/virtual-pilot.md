@@ -2231,22 +2231,22 @@ All three builds give the same 8,835 finding lines, line for line, over 20,614 `
 
 ## Fifteenth round — straight on, not round (2026-12-24, 100 busiest fs2024 airports, plain navdata)
 
-An A350 stopped on L9 at OTHH, heading 349°, cleared "L9, K, L11, J, L10, K, G, W1", was told to turn round ([RTE-44](invariants/route-runway-start.md#rte-44)). `taxi wrongturn missedexit departures` on one build, `VP_LEGACY_TURNROUND=1` against the committed router: 1,000 wrong turns, 1,932 taxis, 1,656 missed exits, 2,838 departures. Of 5,593 routes compared 71 changed, at 44 airports: 69 of the missed exits, two of the taxis, no departure. 65 got longer and 6 shorter, from −471 to +1,171 m. The two taxis: KDTW from the 09L exit at V 1,801 → 2,061 m, OMDB from the 12L exit at M12A 3,413 → 3,722 m, there with a new 19 m of `TAXI_OFF_PAVEMENT`.
+An A350 stopped on L9 at OTHH, heading 349°, cleared "L9, K, L11, J, L10, K, G, W1", was told to turn round ([RTE-44](invariants/route-runway-start.md#rte-44)). `taxi wrongturn missedexit departures` on one build, `VP_LEGACY_TURNROUND=1` against the committed router: 1,000 wrong turns, 1,932 taxis, 1,656 missed exits, 2,838 departures. Of 5,593 routes compared 68 changed, at 42 airports: 67 of the missed exits, one of the taxis, no departure. 64 got longer and 4 shorter, from −471 to +1,171 m. The taxi: OMDB from the 12L exit at M12A 3,413 → 3,722 m, there with a new 19 m of `TAXI_OFF_PAVEMENT`.
 
 | finding | turning round | straight on |
 |---|---|---|
 | `CROSSING_CALLED_NO_RUNWAY` | 91 | 87 |
 | `HOLD_CALLED_PASSING_BEFORE_STOP` | 129 | 126 |
 | `HOLD_LINE_CALLED_BEHIND` | 49 | 40 |
-| `HOLD_LINE_CALL_REPEATED` | 189 | 188 |
+| `HOLD_LINE_CALL_REPEATED` | 189 | 187 |
 | `HOLD_WITHOUT_RUNWAY` | 119 | 113 |
 | `OFF_ROUTE_WARNING_ON_ROUTE` | 48 | 46 |
 | `RUNWAY_CROSSED_UNANNOUNCED` | 1,137 | 1,133 |
-| `RUNWAY_ENTERED_UNHELD_WARNED` | 44 | 42 |
-| `TAXI_OFF_PAVEMENT` | 1,396 | 1,355 |
-| `TAXI_RECALC_WHILE_FOLLOWING` | 227 | 212 |
+| `RUNWAY_ENTERED_UNHELD_WARNED` | 44 | 43 |
+| `TAXI_OFF_PAVEMENT` | 1,396 | 1,357 |
+| `TAXI_RECALC_WHILE_FOLLOWING` | 227 | 213 |
 | `TURN_ADVANCE_OTHER_WAY` | 341 | 340 |
 
 A few flights gained a `RUNWAY_CROSSED_UNANNOUNCED` line. Two were traced (KMSP 22, KFLL 10L): both routes cross the same runway, the new one after a stop at its hold line.
 
-The first A/B showed two faults of the change itself: a way on whose lead-in the length guard refused fell back to a straight line over the grass, and a gate that counted runway nodes refused a longer stretch of the same crossing. Both are in the rule. The figures are those of the second flight, after the review: a way on that ends short of where the turning route ends is refused (73 routes changed before it), and the taxiways to leave out are counted again when the turning route is taken after all. Only the fs2024 navdata was flown.
+The first A/B showed two faults of the change itself: a way on whose lead-in the length guard refused fell back to a straight line over the grass, and a gate that counted runway nodes refused a longer stretch of the same crossing. Both are in the rule. The figures are those after the reviews: a way on that ends short of where the turning route ends is refused (73 routes changed before it), and the taxiways to leave out are counted again when the turning route is taken after all, and an aircraft on runway pavement is never sent on along it (71 routes before that; `taxi` and `missedexit` flown again for it, both sides, the other two modes having no changed route). Only the fs2024 navdata was flown.

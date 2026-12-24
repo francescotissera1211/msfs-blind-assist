@@ -56,6 +56,35 @@ public class RouteStraightOnLoadTests
         Assert.Contains("First taxi via Y to reach A.", summary);
     }
 
+    // KNZY "B2, G" to a runway: one way to B2 leaves the runway just behind the aircraft, another 255 m ahead. On the pavement "ahead" is a
+    // run along the runway, which the runway gate cannot see: a route that starts on the pavement has not entered it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_aircraft_on_a_runway_is_never_sent_on_along_it(bool runway)
+    {
+        const double Half = 1000.0 / MetresPerDegree;
+        var ends = new List<StartPosition>
+        {
+            new() { RunwayName = "09", Latitude = 0, Longitude = -Half, Heading = 90 },
+            new() { RunwayName = "27", Latitude = 0, Longitude = Half, Heading = 270 },
+        };
+        var strip = new Runway { RunwayID = "09", StartLat = 0, StartLon = -Half, EndLat = 0, EndLon = Half, Heading = 90, Width = 150, Length = 2000 / 0.3048 };
+        var graph = TaxiGraph.Build(new List<TaxiPath>
+        {
+            T("", -60, 0, 0, 0), T("", 0, 0, 255, 0), T("", -60, 0, -60, -60), T("", 255, 0, 255, -60),
+            T("B2", -60, -60, -60, -100), T("B2", 255, -60, 255, -100),
+            T("G", -60, -100, 120, -100), T("G", 120, -100, 255, -100), T("G", 120, -100, 120, -400),
+        }, new List<ParkingSpot>(), runway ? ends : new List<StartPosition>(), runway ? new List<Runway> { strip } : new List<Runway>());
+        var manager = new TaxiGuidanceManager(new SpeechCapture());
+        Assert.Null(manager.LoadRoute(new NoAirport(), "TEST", 0, 0, 90,
+            graph.FindNearestNode(-400 / MetresPerDegree, 120 / MetresPerDegree)!.NodeId, "Runway 36", new List<string> { "B2", "G" },
+            isRunwayDestination: true, prebuiltGraph: graph));
+        // With no runway there, it goes on ahead.
+        Assert.Equal(runway ? -60.0 : 255.0,
+            Math.Round(manager.CurrentRoute!.Segments.First(s => s.TaxiwayName == "B2").FromNode.Longitude * MetresPerDegree));
+    }
+
     private sealed class NoAirport : IAirportDataProvider
     {
         public bool DatabaseExists => true;

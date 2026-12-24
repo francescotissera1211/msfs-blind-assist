@@ -579,8 +579,8 @@ public partial class TaxiGuidanceManager
             }
 
             // From here on every cleared route is built from the aircraft: one that would open by turning it round goes
-            // on ahead instead where that reaches the clearance too [RTE-44]. A runway start has its own order (ahead
-            // before behind), and a landing-exit route its own retry below.
+            // on ahead instead where that reaches the clearance too [RTE-44], never from runway pavement. A runway start has
+            // its own order (ahead before behind), and a landing-exit route its own retry below.
             if (runwayStart == null && string.IsNullOrEmpty(startTaxiwayName) && !landingRolloutRoute)
                 router.Aircraft = StraightOnFrom(aircraftLat, aircraftLon, headingTrue);
 
@@ -2112,9 +2112,12 @@ public partial class TaxiGuidanceManager
             && TaxiGraph.FastDistanceMeters(lat, lon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
 
     /// <summary>The aircraft for <see cref="TaxiRouter.Aircraft"/>: null at a stand, where "ahead" is the terminal
-    /// and the pushback turns the aircraft.</summary>
+    /// and the pushback turns the aircraft, and on runway pavement, where it is a run along the runway. No runway gate
+    /// sees that one: a route that starts on the pavement does not enter it (KNZY "B2, G" to a runway, 255 m for 40).</summary>
     private RouteAircraft? StraightOnFrom(double lat, double lon, double headingTrue)
-        => LegacyTurnRoundForHarness || IsAtStand(lat, lon) ? null : new RouteAircraft(lat, lon, headingTrue);
+        => LegacyTurnRoundForHarness || IsAtStand(lat, lon)
+            || RunwayPavement.IsOnPavement(lat, lon, _graph!.RunwayCenterlines)
+            ? null : new RouteAircraft(lat, lon, headingTrue);
 
     /// <summary>
     /// Attempts to recalculate the route from the current position to the destination.
