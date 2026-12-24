@@ -2421,13 +2421,18 @@ public class TaxiAssistForm : Form
         bool fitFilterChecked, bool suppressedForExternalDestination, double aircraftWingspanFeet)
         => fitFilterChecked && !suppressedForExternalDestination && aircraftWingspanFeet > 0;
 
-    /// <summary>The status line's "N hidden (occupied by traffic)." while it is the one shown.</summary>
+    /// <summary>This list's own count on the status line ("N listed, M hidden (occupied by traffic).", then
+    /// "N listed.") while it is the line shown.</summary>
     private string? _hiddenStandsStatus;
 
     /// <summary>The status line once no stand is hidden any more (the filter off, the traffic gone, another
-    /// destination type): "N hidden" stands only while it is true. Another message is left alone.</summary>
-    internal static string StatusWithoutHiddenStands(string status, string hiddenLine, int standsListed)
-        => status != hiddenLine ? status : standsListed > 0 ? $"{standsListed} listed." : "";
+    /// destination type), and the count to correct at the next pass, or null: a count stands only while it is true.
+    /// Another message is left alone.</summary>
+    internal static (string Status, string? Count) StatusWithoutHiddenStands(string status, string count, int standsListed)
+    {
+        if (status != count) return (status, null);
+        return standsListed > 0 ? ($"{standsListed} listed.", $"{standsListed} listed.") : ("", null);
+    }
 
     private void PopulateDestinations()
     {
@@ -2750,9 +2755,8 @@ public class TaxiAssistForm : Form
 
         if (occupiedHidden == 0 && _hiddenStandsStatus != null)
         {
-            lblStatus.Text = StatusWithoutHiddenStands(lblStatus.Text, _hiddenStandsStatus,
+            (lblStatus.Text, _hiddenStandsStatus) = StatusWithoutHiddenStands(lblStatus.Text, _hiddenStandsStatus,
                 isRunway || isDeice || isPlace ? 0 : cmbDestination.Items.Count);
-            _hiddenStandsStatus = null;
         }
 
         // Progressive Taxi (index 2) lists nothing here: the leg has no destination and ends
