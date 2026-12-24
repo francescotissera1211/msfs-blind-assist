@@ -58,7 +58,7 @@ The pause, slew and sim-rate speech stays gated by "Sim" only ([SIM-21]): the ca
 
 ## SIM-23
 
-- The aircraft's title, ATC model and wing span are taken again when another aircraft loads (`SimConnectManager.TryAnnounceConnection`, `TakeIdentity`), silently and without the connect pipeline, and asked for once more as its flight begins (`ProcessCameraState`).
+- The aircraft's title, ATC model and wing span are taken again when another aircraft loads (`SimConnectManager.TryAnnounceConnection`, `TakeIdentity`), silently and without the connect pipeline, and asked for once more as its flight begins (`AskAsFlightBegins`, after the later of the camera and "Sim").
 
 `AircraftLoaded` has always asked for them again. Since the duplicate-answer guard of the connect pipeline (the stalled-load fix), the answers were dropped once the connection was complete, so everything that goes by the aircraft kept the first one's for the whole session: the stand list's fit and the teleport list (wing span), docking's door side (type), the ground-traffic hull (title, type, span), the BlueBird 757's variant (title).
 
