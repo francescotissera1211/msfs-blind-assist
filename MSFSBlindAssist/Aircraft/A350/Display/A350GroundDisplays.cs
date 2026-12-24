@@ -407,10 +407,12 @@ public static class A350GroundDisplays
                 return named;
             }
             // The map's cyan names are its navaids'. About one recording in twelve holds the ND's shapes away from its texts, so the symbol
-            // proves nothing there: the ident then reads bare, but still alone.
-            if (c.Colour == "cyan" && c.Text.Any(char.IsLetter) && !A350NdMap.AtWholePixels(c.X, c.Y))
+            // proves nothing there: the ident then reads bare, but still alone. A lone letter with no symbol is a unit (the LDG block's M,
+            // at 626.17,69.9 in v2_pfd_cpt_flight2_mach_selected) and stays beside its figure.
+            bool station = A350NdMap.IsNavaid(c.Text, c.X, c.Y, c.Colour, capture.Shapes);
+            if (c.Colour == "cyan" && !A350NdMap.AtWholePixels(c.X, c.Y) && (station || c.Text.Length >= 2 && c.Text.Any(char.IsLetter)))
             {
-                var named = A350NdMap.IsNavaid(c.Text, c.X, c.Y, c.Colour, capture.Shapes) ? c with { Text = "Navaid " + c.Text } : c;
+                var named = station ? c with { Text = "Navaid " + c.Text } : c;
                 alone.Add(named);
                 return named;
             }

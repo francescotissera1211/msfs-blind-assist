@@ -265,6 +265,18 @@ public class A350GroundDisplaysTests
         Assert.Contains("LOPAP, green", bare);
     }
 
+    // A lone cyan letter is a unit, never a station's ident without its symbol: the M of the LDG block was a line of its own.
+    [Theory]
+    [InlineData("v2_pfd_cpt_flight2_mach_selected", "LDG 06R WET-5 2239, green; M, cyan")]
+    [InlineData("v2_pfd_cpt_flight2_approach_flaps1", "LDG 06R WET-5 2239, green; M, cyan")]
+    [InlineData("v2_pfd_cpt_flight2_final_full_158kt", "LDG 06R WET-5 2239, green; M, cyan")]
+    public void The_metres_unit_of_the_ldg_block_stays_beside_its_figure(string fixture, string ldg)
+    {
+        var nd = A350GroundDisplays.ReadNd(NdOf(fixture));
+        Assert.Contains(nd, l => l.StartsWith(ldg, StringComparison.Ordinal));
+        Assert.DoesNotContain("M, cyan", nd);
+    }
+
     // The approach to OTHH (2026-12-24): MORA stands over the vertical display's top edge with its figure 51 px under it, and the scale goes
     // below sea level. It read "MORA, magenta; PASID, green", "2 5, magenta" and "-1000, white".
     [Fact]
