@@ -14,6 +14,20 @@ public class A350FcuDialogTests
         new object[] { HotkeyAction.FCUSetAltitude }, new object[] { HotkeyAction.FCUSetVS },
     };
 
+    // Live 2026-12-24: the altitude window's Close lay over half of "ALT (level off)".
+    [Theory]
+    [InlineData(HotkeyAction.FCUSetSpeed), InlineData(HotkeyAction.FCUSetHeading), InlineData(HotkeyAction.FCUSetAltitude), InlineData(HotkeyAction.FCUSetVS)]
+    public void No_control_lies_over_another(HotkeyAction action)
+    {
+        using var window = Build(action);
+        var controls = window.Controls.Cast<System.Windows.Forms.Control>().ToList();
+        foreach (var a in controls)
+        {
+            Assert.True(window.ClientRectangle.Contains(a.Bounds), $"{a.Text} is cut off");
+            Assert.All(controls.Where(b => b != a), b => Assert.False(a.Bounds.IntersectsWith(b.Bounds), $"{a.Text} over {b.Text}"));
+        }
+    }
+
     private static A350FcuValueWindow Build(HotkeyAction action) =>
         new(new MSFSBlindAssist.Aircraft.IniBuildsA350Definition(), A350FcuValueWindow.For(action),
             new MSFSBlindAssist.SimConnect.SimConnectManager(IntPtr.Zero), new SpeechCapture());
