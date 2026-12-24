@@ -866,11 +866,11 @@ public sealed class A350NdWindow : Form
 
     internal const string MenuStillOpen = "The menu is still open";
 
-    /// <summary>How many clicks a menu is given to go: a point's menu takes two on the airport map [A350-62].</summary>
+    /// <summary>How many clicks a menu is given to go: a point's menu takes two on the airport map [A350-64].</summary>
     private const int CloseMenuClicks = 4;
 
     /// <summary>Closes a menu open on the map with a click beside it (<see cref="A350NdPage.PointsBesideMenu"/>), read afresh after each
-    /// and clicked again, at another point, while one is shown [A350-62]. Null once none is; else why not.</summary>
+    /// and clicked again, at another point, while one is shown [A350-64]. Null once none is; else why not.</summary>
     private async Task<string?> CloseMenuAsync(int side)
     {
         var clicked = new HashSet<(float X, float Y)>();
