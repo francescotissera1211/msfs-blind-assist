@@ -826,7 +826,7 @@ Now and then BA catches a label while the aircraft is redrawing it. It then says
 
 FMS messages, such as *"NAV ACCURACY UPGRADED"*, are spoken as they appear: by the window while it is open, and in the background while it is closed. The background ones have their own Monitor Manager row, "FMS messages (MFD scratchpad)".
 
-The A350's normal checklists are on the MFD's C/L MENU (Alt+K in the window, or Output Ctrl+Shift+C). Each item is a button: Enter ticks it, and sensed items tick themselves.
+The A350's normal checklists are on the MFD's C/L MENU (Alt+K in the window, or Output Ctrl+Shift+C). In the menu a checklist you have completed says so, for example *"COCKPIT PREPARATION, button, completed"*. In an open checklist each item is a check box, *"checked"* or *"not checked"*: Enter ticks it, and sensed items tick themselves.
 
 Two keys you know from other aircraft open the MFD window straight on the A350's own page: Input Ctrl+N on RAD NAV (the navigation radios) and Output Ctrl+Shift+C on C/L MENU (the checklists). If the MFD is still typing your last entry, BA says so and stays on the page: press the key again.
 
@@ -913,12 +913,12 @@ On the other pages each line says what it is and **Enter** presses it:
 
 To tune a navaid on the RMP:
 
-1. Press **STBY RAD NAV**, the last button, or Alt+R. The button shows the state of the RMP picked in the Side box, *"STBY RAD NAV: On"*; from anywhere else in the window you hear it once the aircraft has taken it. *"STBY RAD NAV not changed: Off"* means it did not, and *"STBY RAD NAV unavailable"* that BA cannot read or write it just now.
+1. Press **STBY RAD NAV**, the last button, or Alt+R. The button shows the state of the RMP picked in the Side box, *"STBY RAD NAV: On"*; from anywhere else in the window you hear it once the aircraft has taken it. *"STBY RAD NAV not changed: Off"* means it did not, and *"STBY RAD NAV unavailable"* that BA cannot read or write it just now. On an RMP whose screen is off or has no power nothing is pressed: *"STBY RAD NAV unavailable: the RMP is dark"*.
 2. Press Alt+N for the NAV page, then Enter on **LS** or **VOR**.
 3. Arrow to a frequency or a course: *"LS frequency: 110.90, white"*, *"VOR2 course: not set, amber"*. Type the value and press Enter: 108.00 to 117.95 for a frequency, the point optional, 0 to 360 for a course. BA types it on the RMP and reads the line back.
 4. When you no longer need it, press STBY RAD NAV again to switch it off.
 
-**While STBY RAD NAV is on, the FMS no longer tunes the navaids**, as on the real aircraft: the ILS or VOR you hear and fly is the one set on the RMP. Always switch it off again afterwards, so that the FMS tunes your approach. In normal flight, tune navaids on the MFD instead (POSITION, NAVAIDS).
+**While STBY RAD NAV is on, the FMS no longer tunes the navaids**, as on the real aircraft: the ILS or VOR you hear and fly is the one set on the RMP. Always switch it off again afterwards, so that the FMS tunes your approach. If you close the window with it still on, BA says so once, for example *"STBY RAD NAV still on: Captain"*. In normal flight, tune navaids on the MFD instead (POSITION, NAVAIDS).
 
 Note that Ctrl+Shift+R in Output mode reads your last landing rate instead.
 

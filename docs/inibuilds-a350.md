@@ -200,7 +200,8 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   pointer's glyph is named as its panel row is, "VOR 1" or "VOR 2", with no "symbol" (owner check 26, 2026-12-20).
 - **RMP**: every page is read as drawn (`A350RmpPage`); keys are pressed in the RMP window. Its STBY RAD NAV key opens the NAV page's
   LS and VOR; it has no input event, so the window writes the variable behind it (`A350Rmp.RadioModeVar`: `INI_CPT_RADIO_MODE` for
-  RMP 1, `INI_FO_` for RMP 2, `INI_OVHD_` for RMP 3; 1 is on).
+  RMP 1, `INI_FO_` for RMP 2, `INI_OVHD_` for RMP 3; 1 is on). It takes a write without power too, so on a dark RMP the key is refused in
+  words; closing the window with it on says so once (`A350RmpWindow.SayStbyRadNavStillOn`), as nothing else shows it.
 - **SFD** (the ISIS) reads its tapes and baro; the **SND** is not fitted unless the livery fits it (`INI_OPTION_FO_ISIS`
   0; the tablet shows it grayed), and its window, status display and keys say so.
 - **BAT**: the voltages; only position 2 draws a background without figures.
@@ -249,6 +250,9 @@ title.
 
 - **A typed field must be confirmed with the KCCU's ENTER key**: left unconfirmed, the entry is discarded when another field
   is clicked.
+- **The checklists**: an item is a check box, cyan "not checked", green "checked" (`A350MfdPage.ChecklistItems`). On C/L MENU a completed
+  checklist's title (`CheckListMenuItemUIButton`) turns from cyan to grey: "completed", never "dimmed", and Enter presses it; in the flight
+  of 2026-12-24 each of the five titles drawn grey was a checklist gone through. What the aircraft does with the press is not known yet.
 - **PERF's phase tabs**: the tab of the current flight phase is drawn green and reads "active" after it ("DES tab, selected,
   active" on that tab, "DES tab, active" from another); only on a page titled .../PERF (owner check 34, 2026-12-20).
 - **The notepad key says what it did** (the owner, 2026-12-22: "Yes, say it"). The KCCU's NOTEPAD key (Alt+N in the window)
@@ -539,7 +543,9 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
 - **E/WD and SD**: the C/B page, the generator and door symbols.
-- **HUD** in flight; **TCAS** resolution advisories; the automatic emergency descent.
+- **HUD**: read in flight in a turn, the cruise, the descent and the approach until the localizer's capture (2026-12-24);
+  not yet at the take-off, nor from LAND to ROLL OUT.
+- **TCAS** resolution advisories; the automatic emergency descent.
 - **BTV's arming** ([A350-51], [A350-52]): the LANDING tab's wait and the field's check before A/BRK ran in the owner's
   cockpit at TJSJ on 2026-12-22 (parked). A/BRK off before a new exit with BTV armed did not there (on the ground A/BRK arms
   BRK RTO, never BTV); it ran on his flight to OMDB the same day, at cruise: Read exits said runway 30L's 25 exits with the
