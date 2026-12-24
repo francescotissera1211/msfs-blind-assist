@@ -825,8 +825,24 @@ public static class A350MfdPage
             result.AddRange(sorted.Skip(i).Take(j - i).OrderBy(p => p.l.Left).ThenBy(p => p.Mid).ThenBy(p => p.k).Select(p => p.l.Line));
             i = j;
         }
-        return result;
+        return FormBeforeItsMenu(result);
     }
+
+    /// <summary>ATC COM's REQUEST page keeps its menu of requests (VERTICAL, LATERAL ... ADD TEXT) in a column at the right while a
+    /// request's form stands left of it: read row by row, the keys came between the form's lines (flown 2026-12-23). The form reads
+    /// first, down to its own keys, then the menu as one block, then what is under both.</summary>
+    private static List<MfdLine> FormBeforeItsMenu(List<MfdLine> lines)
+    {
+        static bool Above(MfdLine l) => l.ClickY > RequestMenuTop && l.ClickY < RequestMenuBottom;
+        static bool Menu(MfdLine l) => l.Kind == "button" && Math.Abs(l.ClickX - RequestMenuX) < 8 && Above(l);
+        if (!lines.Any(l => l.Kind == "title" && l.Spoken == "REQUEST")) return lines;
+        int last = lines.FindLastIndex(l => !Menu(l) && Above(l));
+        if (last < 0) return lines;
+        var upTo = lines.Take(last + 1).ToList();
+        return upTo.Where(l => !Menu(l)).Concat(upTo.Where(Menu)).Concat(lines.Skip(last + 1)).ToList();
+    }
+
+    private const float RequestMenuX = 679.5f, RequestMenuTop = 150, RequestMenuBottom = 640;
 
     /// <summary>How far over its values a table row's name may stand on a row of its own (PERF's MANAGED: 19 px).</summary>
     private const float RowNameOverPixels = 30;
@@ -1157,7 +1173,7 @@ public static class A350MfdPage
     public static string? MessageJustArrived(string? before, string? now) =>
         before != null && now != null && now != before && now != EmptyScratchpad ? now : null;
 
-    private const string EmptyScratchpad = "Scratchpad: empty";
+    internal const string EmptyScratchpad = "Scratchpad: empty";
 
     /// <summary>Whether a read of the message line is no read: a torn text, or the message without its box (black text drawn
     /// on a white or amber box, a reading catching the box undrawn; live 2026-11-03, "CHECK IRS/AIRPORT POS, black" said, then

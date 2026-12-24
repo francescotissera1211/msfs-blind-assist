@@ -185,7 +185,7 @@ public sealed class A350MfdWindow : Form
         {
             await RefreshAsync(false);
             _timer = new System.Windows.Forms.Timer { Interval = 1000 };
-            _timer.Tick += async (s2, e2) => await RefreshAsync(false);
+            _timer.Tick += async (s2, e2) => { if (!_entering) await RefreshAsync(false); };
             _timer.Start();
         };
     }
@@ -450,6 +450,26 @@ public sealed class A350MfdWindow : Form
         await RefreshAsync(true);
     }
 
+    /// <summary>An entry is being typed into its field: the timer's reads wait, for they would read it half typed.</summary>
+    private bool _entering;
+
+    /// <summary>The read after an entry: the A350 types it a key a frame, so at a busy airport's frame rate a read 600 ms on still
+    /// found it half typed ("OAT: 2", then "OAT: +27"; "BARO: 21", then "216"; flown 2026-12-23). The page is shown once two reads
+    /// in a row agree on the field, or after the fifth.</summary>
+    private async Task AfterEntryAsync(int side, MfdLine field)
+    {
+        string? before = null;
+        for (int read = 0; read < 5; read++)
+        {
+            if (await ReadAfterAsync(side) is not { } lines) break;   // the side changed, the window closed, or no good read
+            string? now = lines.FirstOrDefault(l => l.Kind == field.Kind && Math.Abs(l.ClickX - field.ClickX) < 1 && Math.Abs(l.ClickY - field.ClickY) < 1)?.Spoken;
+            if (now == before && read > 0) break;
+            before = now;
+        }
+        _entering = false;
+        if (!IsDisposed) await RefreshAsync(true);
+    }
+
     /// <summary>Whether Enter on a row clicks the MFD at its click point: never a line with no place on the screen (the not-readable
     /// line, read and never clicked), nor a dimmed key or list item.</summary>
     internal static bool Acts(MfdLine line) => A350MfdPage.HasClickPoint(line) && !A350MfdWording.IsUnavailable(line);
@@ -589,12 +609,20 @@ public sealed class A350MfdWindow : Form
             return;
         }
         bool types = line.Kind is "field" or "scratchpad" && typed.Length > 0;
-        if (!Went(await _input.ActAsync(Side, line.ClickX, line.ClickY, types ? typed : null), typed)) return;
-        if (types)
+        int side = Side;
+        _entering = types;
+        try
         {
-            _scratchpad.Clear();
-            _announcer.Announce(typed);   // the entry said back as it is sent, as the A380 window says it
+            if (!Went(await _input.ActAsync(side, line.ClickX, line.ClickY, types ? typed : null), typed)) return;
+            if (types)
+            {
+                _scratchpad.Clear();
+                _announcer.Announce(typed);   // the entry said back as it is sent, as the A380 window says it
+                await AfterEntryAsync(side, line);
+                return;
+            }
         }
+        finally { _entering = false; }
         await AfterActionAsync();
     }
 

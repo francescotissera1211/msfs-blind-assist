@@ -66,6 +66,15 @@ public class A350MfdWindowRunTests
             Assert.True(Window.DisplayList.SelectedIndex >= 0, "the fixture shows a key to press");
         }
 
+        /// <summary>The list on the page's first entry field.</summary>
+        public async Task SelectField()
+        {
+            await Run("RefreshAsync", true);
+            var listed = A350MfdWindow.PageLines(Draw(0), false).Listed;
+            Window.DisplayList.SelectedIndex = listed.ToList().FindIndex(l => l.Kind == "field" && l.ListX == null && A350MfdWindow.Acts(l));
+            Assert.True(Window.DisplayList.SelectedIndex >= 0, "the fixture shows a field");
+        }
+
         /// <summary>Key presses but for the cursor key a click moves first.</summary>
         public int Pressed(string key) => Sent.Count(s => s == $"1 (>L:INI_MCDU1_{key})");
 
@@ -222,5 +231,20 @@ public class A350MfdWindowRunTests
         Assert.Empty(rig.Sent);
         Assert.Empty(rig.Clicks);
         Assert.DoesNotContain("Next page", rig.Speech.All);
+    }
+
+    // Flown 2026-12-23: at 17 fps the read 600 ms after an entry found the field half typed, and the list read "OAT: 2", then "+27".
+    [Fact]
+    public async Task An_entry_is_read_once_two_reads_agree_on_its_field_and_not_by_the_timer_before()
+    {
+        using var rig = new Rig();
+        await rig.SelectField();
+        var entering = typeof(A350MfdWindow).GetField("_entering", Hidden)!;
+        var held = new List<bool>();
+        rig.AtWait = _ => held.Add((bool)entering.GetValue(rig.Window)!);
+        rig.Window.Controls.OfType<TextBox>().First(t => !t.ReadOnly).Text = "27";
+        await rig.Run("ActivateAsync");
+        Assert.Equal(new[] { true, true }, held);
+        Assert.False((bool)entering.GetValue(rig.Window)!);
     }
 }

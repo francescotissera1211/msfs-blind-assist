@@ -231,6 +231,16 @@ title.
   2026-11-25: no change to how a message is said when it resurfaces). Pinned by `A350MfdNotepadKeyTests` and
   `A350MfdWindowMessagesTests`, on the captures `v2_mfd_fo_notepad_*` (the first officer's MFD, open on DATA/STATUS and on
   the checklists, which have no box).
+- **What the flight of 2026-12-23 (OMDB-OEJN) changed in the MFD window**, unit-tested, not yet tried in the cockpit:
+  - A page is drawn without its message for one read, so a message was said again as the page changed. The first empty read of
+    a NEW page no longer counts (`A350MfdWindowMessages`); on the page it stood on, a message shown again is said, as above.
+  - The A350 types an entry a key a frame, so at 17 fps the list read a field half typed ("OAT: 2", then "+27"). After an entry
+    the page is shown once two reads agree on the field (`A350MfdWindow.AfterEntryAsync`), the timer's reads waiting.
+  - An FMS page's top line (D-ATIS RECEIVED, a company flight plan or winds received) is said by the background reader
+    (`A350FmsNotices`), under the FMS messages' Ctrl+M row. ATC COM's own top line decides nothing.
+  - ATC COM's REQUEST page reads a request's form first, then its menu of requests (`FormBeforeItsMenu`); the two were mixed row
+    by row.
+  - D-ATIS: "TA’IF" is no torn text (`A350MfdPage.AsDrawn`).
 - The **mailbox** is drawn by the center upper unit's SD display, own y 0 to 270; its keys SEND (637, 9), CANCEL (637, 61),
   PRINT (29, 163). Its window is Input Ctrl+Shift+D. Its lines are said without colours (`A350Mailbox.Said`, [A350-37]);
   the reader (`A350Mailbox.Read`) keeps them.

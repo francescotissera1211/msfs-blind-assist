@@ -163,7 +163,9 @@ What you set or press yourself is never repeated back to you.
                         managed") says its push, and the call-out stays quiet then
   FMS messages          a message the FMS posts in the MFD scratchpad ("NAV ACCURACY UPGRADED")
                         while the MFD window is closed; the window says them
-                        itself while it is open
+                        itself while it is open. Also the notice an FMS page shows on
+                        its top line ("D-ATIS RECEIVED", a company flight plan or winds
+                        received), with the window open or closed
   PFD messages          each flag or message the PFD raises, one row each ("RWY TOO SHORT
                         call-out", "PULL UP call-out")
   Reverser call-outs    "Reverse green" on landing once the reversers are out

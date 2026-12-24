@@ -1,0 +1,47 @@
+using MSFSBlindAssist.Aircraft.A350.Display;
+
+namespace MSFSBlindAssist.Tests.A350;
+
+/// <summary>The notice on an FMS page's top line (<see cref="A350FmsNotices"/>), as the MFD read in flight on 2026-12-23.</summary>
+public class A350FmsNoticesTests
+{
+    private static IReadOnlyList<MfdLine> Page(string system, string? notice)
+    {
+        var lines = new List<MfdLine> { new("combo", $"{system} combo box, menu closed", 60, 25) };
+        if (notice != null) lines.Add(new MfdLine("text", notice + ", white", 250, 26));
+        lines.Add(new MfdLine("text", "Flight number: UAE8MK, white", 613, 29));
+        lines.Add(new MfdLine("title", "ACTIVE/F-PLN", 300, 90));
+        return lines;
+    }
+
+    [Fact]
+    public void A_notice_is_said_once_two_reads_agree_and_never_on_the_first_page()
+    {
+        var n = new A350FmsNotices();
+        Assert.Null(n.Observe(Page("FMS 1", "D-ATIS RECEIVED")));
+        Assert.Null(n.Observe(Page("FMS 1", "D-ATIS RECEIVED")));   // there before MSFSBA looked
+        Assert.Null(n.Observe(Page("FMS 1", null)));
+        Assert.Null(n.Observe(Page("FMS 1", null)));
+        Assert.Null(n.Observe(Page("FMS 1", "CPNY F-PLN RECEIVED")));
+        Assert.Equal("CPNY F-PLN RECEIVED", n.Observe(Page("FMS 1", "CPNY F-PLN RECEIVED")));
+        Assert.Null(n.Observe(Page("FMS 1", "CPNY F-PLN RECEIVED")));
+    }
+
+    [Fact]
+    public void Another_systems_page_decides_nothing()
+    {
+        var n = new A350FmsNotices();
+        n.Observe(Page("FMS 1", null));
+        n.Observe(Page("FMS 1", null));
+        n.Observe(Page("FMS 1", "D-ATIS RECEIVED"));
+        Assert.Equal("D-ATIS RECEIVED", n.Observe(Page("FMS 1", "D-ATIS RECEIVED")));
+        for (int i = 0; i < 3; i++) Assert.Null(n.Observe(Page("ATC COM", "CHECK FMS MESSAGE")));
+        for (int i = 0; i < 3; i++) Assert.Null(n.Observe(Page("ATC COM", null)));
+        for (int i = 0; i < 3; i++) Assert.Null(n.Observe(Page("FMS 1", "D-ATIS RECEIVED")));
+    }
+
+    // A live capture: the notice's place on the page is the reader's, not this test's.
+    [Fact]
+    public void An_fms_page_with_no_notice_reads_none() =>
+        Assert.Equal("", A350FmsNotices.Notice(A350MfdFixtures.Lines("v2_mfd_active_init")));
+}
