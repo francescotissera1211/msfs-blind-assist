@@ -2247,7 +2247,7 @@ The advice came again after its 8 s cooldown while the aircraft was still above 
 | 25 kt | 9.3 and **1.2** | 12.0 and **3.9** | 13.7 and **5.6** |
 | 28 kt | 8.0 | 9.8 and **1.7** | 13.0 and **4.9** |
 
-The bold ones are the repeats now left out: it is said again only above 12 kt with more than 3 s to go to the "… now", or once the aircraft has been below 5 kt ([RTE-41](invariants/taxi-position.md#rte-41); this second case came after the runs below).
+The bold ones are the repeats now left out: it is said again only above 12 kt with more than 3 s to go to the "… now", or once the aircraft has been below 5 kt ([RTE-41](invariants/taxi-position.md#rte-41); this second case, and the first advice for a junction no longer waiting out the cooldown, came after the runs below and were not flown).
 
 Heard in the harness too, in 24 flights traced at KATL, KDFW, EHAM and OTHH. KDFW to Parking 27 (`KDFW:taxi:7`): the repeat 1.2 s before "Slight left now, taxiway C.", which without it is "Sharp left now, taxiway C.". KATL to A 29 (`KATL:taxi:3`): the repeat 1.2 s before "Sharp left now.". Both are gone. A third flight (KDFW to B 33) now hears "Slow for turn." for its next turn, which the repeat's cooldown had kept back; the other 21 speak the same.
 

@@ -445,6 +445,11 @@ public partial class TaxiGuidanceManager : IDisposable
     // The sharp turn "Slow for sharp turn." was last said for, keyed the same way.
     private TaxiRoute? _sharpAdviceRoute;
     private int _sharpAdviceIndex = -1;
+    // The aircraft has been below TAXIING_MIN_KTS since: said again when it speeds up.
+    private bool _sharpAdviceRearmed;
+    // When the last "… now" was said, and in which frame: the advice joins it there, and never cuts it off after.
+    private DateTime _turnNowSaidTime = DateTime.MinValue;
+    private List<string>? _turnNowFrame;
 
     private void ResetJunctionCallouts()
     {
@@ -913,6 +918,7 @@ public partial class TaxiGuidanceManager : IDisposable
     // Speed-aware warnings
     private DateTime _lastSpeedWarningTime = DateTime.MinValue;
     private const double SPEED_WARNING_COOLDOWN_SEC = 8.0;
+    private const double TURN_NOW_SPEAKING_SEC = 3.0;   // how long a "Sharp right now, taxiway B." is still being said
     private const double TAXIING_MIN_KTS = 5.0;   // below it no speed warning is said
     // FAA / airline standard taxi speeds:
     //   - Straight, unrestricted: 30 kt max (our cap)
@@ -2636,11 +2642,7 @@ public partial class TaxiGuidanceManager : IDisposable
         _lastGroundSpeedKts = groundSpeedKts;
         // Slowed right down or stopped, the pilot has done as told: speeding up again before the turn, they are told again.
         // Here, not in CheckSpeedWarnings, which no frame of a hold reaches.
-        if (groundSpeedKts < TAXIING_MIN_KTS)
-        {
-            _sharpAdviceRoute = null;
-            _sharpAdviceIndex = -1;
-        }
+        if (groundSpeedKts < TAXIING_MIN_KTS) _sharpAdviceRearmed = true;
 
         // NOTE: the periodic ground-speed announcer used to live here. It has been moved to
         // the global Services/GroundSpeedAnnouncer (fed by the always-on GROUND_VELOCITY
@@ -4282,15 +4284,16 @@ public partial class TaxiGuidanceManager : IDisposable
     /// Lookahead scales with speed (6 s at current GS, 10 s for a sharp turn, clamped
     /// 40–150 m) so the warning fires early enough to actually bleed off energy before
     /// the turn. Cooldown prevents spam; a sharp turn's advice is said once for each
-    /// junction (<see cref="SharpAdviceAgain"/>), until the aircraft has been below 5 kt.
+    /// junction (<see cref="SharpAdviceAgain"/>), until the aircraft has been below 5 kt,
+    /// and the first one for a junction does not wait for the cooldown.
     /// </summary>
     private void CheckSpeedWarnings(double distToTargetM, TaxiRouteSegment currentSeg)
     {
         if (_route == null) return;
         if (_lastGroundSpeedKts < TAXIING_MIN_KTS) return;
 
-        if ((MSFSBlindAssist.Utils.SimClock.UtcNow - _lastSpeedWarningTime).TotalSeconds < SPEED_WARNING_COOLDOWN_SEC)
-            return;
+        var now = MSFSBlindAssist.Utils.SimClock.UtcNow;
+        bool coolingDown = (now - _lastSpeedWarningTime).TotalSeconds < SPEED_WARNING_COOLDOWN_SEC;
 
         // Speed-scaled lookahead — at 20 kt (≈10 m/s), 6 s = 60 m of lead.
         double turnWarnDist = TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: false);
@@ -4311,24 +4314,33 @@ public partial class TaxiGuidanceManager : IDisposable
             // Once for each junction, and again only as SharpAdviceAgain has it or once the aircraft has been below 5 kt
             // (UpdatePositionFrame): a pilot braking as told was still above the limit 8 s later, and the repeat ran into
             // "Sharp right now." or cut it off (VirtualPilot, KDFW, KATL).
+            // The first advice for a junction does not wait out the cooldown: "Taxi speed, 31 knots." or an S-bend's first
+            // turn would take most of its 10 s. It does wait for a "… now" of an earlier frame to be heard.
             if (ReferenceEquals(_sharpAdviceRoute, _route)
                 && RouteAhead.IsSameJunction(_route.Segments, _sharpAdviceIndex, sharpIndex)
-                && !SharpAdviceAgain(_lastGroundSpeedKts, sharpMetres))
+                && (coolingDown || !_sharpAdviceRearmed && !SharpAdviceAgain(_lastGroundSpeedKts, sharpMetres)))
+                return;
+            if (!ReferenceEquals(_turnNowFrame, _frameSpeech) && (now - _turnNowSaidTime).TotalSeconds < TURN_NOW_SPEAKING_SEC)
                 return;
             SpeakNow("Slow for sharp turn.");
-            _lastSpeedWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+            _lastSpeedWarningTime = now;
             _sharpAdviceRoute = _route;
             _sharpAdviceIndex = sharpIndex;
+            _sharpAdviceRearmed = false;
+        }
+        else if (coolingDown)
+        {
+            return;
         }
         else if (normalTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_TURN_KTS)
         {
             SpeakNow("Slow for turn.");
-            _lastSpeedWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+            _lastSpeedWarningTime = now;
         }
         else if (!normalTurnComing && !sharpTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_STRAIGHT_KTS)
         {
             SpeakNow($"Taxi speed, {(int)_lastGroundSpeedKts} knots.");
-            _lastSpeedWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+            _lastSpeedWarningTime = now;
         }
     }
 

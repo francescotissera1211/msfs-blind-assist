@@ -60,6 +60,52 @@ public class SharpTurnAdviceRearmTests
     public void A_pilot_still_taxiing_hears_it_once(double knots, double slowest)
         => Assert.Equal(1, Said(knots, slowest));
 
+    // ---- The first advice for a junction does not wait out the cooldown of another speed warning ----
+
+    /// <summary>A 400 m east, B 60 m south, C east again: a sharp right and, 60 m on, a sharp left.</summary>
+    private static (TaxiGuidanceManager Manager, SpeechCapture Speech, Action<double, double, double, double> Frame) SBend()
+    {
+        var graph = TaxiGraph.Build(new List<TaxiPath> { T("A", 0, 0, 400, 0), T("B", 400, 0, 400, -60), T("C", 400, -60, 800, -60) },
+            new List<ParkingSpot>(), new List<StartPosition>());
+        var speech = new SpeechCapture();
+        var manager = new TaxiGuidanceManager(speech);
+        Assert.Null(manager.LoadRoute(new NoAirport(), "TEST", 0, 0, 90,
+            graph.FindNearestNode(-60 / MetresPerDegree, 800 / MetresPerDegree)!.NodeId, "Stand 1", new List<string> { "A", "B", "C" },
+            prebuiltGraph: graph));
+        manager.StartGuidance(new UserSettings(), announceStart: false);
+        return (manager, speech, (x, y, heading, kts) => manager.UpdatePosition(y / MetresPerDegree, x / MetresPerDegree, heading, 0, kts));
+    }
+
+    private static int Advices(SpeechCapture speech) => speech.All.Count(line => line.Contains(Advice, StringComparison.Ordinal));
+
+    [Fact]
+    public void Braking_from_a_taxi_speed_warning_the_advice_comes_at_once()
+    {
+        var (_, speech, frame) = SBend();
+        frame(230, 0, 90, 32);
+        Assert.Contains(speech.All, line => line.Contains("Taxi speed, 32 knots.", StringComparison.Ordinal));
+        frame(270, 0, 90, 28);
+        Assert.Equal(1, Advices(speech));
+    }
+
+    [Fact]
+    public void The_second_turn_of_an_S_bend_gets_its_own_advice_but_never_over_the_first_ones_now()
+    {
+        var (manager, speech, frame) = SBend();
+        frame(355, 0, 90, 10);
+        Assert.Equal(1, Advices(speech));
+        frame(378, 0, 90, 10);
+        Assert.Contains(speech.All, line => line.Contains("Sharp right now", StringComparison.Ordinal));
+        frame(400, -14, 180, 10);
+        frame(400, -15, 180, 10);
+        Assert.Equal(1, Advices(speech));   // "Sharp right now, taxiway B." is still being said
+
+        typeof(TaxiGuidanceManager).GetField("_turnNowSaidTime", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(manager, DateTime.UtcNow.AddSeconds(-4));
+        frame(400, -16, 180, 10);
+        Assert.Equal(2, Advices(speech));
+    }
+
     private sealed class NoAirport : IAirportDataProvider
     {
         public bool DatabaseExists => true;

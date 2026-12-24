@@ -304,7 +304,10 @@ public partial class TaxiGuidanceManager
             // Already pointing along the next leg: there is no turn left to call, and
             // "continue now." is not an instruction.
             if (turnStr != "continue")
+            {
                 AnnounceInstruction($"{sharpStr}{turnStr} now{taxiStr}.");
+                (_turnNowSaidTime, _turnNowFrame) = (MSFSBlindAssist.Utils.SimClock.UtcNow, _frameSpeech);
+            }
             _turnImminentJunctionRoute = _route;
             _turnImminentJunctionIndex = junction.Index;
         }
