@@ -159,10 +159,17 @@ another aircraft loaded, it went on to type the exit and press A/BRK, holding th
   every step, click and look. No key is typed any more, the ND goes back to the mode and range it had, the turn is let go, and the
   window says "Stopped: the ND window was closed. ND back to Arc, 10 NM.", with "The autobrake is off now." when A/BRK had gone off
   for the new exit ([A350-51]). From the run's last A/BRK press on it goes to its end, a few seconds: BTV is then armed or off, and
-  the pilot needs to hear which. The sentence is the run's own result, as each run has one; closing the window with no run says
-  nothing ([A350-17]), and neither does Read exits, which changed nothing.
+  the pilot needs to hear which; only the run's own end takes that away (`End`), never a button refused as busy meanwhile. A press
+  the window closed on, in its second and a half of waiting, was still made: "The autobrake is off now." is said after it. The
+  sentence is the run's own result, as each run has one; closing the window with no run says nothing ([A350-17]), and neither does
+  Read exits, which changed nothing: closed at any moment of it, no list is said.
 - **The aircraft gone** (`Gone`, the definition disposed). Nothing is turned, pressed or said: the knobs would be the next aircraft's.
+  That holds inside an entry too: `A350NdInput` asks it before every key and click, so the rest of a distance being typed goes
+  nowhere; only a key held down is let go (its 0).
 
 Tests: `A350NdWindowStepsTests` (`Closing_the_window_ends_a_run_that_waits_for_the_map`,
 `Another_aircraft_ends_a_run_with_nothing_more_turned_or_said`,
-`Closing_the_window_while_the_exits_are_read_puts_the_nd_back_and_says_nothing_more`).
+`Closing_the_window_while_the_exits_are_read_puts_the_nd_back_and_says_nothing_more`,
+`Closing_the_window_just_after_a_brk_went_off_says_the_autobrake_is_off`,
+`A_refused_button_after_the_last_a_brk_press_leaves_the_run_to_its_end`,
+`Another_aircraft_loaded_while_an_entry_is_typed_gets_none_of_its_keys`).

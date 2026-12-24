@@ -317,9 +317,9 @@ public partial class IniBuildsA350Definition
     /// <summary>The one turn at the KCCU the ND's, the MFD's and the mailbox's inputs share [A350-54].</summary>
     private readonly A350.Display.A350KccuTurn _kccuTurn = new();
 
-    /// <summary>The ND window's KCCU and mouse.</summary>
+    /// <summary>The ND window's KCCU and mouse; once another aircraft is loaded an action under way presses nothing more [A350-59].</summary>
     internal A350.Display.A350NdInput NewNdInput(SimConnectManager simConnect) =>
-        new(simConnect.ExecuteCalculatorCodeUnique, () => Displays, _kccuTurn);
+        new(simConnect.ExecuteCalculatorCodeUnique, () => Displays, _kccuTurn, () => _disposed);
 
     /// <summary>The mailbox window's.</summary>
     internal A350.Display.A350MailboxInput NewMailboxInput(SimConnectManager simConnect) =>

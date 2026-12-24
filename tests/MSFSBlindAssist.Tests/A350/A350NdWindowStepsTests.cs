@@ -47,17 +47,21 @@ public class A350NdWindowStepsTests
         /// <summary>Another aircraft was loaded.</summary>
         public bool Gone;
 
+        /// <summary>A/BRK's presses, and what the pilot does in the waits of the ND input's own keys.</summary>
+        public int BrakePresses;
+        public Action? AtKeys;
+
         public Rig()
         {
             var turn = new A350KccuTurn();
             Task<A350ScreenReading?> Read(A350Screen screen) => Task.FromResult<A350ScreenReading?>(A350NdInputTests.Shown(screen, A350Unit.InnerLeft, 0));
-            var input = new A350NdInput(Sent.Add, (_, _) => Task.CompletedTask, Read,
+            var input = new A350NdInput(Sent.Add, (_, _) => { AtKeys?.Invoke(); return Task.CompletedTask; }, Read,
                 _ => Task.FromResult<IReadOnlyDictionary<A350Unit, A350UnitView>?>(A350NdInputTests.SixViews()),
                 (_, x, y, _) => { Clicks.Add((x, y)); return Task.FromResult("ok"); },
-                (_, _, _, _, _, _) => { Sent.Add("drag"); return Task.FromResult("ok"); }, turn);
+                (_, _, _, _, _, _) => { Sent.Add("drag"); return Task.FromResult("ok"); }, turn, () => Gone);
             Mfd = new A350MfdInput(Sent.Add, (_, _) => Task.CompletedTask, (_, _, _, _) => Task.FromResult(true), null, turn);
             Window = new A350NdWindow(_ => Draw(this), _ => Task.FromResult<A350DrawCapture?>(Draw(this)), _ => false, input, Speech,
-                (_, mode, position) => { Turned.Add((mode, (int)position)); Knobs[mode] = (int)position; }, (_, mode) => Knobs[mode], () => { }, null,
+                (_, mode, position) => { Turned.Add((mode, (int)position)); Knobs[mode] = (int)position; }, (_, mode) => Knobs[mode], () => BrakePresses++, null,
                 aircraftExits: () => Task.FromResult(Own(_asked++)),
                 pfdNow: _ => { AtPfd?.Invoke(); return Task.FromResult(Pfd()); }, aircraftGone: () => Gone)
             {
@@ -203,6 +207,127 @@ public class A350NdWindowStepsTests
         await rig.ReadExits();
         Assert.Equal((Arc, Range), (rig.Knobs[true], rig.Knobs[false]));
         Assert.DoesNotContain(rig.Speech.All, s => s.Contains("still loading", StringComparison.Ordinal) || s.Contains("no exits", StringComparison.Ordinal));
+    }
+
+    /// <summary>The parked PFD with BTV's word on its FMA.</summary>
+    private static A350DrawCapture BtvPfd()
+    {
+        var ground = GroundPfd(0)!;
+        return ground with { Texts = ground.Texts.Append(ground.Texts.First() with { Text = "BTV", X = 80, Y = 30, LocalX = 80, LocalY = 30, Clipped = false }).ToList() };
+    }
+
+    private static Rig ArmedOnBtv()
+    {
+        var rig = new Rig { Pfd = BtvPfd };
+        rig.Draw = r => Nd(r.Clicks.Count >= 1 ? "v2_nd_cpt_plan_zoom_landing_tab_10_exit_1759" : "v2_nd_cpt_plan_zoom_landing_tab_10");
+        return rig;
+    }
+
+    // With BTV armed A/BRK goes off first [A350-51]. Closed in that press's own second and a half, only "Stopped" was said: BTV was off
+    // and the pilot never heard it.
+    [Fact]
+    public async Task Closing_the_window_just_after_a_brk_went_off_says_the_autobrake_is_off()
+    {
+        var rig = ArmedOnBtv();
+        await rig.ReadExits();
+        rig.Box("BTV exit").SelectedIndex = 3;
+        rig.AtWait = () => { if (rig.BrakePresses == 1) rig.Window.Dispose(); };
+        await rig.Run("ArmExitAsync");
+        Assert.Equal(1, rig.BrakePresses);
+        Assert.StartsWith("Stopped: the ND window was closed. The autobrake is off now.", rig.Speech.Interrupts[^1]);
+    }
+
+    // From the last A/BRK press on a run goes to its end: a button refused as busy meanwhile took that away, and the close said the
+    // autobrake was off after the press that armed it.
+    [Theory]
+    [InlineData("ArmExitAsync")]
+    [InlineData("ClearBtvAsync")]
+    public async Task A_refused_button_after_the_last_a_brk_press_leaves_the_run_to_its_end(string button)
+    {
+        var rig = ArmedOnBtv();
+        await rig.ReadExits();
+        rig.Box("BTV exit").SelectedIndex = 3;
+        bool pressed = false;
+        rig.AtWait = () =>
+        {
+            if (rig.BrakePresses != 2 || pressed) return;
+            pressed = true;
+            rig.Run(button);
+            Assert.Equal(A350NdWindow.StillBusy, rig.Speech.Interrupts[^1]);
+            rig.Window.Dispose();
+        };
+        await rig.Run("ArmExitAsync");
+        Assert.True(pressed);
+        Assert.DoesNotContain(rig.Speech.All, s => s.StartsWith("Stopped", StringComparison.Ordinal));
+        Assert.StartsWith("BTV armed, exit H6", rig.Speech.Interrupts[^1]);
+    }
+
+    // The aircraft switched while the PFD was read: "The autobrake could not be read." was said in the next one.
+    [Theory]
+    [InlineData("ArmExitAsync")]
+    [InlineData("ClearBtvAsync")]
+    public async Task Another_aircraft_loaded_while_the_pfd_is_read_is_told_nothing(string run)
+    {
+        var rig = new Rig { Pfd = () => null };
+        await rig.ReadExits();
+        int said = 0;
+        rig.AtPfd = () => { rig.Gone = true; rig.Window.Dispose(); said = rig.Speech.All.Count(); };
+        await rig.Run(run);
+        Assert.Equal(said, rig.Speech.All.Count());
+        Assert.Empty(rig.Sent);
+    }
+
+    // The aircraft switched while an entry was typed: the rest of its keys went to the next one, which may be an A350 too.
+    [Fact]
+    public async Task Another_aircraft_loaded_while_an_entry_is_typed_gets_none_of_its_keys()
+    {
+        var rig = ArmedOnBtv();
+        await rig.ReadExits();
+        rig.Box("BTV exit").SelectedIndex = 3;
+        int sent = 0, said = 0;
+        rig.AtKeys = () =>
+        {
+            if (rig.Gone || !rig.Sent.Any(s => s.StartsWith("1 ", StringComparison.Ordinal) && s.EndsWith("_7)", StringComparison.Ordinal))) return;
+            rig.Gone = true;
+            rig.Window.Dispose();
+            (sent, said) = (rig.Sent.Count, rig.Speech.All.Count());
+        };
+        await rig.Run("ArmExitAsync");
+        Assert.True(rig.Gone, string.Join("; ", rig.Sent));
+        Assert.DoesNotContain(rig.Sent.Skip(sent), s => !s.StartsWith("0 ", StringComparison.Ordinal));   // a key held down is still let go
+        Assert.Equal(said, rig.Speech.All.Count());
+    }
+
+    [Fact]
+    public async Task Another_aircraft_loaded_while_a_line_is_pressed_is_neither_clicked_nor_told()
+    {
+        var rig = new Rig();
+        await rig.SelectPressable();
+        int said = 0;
+        rig.AtKeys = () => { rig.Gone = true; rig.Window.Dispose(); said = rig.Speech.All.Count(); };
+        await rig.Run("ActivateAsync");
+        Assert.True(rig.Gone);
+        Assert.Empty(rig.Clicks);
+        Assert.Equal(said, rig.Speech.All.Count());
+    }
+
+    // Read exits changed nothing the pilot has to hear of: closed at any moment of it, it says no list.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Closing_the_window_while_the_exits_are_asked_for_speaks_no_list(int question)
+    {
+        var rig = new Rig();
+        int asked = 0;
+        rig.Own = _ =>
+        {
+            if (++asked == question) rig.Window.Dispose();
+            return asked >= question ? Four : null;
+        };
+        await rig.ReadExits();
+        Assert.Equal(question, asked);
+        Assert.DoesNotContain(rig.Speech.All, s => s.StartsWith("Runway 10 exits:", StringComparison.Ordinal));
+        Assert.Equal((Arc, Range), (rig.Knobs[true], rig.Knobs[false]));
     }
 
     // The exit is found again as Arm exit finds it: by its name, at its distance now; gone, the first one is selected.

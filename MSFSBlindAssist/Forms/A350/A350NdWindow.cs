@@ -396,7 +396,6 @@ public sealed class A350NdWindow : Form
     /// they cannot begin.</summary>
     private bool Begin(bool kccu)
     {
-        _finishing = false;
         if (_arming || _input.Busy)
         {
             _announcer.AnnounceImmediate(StillBusy);
@@ -411,9 +410,11 @@ public sealed class A350NdWindow : Form
         return true;
     }
 
+    /// <summary>Ends the run, and with it what the run alone may do (<see cref="_finishing"/>: never cleared by a press refused while it
+    /// goes, which left BTV armed and the pilot told it was off).</summary>
     private void End()
     {
-        _arming = false;
+        _arming = _finishing = false;
         _turn?.Dispose();
         _turn = null;
     }
@@ -506,7 +507,13 @@ public sealed class A350NdWindow : Form
         bool looked = own == null, move = looked && (mode, range) != (A350BtvArming.PlanMode, A350BtvArming.ZoomRange);
         A350DrawCapture? cap = null;
         IReadOnlyList<MfdLine> lines = Array.Empty<MfdLine>();
-        if (looked)
+        // Stopped after any of the waits below: nothing is filled or said any more, and the ND goes back (Arm exit puts it back itself).
+        async Task<A350BtvArming.ExitsRead> StoppedReadAsync()
+        {
+            if (move && !stayZoomed) await SetEfisAsync(side, mode, range);
+            return new A350BtvArming.ExitsRead(null, Array.Empty<A350BtvArming.Exit>());
+        }
+        if (looked && !Stopped)
         {
             _announcer.AnnounceImmediate(A350BtvArming.ReadingSentence(mode, range));
             if (move) await SetEfisAsync(side, A350BtvArming.PlanMode, A350BtvArming.ZoomRange);
@@ -517,13 +524,9 @@ public sealed class A350NdWindow : Form
                 if ((own = await OwnExitsAsync()) != null || (cap != null && A350BtvArming.ExitsOf(cap).Exits.Count > 0)) break;
                 await Wait(500);
             }
-            if (Stopped)
-            {
-                if (move && !stayZoomed) await SetEfisAsync(side, mode, range);
-                return new A350BtvArming.ExitsRead(null, Array.Empty<A350BtvArming.Exit>());
-            }
-            own ??= await OwnExitsAsync();
+            if (!Stopped) own ??= await OwnExitsAsync();
         }
+        if (Stopped) return await StoppedReadAsync();
         var read = own ?? (cap == null ? new A350BtvArming.ExitsRead(null, Array.Empty<A350BtvArming.Exit>()) : A350BtvArming.ExitsOf(cap));
         if (own == null && read.Exits.Count == 0 && A350BtvArming.IsMapLoading(lines)) read = read with { MapLoading = true };
         FillExits(read);
@@ -532,11 +535,13 @@ public sealed class A350NdWindow : Form
         // (the owner, 2026-12-21) the box took its runways from the map alone, so with the aircraft's own exits read it held
         // the landing runway and nothing to switch to.
         bool ownRunways = await FillRunwaysAsync();
+        if (Stopped) return await StoppedReadAsync();
         if (looked)
         {
             var runways = lines.Select(l => System.Text.RegularExpressions.Regex.Match(l.Spoken, @"^Runway (\d{2}[LCR]?)\b")).Where(m => m.Success)
                 .Select(m => m.Groups[1].Value).Distinct().ToList();
             if (move && !stayZoomed) await SetEfisAsync(side, mode, range);
+            if (Stopped) return read;
             // Only where the aircraft holds no runways is the list the map's names, of the airport the ND showed.
             if (!ownRunways)
             {
@@ -626,6 +631,11 @@ public sealed class A350NdWindow : Form
             return null;
         }
         var pfd = await PfdNowAsync(side);
+        if (Stopped)
+        {
+            await StopAsync(side, mode, range);
+            return null;
+        }
         // With the PFD unread the autobrake's state is unknown: not assumed off (A/BRK pressed on a BRK MED would arm the wrong one).
         if (!AutobrakeReadable(pfd))
         {
@@ -642,6 +652,7 @@ public sealed class A350NdWindow : Form
     {
         int side = Side;
         var pfd = await PfdNowAsync(side);
+        if (Stopped) return;   // nothing has begun: nothing to say
         int mode = KnobNow(side, true), range = KnobNow(side, false);
         if (!AutobrakeReadable(pfd))
         {
@@ -729,8 +740,10 @@ public sealed class A350NdWindow : Form
         {
             var step = steps[i];
             if (i == lastBrake && !Stopped) _finishing = true;
-            string? failed = Stopped ? null : await DoAsync(side, step);
-            if (step is A350BtvArming.PressAutobrake && failed == null && !Stopped) brakeOff = i < lastBrake;
+            // Whether the step is taken is settled before it: the window closed in the press's own wait takes back no press.
+            bool taken = !Stopped;
+            string? failed = taken ? await DoAsync(side, step) : null;
+            if (step is A350BtvArming.PressAutobrake && taken && failed == null) brakeOff = i < lastBrake;
             if (Stopped)
             {
                 await StopAsync(side, back?.Mode ?? -1, back?.Range ?? -1, brakeOff);
@@ -918,7 +931,9 @@ public sealed class A350NdWindow : Form
             return;
         }
         bool types = line.Kind == "field" && typed.Length > 0;
-        switch (await _input.ActAsync(Side, line.ClickX, line.ClickY, types ? typed : null))
+        var done = await _input.ActAsync(Side, line.ClickX, line.ClickY, types ? typed : null);
+        if (Gone) return;
+        switch (done)
         {
             case MfdAction.Busy:
                 return;
@@ -940,7 +955,9 @@ public sealed class A350NdWindow : Form
     private async Task DragAsync(float dx, float dy)
     {
         if (Refused()) return;
-        if (await _input.DragAsync(Side, DragFromX, DragFromY, DragFromX + dx, DragFromY + dy) is MfdAction.Unreachable or MfdAction.HeldElsewhere)
+        var done = await _input.DragAsync(Side, DragFromX, DragFromY, DragFromX + dx, DragFromY + dy);
+        if (Gone) return;
+        if (done is MfdAction.Unreachable or MfdAction.HeldElsewhere)
         {
             AnnounceUnreachable();
             return;

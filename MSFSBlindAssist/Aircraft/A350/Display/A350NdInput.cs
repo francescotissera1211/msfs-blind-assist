@@ -34,6 +34,9 @@ public sealed class A350NdInput
     private IReadOnlyDictionary<A350Unit, A350UnitView>? _views;
     private readonly A350KccuUser _user;
     private volatile bool _unreachableLogged;
+    private readonly Func<bool>? _aircraftGone;
+
+    private bool Gone => _aircraftGone?.Invoke() == true;
 
     /// <summary>What the last refused action said (a dark ND, a starting unit, an ND shown nowhere), else null: for a window to
     /// speak when an action answers <see cref="MfdAction.Unreachable"/>.</summary>
@@ -42,21 +45,28 @@ public sealed class A350NdInput
     /// <param name="displays">The display service that says where each ND is shown, asked at each action (it is not there
     /// before the aircraft's displays start); without it nothing can be clicked.</param>
     /// <param name="turn">The turn at the KCCU, shared with the MFD's and the mailbox's inputs [A350-54]; null for an input alone.</param>
-    public A350NdInput(Action<string> send, Func<A350DisplayService?>? displays = null, A350KccuTurn? turn = null)
+    /// <param name="aircraftGone">Whether another aircraft has taken this one's place: an action under way then clicks nothing and
+    /// presses none of its remaining keys [A350-59]; a key held down is still let go.</param>
+    public A350NdInput(Action<string> send, Func<A350DisplayService?>? displays = null, A350KccuTurn? turn = null, Func<bool>? aircraftGone = null)
         : this(send, Task.Delay, async screen =>
         {
             var service = displays?.Invoke();
             if (service == null) return null;
             return await service.ReadAsync(screen).ConfigureAwait(false) is { Count: > 0 } readings ? readings[0] : null;
-        }, null, null, null, turn) { }
+        }, null, null, null, turn, aircraftGone) { }
 
     internal A350NdInput(Action<string> send, Func<int, CancellationToken, Task> delay, Func<A350Screen, Task<A350ScreenReading?>> read,
         Func<CancellationToken, Task<IReadOnlyDictionary<A350Unit, A350UnitView>?>>? views,
         Func<A350UnitView, float, float, CancellationToken, Task<string>>? click,
-        Func<A350UnitView, float, float, float, float, CancellationToken, Task<string>>? drag, A350KccuTurn? turn = null)
+        Func<A350UnitView, float, float, float, float, CancellationToken, Task<string>>? drag, A350KccuTurn? turn = null,
+        Func<bool>? aircraftGone = null)
     {
         _user = new A350KccuUser(turn, "ND");
-        _kccu = new A350MfdInput(send, delay, (_, _, _, _) => Task.FromResult(true));
+        _aircraftGone = aircraftGone;
+        // Every key of the ND goes out here: none is pressed in the next aircraft, which may be an A350 too, while one held down (a
+        // write of 1, its 0 owed) is still let go.
+        _kccu = new A350MfdInput(rpn => { if (!Gone || rpn.StartsWith("0 ", StringComparison.Ordinal)) send(rpn); },
+            delay, (_, _, _, _) => Task.FromResult(true));
         _delay = delay;
         _read = read;
         // The clicks' one search, in its turn at the views (A350UnitViews.Gate): never while the crash window's poll holds a view's
@@ -113,6 +123,7 @@ public sealed class A350NdInput
                 if (await LocateAsync(side, freshViews: true, ct).ConfigureAwait(false) is not { } again) return false;
                 at = again;
             }
+            if (Gone) return false;
             if (await send(at.Shown, at.View).ConfigureAwait(false) == Ok)
             {
                 _unreachableLogged = false;
