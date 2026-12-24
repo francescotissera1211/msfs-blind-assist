@@ -86,3 +86,9 @@ Split from WX-11 on 2026-10-09: one mechanism per ID.
 Measured on 2026-12-23 and 24 (UAE8MK out of Dubai, ActiveSky live): "Decoded weather at OMAB" five times in eight minutes and "OMAH" four times in seven, word for word the same. `DetectRefresh` compares the METAR at the aircraft's position, which ActiveSky computes anew as the aircraft moves, while `BuildAnnouncement` reads the closest station's. The baseline still advances on an unsaid refresh, and the pilot's announcement interval counts only what was said.
 
 At the main menu and while a flight loads (`FlightRuns`, `SimConnectManager.FlightRunning`) the position is the menu's own, and stations nobody flies to were read (DGTK, KNGZ). The ActiveSky mode change still speaks there.
+
+## WX-17
+
+- ActiveSky's own error sentence (`ActiveSkyFormatting.IsErrorAnswer`) is no route advisory: `CheckRouteAdvisoriesAsync` freezes that tick and says nothing, while the radar's route-advisory box still shows the sentence, never "No advisories on route".
+
+Heard on 2026-12-24, 20 seconds after ActiveSky was started again beside a running flight: "Route advisory: Error: A flight plan is not loaded in Active sky and a valid position has not been specified." ActiveSky answers this with HTTP 200 until its SimBrief link has loaded a plan. `ParseRouteAdvisories` keeps unknown text as one verbatim block on purpose, so the text became an advisory with that sentence as its key. The frozen tick is the one a failed fetch gets, so no tracked area is lost over a restart.
