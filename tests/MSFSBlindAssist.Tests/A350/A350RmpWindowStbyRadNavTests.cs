@@ -23,12 +23,12 @@ public class A350RmpWindowStbyRadNavTests
         public readonly SpeechCapture Speech = new();
         public A350DrawCapture? Screen = A350Fixtures.Capture("v2_rmp1_nav.json");
         public readonly double?[] Mode = { 0, 0, 0 };
-        public bool CanWrite = true, Obeys = true;
+        public bool CanWrite = true, Obeys = true, Dark;
         public readonly A350RmpWindow Window;
 
         public Rig()
         {
-            Window = new A350RmpWindow(_ => Screen, _ => Task.FromResult(Screen), _ => false, Take, Speech,
+            Window = new A350RmpWindow(_ => Screen, _ => Task.FromResult(Screen), _ => Dark, Take, Speech,
                 canWrite: () => CanWrite, radioMode: rmp => Mode[rmp - 1])
             {
                 Clock = () => Interlocked.Read(ref _now),
@@ -51,6 +51,15 @@ public class A350RmpWindowStbyRadNavTests
         public void Click() => typeof(Control).GetMethod("OnClick", Hidden)!.Invoke(Key, new object[] { EventArgs.Empty });
         public string[] Sent { get { lock (_sent) return _sent.ToArray(); } }
         public string[] Said { get { lock (Speech.Interrupts) return Speech.Interrupts.ToArray(); } }
+        public string[] SaidOfTheKey { get { lock (Speech.All) return Speech.All.Where(s => s.StartsWith("STBY", StringComparison.Ordinal)).ToArray(); } }
+
+        /// <summary>The window closed as Escape closes it, with none put on the screen.</summary>
+        public void Close()
+        {
+            typeof(A350RmpWindow).GetMethod("OnFormClosed", Hidden)!.Invoke(Window, new object[] { new FormClosedEventArgs(CloseReason.UserClosing) });
+            Window.Dispose();
+        }
+
         public void Dispose() => Window.Dispose();
     }
 
@@ -142,6 +151,57 @@ public class A350RmpWindowStbyRadNavTests
         Assert.Equal("STBY RAD NAV unavailable", rig.Said[^1]);
         await Task.Delay(300);
         Assert.Empty(rig.Sent);
+    }
+
+    // The variable can be written while the RMP has no power: it read back "On" beside a dark screen.
+    [Fact]
+    public async Task On_a_dark_rmp_it_says_so_and_sends_nothing()
+    {
+        using var rig = new Rig { Dark = true };
+        rig.Press(Keys.Alt | Keys.R);
+        Assert.Equal("STBY RAD NAV unavailable: the RMP is dark", rig.Said[^1]);
+        await Task.Delay(300);
+        Assert.Empty(rig.Sent);
+    }
+
+    // While it is on the FMS tunes no navaid, and with the window closed nothing else shows it.
+    [Fact]
+    public void Closing_the_window_says_where_it_is_still_on()
+    {
+        var rig = new Rig();
+        rig.Mode[0] = rig.Mode[2] = 1;
+        rig.Close();
+        Assert.Equal(new[] { "STBY RAD NAV still on: Captain, RMP 3" }, rig.SaidOfTheKey);
+    }
+
+    [Theory]
+    [InlineData(0.0, true)]    // off
+    [InlineData(null, true)]   // not read
+    [InlineData(1.0, false)]   // the aircraft is gone: an old reading
+    public void Closing_the_window_says_nothing_otherwise(double? mode, bool canWrite)
+    {
+        var rig = new Rig { CanWrite = canWrite };
+        rig.Mode[0] = mode;
+        rig.Close();
+        Assert.Empty(rig.SaidOfTheKey);
+    }
+
+    // Pressed and closed at once: the state read back decides, not the one shown as it closed.
+    [Theory]
+    [InlineData(0.0, 1.0, true)]
+    [InlineData(1.0, 0.0, false)]
+    [InlineData(1.0, 1.0, true)]    // switched off in vain
+    public async Task Closed_right_after_the_key_it_goes_by_the_state_read_back(double before, double after, bool said)
+    {
+        var rig = new Rig { Obeys = false };   // the stream has not come back as the window closes
+        rig.Mode[0] = before;
+        rig.Press(Keys.Alt | Keys.R);
+        rig.Close();
+        Assert.Empty(rig.SaidOfTheKey);
+        rig.Mode[0] = after;
+        if (said) await Until(() => rig.SaidOfTheKey.Length > 0);
+        await Task.Delay(300);
+        Assert.Equal(said ? new[] { "STBY RAD NAV still on: Captain" } : Array.Empty<string>(), rig.SaidOfTheKey);
     }
 
     // As every other key of the window, it deletes a frequency typed and not loaded first, and ends a squawk begun with Alt+T.

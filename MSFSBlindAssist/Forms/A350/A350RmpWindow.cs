@@ -165,7 +165,7 @@ public sealed class A350RmpWindow : Form
         KeyPreview = true;
 
         _side = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Side", TabIndex = 0 };
-        _side.Items.AddRange(new object[] { "Captain", "First officer", "RMP 3" });
+        _side.Items.AddRange(SideNames);
         _side.SelectedIndex = 0;
         _side.SelectedIndexChanged += (s, e) =>
         {
@@ -649,13 +649,19 @@ public sealed class A350RmpWindow : Form
     }
 
     /// <summary>The RMP's STBY RAD NAV key: turned over, after what was typed and not loaded is deleted as before every other key. Nothing is
-    /// sent while its state is unread or no write can reach the aircraft.</summary>
+    /// sent while its state is unread or no write can reach the aircraft, nor on a dark RMP: its variable takes a write without power too, and
+    /// "On" would then be said of an RMP that tunes nothing.</summary>
     private void PressStbyRadNav()
     {
         int rmp = Rmp;
         if (!_canWrite() || (_stbyRadNavAsked.TryGetValue(rmp, out var asked) ? asked.On : StbyRadNavOn(rmp)) is not bool now)
         {
             _announcer.AnnounceImmediate(StbyRadNavName + " unavailable");
+            return;
+        }
+        if (_isDark(rmp))
+        {
+            _announcer.AnnounceImmediate(StbyRadNavName + " unavailable: the RMP is dark");
             return;
         }
         int press = ++_stbyRadNavPress;
@@ -672,7 +678,7 @@ public sealed class A350RmpWindow : Form
 
     /// <summary>Waits for STBY RAD NAV to read as asked, then shows it on the button, and says it unless the focus is on that button, whose
     /// new text the screen reader says ([CORE-7]). Not taken within <see cref="SquawkWaitMs"/> it is said with the state it has. A newer
-    /// press on the same RMP, another RMP picked or the window closed says nothing.</summary>
+    /// press on the same RMP or another RMP picked says nothing; with the window closed, only that it is still on.</summary>
     private async Task ConfirmStbyRadNavAsync(int rmp, bool on, int press)
     {
         try
@@ -683,7 +689,8 @@ public sealed class A350RmpWindow : Form
                 await Delay(SquawkPollMs);
             if (!Current()) return;
             _stbyRadNavAsked.Remove(rmp);
-            if (IsDisposed || rmp != Rmp) return;
+            if (IsDisposed) { SayStbyRadNavStillOn(rmp); return; }
+            if (rmp != Rmp) return;
             ShowStbyRadNav();
             string state = StbyRadNavOn(rmp) is bool now ? now ? "On" : "Off" : "not read";
             if (StbyRadNavOn(rmp) != on) _announcer.AnnounceImmediate($"{StbyRadNavName} not changed: {state}");
@@ -693,6 +700,19 @@ public sealed class A350RmpWindow : Form
         {
             if (_failures.Add(ex.Message)) Utils.Logging.Log.Warn("A350Display", "RMP window STBY RAD NAV: " + ex);
         }
+    }
+
+    /// <summary>The RMPs as the Side box names them, RMP 1 first.</summary>
+    private static readonly string[] SideNames = { "Captain", "First officer", "RMP 3" };
+
+    /// <summary>Says once, as the window closes, at which of <paramref name="rmps"/> STBY RAD NAV is still on: the FMS then tunes no navaid,
+    /// and nothing outside this window shows it. A key pressed and not read back yet is left to its own wait
+    /// (<see cref="ConfirmStbyRadNavAsync"/>), and nothing is said of an aircraft that is gone.</summary>
+    private void SayStbyRadNavStillOn(params int[] rmps)
+    {
+        if (!_canWrite()) return;
+        var on = rmps.Where(rmp => !_stbyRadNavAsked.ContainsKey(rmp) && StbyRadNavOn(rmp) == true).Select(rmp => SideNames[rmp - 1]).ToList();
+        if (on.Count > 0) _announcer.Announce($"{StbyRadNavName} still on: {string.Join(", ", on)}");
     }
 
     /// <summary>The digit or point a key types, or null.</summary>
@@ -855,6 +875,7 @@ public sealed class A350RmpWindow : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         Press(_rmp, _entry.Abandon());   // the pump outlives the window
+        SayStbyRadNavStillOn(1, 2, 3);
         _timer?.Stop();
         _timer?.Dispose();
         _timer = null;
