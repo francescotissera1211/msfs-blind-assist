@@ -1029,6 +1029,25 @@ public partial class SimConnectManager
     // Connect pumps window messages while it sets the connection up; a read failing in there is looked into once it is done.
     private bool _connecting, _checkAfterConnect;
 
+    private bool _disconnecting, _closing;
+
+    /// <summary>
+    /// Looks for the simulator now and every 5 seconds until there is one. The first look runs off the UI thread like the
+    /// later ones, so a start with no simulator running does not freeze the window either.
+    /// </summary>
+    public void StartConnecting()
+    {
+        reconnectTimer.Start();
+        ReconnectTimer_Tick(this, EventArgs.Empty);
+    }
+
+    /// <summary>The last disconnect, when the app closes: nothing looks for the simulator after it.</summary>
+    public void Shutdown()
+    {
+        _closing = true;
+        Disconnect();
+    }
+
     private bool _askingForSim;
 
     // Every 5 seconds while there is no connection. Opening SimConnect with no simulator running takes about 0.4 s to
@@ -1048,7 +1067,7 @@ public partial class SimConnectManager
         {
             _askingForSim = false;
         }
-        // The timer is stopped while Disconnect cleans up, and for good at shutdown.
+        // The timer is stopped while Disconnect cleans up, and for good by Shutdown.
         if (answered && !IsConnected && reconnectTimer.Enabled) Connect();
     }
 
@@ -1169,6 +1188,7 @@ public partial class SimConnectManager
     private void DropIfConnectionDead()
     {
         if (_connecting) { _checkAfterConnect = true; return; }
+        if (_disconnecting) return;
         if (simConnect is not { } connection || !IsConnected) return;
         try
         {
@@ -1346,6 +1366,22 @@ public partial class SimConnectManager
     }
 
     public void Disconnect()
+    {
+        // Its pump can dispatch another failed read or the quit message, which would run it inside itself: the inner run
+        // would clear simConnect and the outer one then fail on it.
+        if (_disconnecting) return;
+        _disconnecting = true;
+        try
+        {
+            DisconnectNow();
+        }
+        finally
+        {
+            _disconnecting = false;
+        }
+    }
+
+    private void DisconnectNow()
     {
         // Stop reconnect timer first to prevent it from firing during cleanup
         reconnectTimer.Stop();
@@ -1535,8 +1571,8 @@ public partial class SimConnectManager
 
         // Restart reconnect timer AFTER cleanup is complete (we stopped it at the beginning)
         // This prevents race conditions during cleanup while still enabling auto-reconnect
-        reconnectTimer.Start();
-        Log.Debug("SimConnect", "Disconnect complete - reconnect timer restarted");
+        if (!_closing) reconnectTimer.Start();
+        Log.Debug("SimConnect", "Disconnect complete");
     }
 
     private enum EVENTS
