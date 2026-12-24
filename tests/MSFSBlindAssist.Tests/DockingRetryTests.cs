@@ -21,13 +21,14 @@ public sealed class DockingRetryTests : IDisposable
     private readonly ParkingSpot _gate = new() { Name = "A", Number = 7, Latitude = 25.26, Longitude = 51.61, Heading = 90 };
     private DateTime _now = new(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc);
     private int _completed;
+    private bool _activePause;
 
     public DockingRetryTests()
     {
         SettingsManager.Current.DockingGuidanceEnabled = true;
         SettingsManager.Current.TaxiGuidanceToneVolume = 0;
         SettingsManager.Current.DockingBeepVolume = 0;
-        _docking = new DockingGuidanceManager(_speech) { UtcNow = () => _now };
+        _docking = new DockingGuidanceManager(_speech) { UtcNow = () => _now, ActivePause = () => _activePause };
         _docking.DockingCompleted += () => _completed++;
         _docking.SetDestinationGate(_gate);
         _docking.SetEngageRangeMetres(25);
@@ -183,6 +184,21 @@ public sealed class DockingRetryTests : IDisposable
     }
 
     // A paused simulator sends no frames: the pause is not time the pilot stood there.
+    // Active pause keeps the frames coming, with the aircraft held where it is.
+    [Fact]
+    public void An_active_pause_does_not_count_as_standing_still()
+    {
+        Miss();
+        _activePause = true;
+        Stand(30);
+        _activePause = false;
+        Assert.True(_docking.NeedsPositionFeed);
+        Stand(9);
+        Assert.True(_docking.NeedsPositionFeed);
+        Stand(2);
+        Assert.False(_docking.NeedsPositionFeed);
+    }
+
     [Fact]
     public void A_pause_does_not_count_as_standing_still()
     {

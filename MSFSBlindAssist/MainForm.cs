@@ -928,7 +928,7 @@ public partial class MainForm : Form
         sayIntentionsService = new SayIntentionsService();
 
         // Initialize docking guidance manager
-        dockingGuidanceManager = new DockingGuidanceManager(announcer);
+        dockingGuidanceManager = new DockingGuidanceManager(announcer) { ActivePause = () => simConnectManager.ActivePause };
 
         // When docking reaches the precise GSX stop ("GSX docking complete."), stop taxi
         // guidance so the whole flow ends cleanly instead of taxi sitting in LiningUp forever.

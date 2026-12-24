@@ -64,11 +64,17 @@ public sealed class SimStateTracker
     /// load); true until one says otherwise.</summary>
     public bool SimRunning => _simRunning;
 
+    private volatile bool _inActivePause;   // _activePause for other threads
+
+    /// <summary>Whether active pause is on, by the last "Pause_EX1" event; safe to read from any thread.</summary>
+    public bool ActivePause => _inActivePause;
+
     /// <summary>Forgets every state: the next delivery of each signal seeds silently. Call per connection.</summary>
     public void Reset()
     {
         _paused = null;
         _activePause = null;
+        _inActivePause = false;
         _slew = null;
         _simRate = null;
         _simRunning = true;
@@ -90,7 +96,7 @@ public sealed class SimStateTracker
             change |= activePause ? SimStateChange.ActivePauseOn : SimStateChange.ActivePauseOff;
 
         _paused = paused;
-        _activePause = activePause;
+        _activePause = _inActivePause = activePause;
         return _simRunning ? change : SimStateChange.None;
     }
 

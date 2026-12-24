@@ -118,6 +118,8 @@ public sealed class DockingGuidanceManager : IDisposable
     private DateTime _retryFrameUtc;   // the last frame counted into it
     /// <summary>The clock of the standstill; a test sets its own.</summary>
     internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
+    /// <summary>Whether the simulator is in active pause: it holds the aircraft still while the frames go on.</summary>
+    public Func<bool> ActivePause { get; init; } = () => false;
     /// <summary>Further than this (m) from the stop after a bad ending, the pilot has left the stand and no retry is awaited.</summary>
     private const double RetryAbandonMetres = 300.0;
     /// <summary>Standing still this long after a bad ending, the pilot has accepted the park and no retry is awaited.</summary>
@@ -646,7 +648,7 @@ public sealed class DockingGuidanceManager : IDisposable
         TimeSpan gap = now - _retryFrameUtc;
         _retryFrameUtc = now;
         if (groundSpeedKts >= 0.5) _retryStill = TimeSpan.Zero;
-        else if (gap > TimeSpan.Zero && gap <= RetryFrameGap) _retryStill += gap;
+        else if (gap > TimeSpan.Zero && gap <= RetryFrameGap && !ActivePause()) _retryStill += gap;
         return distM > RetryAbandonMetres || _retryStill >= RetryStandstill;
     }
 
