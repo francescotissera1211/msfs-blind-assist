@@ -1259,19 +1259,29 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     // event_base + N numberings — so a surviving 777 window can actuate an arbitrary
     // wrong control on a loaded 737 (and renders the new aircraft's CDA data under the
     // old aircraft's labels). The refresh timers keep ticking too.
-    private readonly Dictionary<(Type Type, string? Key), System.Windows.Forms.Form> _trackedWindows = new();
+    private readonly Dictionary<object, System.Windows.Forms.Form> _trackedWindows = new();
 
-    // key: which window of a type that serves several (the A350's four FCU value windows). Without it an open altitude window came
-    // forward for the heading key, and a heading typed there was set as an altitude (flown 2026-12-24: 175 became 200 ft).
-    protected void ShowTrackedWindow<T>(Func<T> factory, Action<T> show, string? key = null) where T : System.Windows.Forms.Form
+    protected void ShowTrackedWindow<T>(Func<T> factory, Action<T> show) where T : System.Windows.Forms.Form
+        => ShowTrackedWindow(typeof(T), factory, show);
+
+    /// <summary>
+    /// Shows a tracked window under an EXPLICIT key.
+    ///
+    /// The type alone is not always the identity. The A350 opens its four FCU value windows
+    /// through one <c>A350FcuValueWindow</c>, so keyed on the type an open altitude window came
+    /// forward for the heading key, and a heading typed there was set as an altitude (flown
+    /// 2026-12-24: 175 became 200 ft). Anything that opens two instances of one form must pass its own key.
+    /// </summary>
+    protected void ShowTrackedWindow<T>(object key, Func<T> factory, Action<T> show)
+        where T : System.Windows.Forms.Form
     {
-        if (_trackedWindows.TryGetValue((typeof(T), key), out var existing) && !existing.IsDisposed) { show((T)existing); return; }
+        if (_trackedWindows.TryGetValue(key, out var existing) && !existing.IsDisposed) { show((T)existing); return; }
         var form = factory();
-        _trackedWindows[(typeof(T), key)] = form;
+        _trackedWindows[key] = form;
         form.FormClosed += (s, _) =>
         {
-            if (_trackedWindows.TryGetValue((typeof(T), key), out var cur) && ReferenceEquals(cur, s))
-                _trackedWindows.Remove((typeof(T), key));
+            if (_trackedWindows.TryGetValue(key, out var cur) && ReferenceEquals(cur, s))
+                _trackedWindows.Remove(key);
         };
         show(form);
     }

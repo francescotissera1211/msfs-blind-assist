@@ -39,11 +39,12 @@ public class A350FcuDialogTests
     {
         var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition();
         var open = typeof(MSFSBlindAssist.Aircraft.BaseAircraftDefinition)
-            .GetMethod("ShowTrackedWindow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .Single(m => m.Name == "ShowTrackedWindow" && m.GetParameters().Length == 3)
             .MakeGenericMethod(typeof(A350FcuValueWindow));
         var shown = new List<string>();
         void Press(HotkeyAction action) => open.Invoke(def, new object?[]
-            { (Func<A350FcuValueWindow>)(() => Build(action)), (Action<A350FcuValueWindow>)(w => shown.Add(w.Text)), A350FcuValueWindow.For(action).Title });
+            { A350FcuValueWindow.For(action).Title, (Func<A350FcuValueWindow>)(() => Build(action)), (Action<A350FcuValueWindow>)(w => shown.Add(w.Text)) });
         try
         {
             Press(HotkeyAction.FCUSetAltitude);

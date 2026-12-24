@@ -86,7 +86,7 @@ public partial class IniBuildsA350Definition
             {
                 hotkeyManager.ExitInputHotkeyMode();
                 var spec = Forms.A350.A350FcuValueWindow.For(action);
-                ShowTrackedWindow(() => new Forms.A350.A350FcuValueWindow(this, spec, simConnect, announcer), w => w.ShowForm(), spec.Title);
+                ShowTrackedWindow(spec.Title, () => new Forms.A350.A350FcuValueWindow(this, spec, simConnect, announcer), w => w.ShowForm());
                 return true;
             }
             case HotkeyAction.FCUSetAutopilot:
