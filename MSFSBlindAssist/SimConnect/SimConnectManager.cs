@@ -1029,7 +1029,7 @@ public partial class SimConnectManager
     // Connect pumps window messages while it sets the connection up; a read failing in there is looked into once it is done.
     private bool _connecting, _checkAfterConnect;
 
-    private bool _disconnecting, _closing;
+    private bool _disconnecting, _closing, _messageSkipped;
 
     /// <summary>
     /// Looks for the simulator now and every 5 seconds until there is one. The first look runs off the UI thread like the
@@ -1149,9 +1149,11 @@ public partial class SimConnectManager
             // pump can land us back here while an outer ReceiveMessage() is still on the stack;
             // skipping leaves the data queued for the next clean pump rather than corrupting the
             // marshalling buffer.
-            if (SimConnectDispatchInProgress) return;
+            if (SimConnectDispatchInProgress) { _messageSkipped = true; return; }
             SimConnectDispatchInProgress = true;
+            // A skipped message may have been the only one a crash sends, so it is looked into as a failed read is.
             bool readFailed = false;
+            _messageSkipped = false;
             try
             {
                 simConnect.ReceiveMessage();
@@ -1176,7 +1178,7 @@ public partial class SimConnectManager
             {
                 SimConnectDispatchInProgress = false;
             }
-            if (readFailed) DropIfConnectionDead();
+            if (readFailed || _messageSkipped) DropIfConnectionDead();
         }
     }
 
@@ -1383,6 +1385,7 @@ public partial class SimConnectManager
 
     private void DisconnectNow()
     {
+        bool closing = _closing;
         // Stop reconnect timer first to prevent it from firing during cleanup
         reconnectTimer.Stop();
         _detectRetryTimer.Stop();
@@ -1554,6 +1557,9 @@ public partial class SimConnectManager
         GsxCouatlStartedLVar = false;
 
         _ownAircraft.Reset();   // the next connection may hand the user aircraft a different object id
+
+        // The app closed while this pumped messages (Alt+F4 in the half second after a crash): its window and speech are gone.
+        if (_closing && !closing) return;
 
         if (hadHandle) ConnectionLost?.Invoke(this, EventArgs.Empty);   // every drop; nothing to lose otherwise
 
