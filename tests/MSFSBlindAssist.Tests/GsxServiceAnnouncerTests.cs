@@ -84,8 +84,8 @@ public class GsxServiceAnnouncerTests
     [Fact]
     public void A_new_run_narrates_from_the_top()
     {
-        // _spoken is dropped on a state change, so flight 2's boarding replays the setup
-        // rather than being silenced by flight 1's identical lines.
+        // The block goes blank between two runs, which forgets its lines, so flight 2's boarding
+        // replays the setup rather than being silenced by flight 1's identical ones.
         var a = new GsxServiceAnnouncer();
         a.Update(new[] { Boarding("front loader raising belt") });
         a.Update(new[] { Boarding("front loader raising belt") });
@@ -94,6 +94,79 @@ public class GsxServiceAnnouncerTests
         var said = a.Update(new[] { Boarding("front loader raising belt") });
 
         Assert.Contains(said, p => p.Contains("front loader raising belt"));
+    }
+
+    // ── Pushback at OMDB, 2026-12-24 (gsx.log) ──────────────────────────────
+
+    private static GsxServiceState Row(string id, string display, string state, string stateText, string statusText = "") =>
+        new() { Id = id, DisplayName = display, State = state, StateText = stateText, StatusText = statusText };
+
+    private static GsxServiceState Jetway(string state, string statusText) =>
+        Row("OperateJetways", "Jetway", state, $"OperateJetways service has been {state}", statusText);
+
+    // GSX leaves the ended connection's line on the jetway row; only the row's state moved, seven minutes later.
+    [Fact]
+    public void A_line_still_standing_as_the_service_changes_state_is_not_read_again()
+    {
+        var a = new GsxServiceAnnouncer();
+        a.Update(new[] { Jetway("completed", "all 2 docked, 0:43:57 running $173") });
+        a.Update(new[] { Jetway("completed", "0:43:58 running $173") });
+
+        Assert.Equal(new[] { "OperateJetways service has been bypassed." },
+            a.Update(new[] { Jetway("bypassed", "0:43:58 running $173") }));
+        Assert.Equal(new[] { "Jetway 0:43:58 paused $173." },
+            a.Update(new[] { Jetway("bypassed", "0:43:58 paused $173") }));
+        Assert.Empty(a.Update(new[] { Jetway("available", "0:43:58 paused $173") }));
+    }
+
+    [Fact]
+    public void A_line_new_with_the_change_of_state_is_read()
+    {
+        var a = new GsxServiceAnnouncer();
+        a.Update(new[] { Boarding("front hold 5/6 ULDs") });
+        a.Update(new[] { Boarding("front hold 6/6 ULDs") });
+
+        var said = a.Update(new[] { Row("Boarding", "Board", "completed", "", "waiting for your action: close L1, front hold 6/6 ULDs") });
+
+        Assert.Equal(new[] { "Board complete.", "Board waiting for your action: close L1." }, said);
+    }
+
+    private static readonly (string Id, string Display, string Said)[] BypassedByPushback =
+    {
+        ("Deboarding", "Deboard", "Deboarding"), ("Catering", "Catering", "Catering"), ("Refueling", "Refuel", "Refueling"),
+        ("Boarding", "Board", "Boarding"), ("OperateJetways", "Jetway", "OperateJetways"), ("OperateStairs", "Stairs", "OperateStairs"),
+        ("GPU", "GPU", "GPU"), ("Cleaning", "Cleaning", "Cleaning"),
+    };
+
+    private static List<GsxServiceState> Ramp(string state, string departure) =>
+        BypassedByPushback.Select(s => Row(s.Id, s.Display, state, $"{s.Said} service has been {state}"))
+            .Append(Row("Departure", "Pushback", departure, $"Departure service has been {departure}")).ToList();
+
+    [Fact]
+    public void Services_bypassed_together_are_one_line()
+    {
+        var a = new GsxServiceAnnouncer();
+        a.Update(Ramp("available", "available"));
+
+        Assert.Equal(
+            new[]
+            {
+                "Services bypassed: Deboard, Catering, Refuel, Board, Jetway, Stairs, GPU, Cleaning.",
+                "Departure service has been requested.",
+            },
+            a.Update(Ramp("bypassed", "requested")));
+        Assert.Empty(a.Update(Ramp("bypassed", "requested")));
+    }
+
+    [Fact]
+    public void One_service_bypassed_alone_keeps_GSXs_own_words()
+    {
+        var a = new GsxServiceAnnouncer();
+        var ramp = Ramp("available", "available");
+        a.Update(ramp);
+        ramp[1] = Row("Catering", "Catering", "bypassed", "Catering service has been bypassed");
+
+        Assert.Equal(new[] { "Catering service has been bypassed." }, a.Update(ramp));
     }
 
     [Fact]

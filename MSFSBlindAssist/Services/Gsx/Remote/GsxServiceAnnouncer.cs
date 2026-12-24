@@ -102,6 +102,8 @@ public sealed class GsxServiceAnnouncer
     public IReadOnlyList<string> Update(IReadOnlyList<GsxServiceState> current, DateTime nowUtc)
     {
         var said = new List<string>();
+        var bypassed = new List<string>();
+        int bypassedAt = 0;
 
         foreach (var s in current)
         {
@@ -125,14 +127,27 @@ public sealed class GsxServiceAnnouncer
                     string statePhrase = StatePhrase(s);
                     if (statePhrase.Length > 0)
                     {
-                        said.Add(statePhrase);
+                        // Asking for pushback bypasses eight services in one patch: one line
+                        // for them all, below, in the first one's place.
+                        bool another = false;
+                        if (string.Equals(now.State, "bypassed", StringComparison.Ordinal))
+                        {
+                            another = bypassed.Count > 0;
+                            if (!another) bypassedAt = said.Count;
+                            bypassed.Add(Name(s));
+                        }
+                        if (!another) said.Add(statePhrase);
                         Spoke(s.Id);
                     }
 
                     EmitStateChange(s, was.State, now.State, statePhrase);
                     // The run just ended: flush its tally before the gates start over.
                     FlushSummary(s.Id, now.State);
-                    _spoken.Remove(s.Id);
+                    // The crew lines stay known: one still standing is no news because the
+                    // state moved ("Jetway 0:43:58 paused $173." was read again as pushback
+                    // ended, seven minutes on). A new run's differ, or come after a blank.
+                    _spoken[s.Id] = new Spoken(null, null, null, null,
+                        _spoken.TryGetValue(s.Id, out var run) ? run.StatusSpoken : null);
                 }
                 else if (BusPhrase(s, was, now) is { Length: > 0 } busPhrase)
                 {
@@ -161,6 +176,9 @@ public sealed class GsxServiceAnnouncer
 
             _previous[s.Id] = now;
         }
+
+        if (bypassed.Count > 1)
+            said[bypassedAt] = $"Services bypassed: {string.Join(", ", bypassed)}.";
 
         _baselined = true;
         return said;
@@ -325,9 +343,9 @@ public sealed class GsxServiceAnnouncer
     /// <para>
     /// Simultaneous changes are joined into ONE utterance rather than queued as several: when a
     /// service starts, half a dozen vehicles report at once, and six separate announcements of
-    /// one moment is how a useful stream becomes noise. The last-spoken set is per service and
-    /// is cleared with the rest of <c>_spoken</c> on a state change, so the next run narrates
-    /// from the top.
+    /// one moment is how a useful stream becomes noise. The last-spoken set is per service and,
+    /// unlike the rest of <c>_spoken</c>, outlives a state change: only a line that was not
+    /// there before is news. An empty block clears it, so the next run narrates from the top.
     /// </para>
     /// </summary>
     private string StatusNarrationPhrase(GsxServiceState s)
