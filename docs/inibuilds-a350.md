@@ -349,8 +349,7 @@ controls and 449 lamps; against 1.2.8, 53 controls added, 13 removed, 42 changed
 - the ND mode and range knobs are encoders, stepped (above);
 - each baro unit selector is 1 hPa, 0 inHg (its tooltip's words are reversed and overridden); the sides are linked;
 - the speed brake lever is the app's own lever, written with `INI.SPOILERS_SET` key events;
-- new: the EFB visibility and charging cable rows, the HUD visor rows; the refuel panel's controls are deferred (its
-  panel and its display reader are not built);
+- new: the EFB visibility and charging cable rows, the HUD visor rows, the refuel panel (below);
 - `INI_managed_speed` and `INI_Airspeed_is_mach` are matched case-insensitively: the variables that vanished with 2.0.0 are
   listed in the tests (`variables-gone-in-2.0.0.txt`).
 
@@ -360,9 +359,9 @@ answering, each for the aircraft's reason (the HUD not fitted, the brake fans se
 ELT guard, the gear bay doors' question, the runway condition knob, which needs the display service); 18 typed rows were not
 driven by the sweep.
 
-**The layout since 2026-12-21** (after that sweep; not swept again): 73 panels in six sections. A section's panels stand in
-the order the First Officer's flows touch them, one app panel per cockpit panel, both pilots' rows on it under their full
-names; only the oxygen masks are split by seat ([A350-44]). 38 controls that do nothing in the sim have no row
+**The layout since 2026-12-21** (after that sweep; not swept again): 73 panels in six sections, 74 with
+Refuel (2026-12-24). A section's panels stand in the order the First Officer's flows touch them, one app panel per cockpit panel, both pilots' rows on it under their full
+names; only the oxygen masks are split by seat ([A350-44]). 40 controls that do nothing in the sim have no row
 (`A350PanelLayout.NoFunctionControls`, [A350-45]); the cosmetic ones that move a cockpit object keep theirs. A slider's
 panel label says "(percent)" and the four temperature selectors are lists of the aircraft's own tooltip words ([A350-46]).
 On the seven panels named for one unit (ECAM Control Panel, Weather Radar, HUD, SND, ISIS, EFB, Evacuation) a label leaves
@@ -390,6 +389,33 @@ rows' own pull, step and push is always said. The combo is a run-time combo (`Si
 MainForm's `FillRunTimeCombo`, `RunTimeComboPicked` and `RefreshRunTimeCombo`), the first of its kind. The old one-pick
 sequence (pull, five clicks up, n down, push on timers, nothing read) is gone; nothing else used it, the First Officer's
 landing checklist only reminds of the runway condition.
+
+**The refuel panel** (Exterior, Refuel; the panel under the fuselage, map area `A350_REFUEL_PANEL`). iniBuilds left its
+tooltips empty, so names and positions are its placards (the texture `A350_FUSE_PLACARDS_2_ALBD`), each matched to where the
+model turns the switch at that value. Live figures: 2026-12-24, on the ground at OMDB.
+
+- **Mode selector** (`INI_REFUEL_PANEL_MODE_SELECT`): 0 XFR, 1 DEFUEL, 2 MAN REFUEL, 3 OFF, 4 AUTO REFUEL. The module takes a
+  position once it has stood a second and runs it as `INI_CURRENT_REFUEL_MODE`: 0 off, 1 auto, 2 manual. XFR and DEFUEL run
+  nothing: 0. It sets the selector to OFF as it starts.
+- **Manual**: each open valve fills its tank (live, both wing valves open: 100 kg a second), `INI_REFUEL_IN_PROGRESS` 1.
+  **Auto** fills to the preselected quantity, and stops at once with that much aboard already.
+- **PRESELECT** is a spring switch: 2 INCREASE, 1 its rest, 0 DECREASE. Each tenth of a second held moves the quantity 100 kg,
+  and 1000 kg once the hold has moved it 1000; it stops at 0 and 254000 and starts at 0. So it is two buttons, each held until
+  pressed again (`A350WritePlan.IsLatched`), never timed. The quantity is the module's own (`RefuelManager`), in no L:var: the
+  panel says "Cannot be read".
+- **HI LVL lights** (`INI_REFUEL_PANEL_L_LT`, `_CTR_LT`, `_R_LT`): in this aircraft each is lit while its tank receives fuel.
+  The model lights them only with the panel's door open and AC light power (its power expression misspells its variable, so the
+  battery is never taken). **OVERFLOW** and **FAULT** light only with the shutoff test, and no model file reads them.
+- **Power supply** picks the bus that feeds the panel (NORMAL or BATTERY). **ALTN GAUGING** has no behavior and no row. **APU
+  EMERGENCY SHUTDOWN** and its guard work nothing in the aircraft and have no row ([A350-45]).
+- **Quantities**: `INI_FUEL_WEIGHT_LEFT_INNER`, `_RIGHT_INNER`, `_CENTER` plus `_CENTER2`, all kilograms, said in the
+  aircraft's own unit (`INI_IS_METRIC`: 1 kilograms, else pounds).
+- **Its own display** (`REFUEL_PANEL`, 450 by 180: the tanks, the planned and preselected totals, the mode, TEST PASS) cannot
+  be read. Its draw paints a black background, then returns while `INI_REFUEL_DOOR` is 0, and it reads that variable from the
+  sim itself. Our capture with the door open and the panel powered is that one black fill. The engine contract
+  (`IA350DisplayEngine`, version 1) lets the app answer the component's A: variables and calculator strings only, so the app
+  cannot give it an L:var's live value. A maintainer of the component could add an L:var answer (a new contract version) or
+  have it read `INI_REFUEL_DOOR` live; the preselected quantity could then be read.
 
 **Announcements** are the A380's where the aircraft has the same thing, each behind its own row in the A350 Monitor Manager
 (Output Ctrl+M): switches moved from outside, lights as the cockpit lights them, the FCU windows and baros, IRS aligned, the
@@ -591,7 +617,7 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   expected"). Still open: the notepad's saved notes list and an ATC COM page were not captured on 2.0.0 (their reader tests
   stay skipped).
 - **The crash window**: wired ([A350-35]), but not yet heard in the app: a crash with the app reading it.
-- **The refuel panel**: no panel or reader built.
+- **The refuel panel**: its rows not yet worked from the app, nor with its door closed; its display cannot be read (above).
 - **The cabin panel**: its pages not walked on 2.0.0; the printer's titles and its status lights not checked against a
   2.0.0 print.
 - **Tablet**: a failure armed or active.

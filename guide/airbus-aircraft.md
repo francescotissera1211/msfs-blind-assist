@@ -758,6 +758,12 @@ The A350 has six sections. Within a section the panels stand in the order you wo
 - **Service Hatches:** the green and yellow hydraulic panels, the APU service door, the avionics bay door and the cargo doors' upper and lower panels.
 - **Gear Bays:** the main gear door hatch, the left and right main gear doors (open the hatch first, or BA says the door did not move), the nose gear door hatch and door, the nose wheel steering panel and the nose gear interphone panel.
 - **Engine Cowlings and Covers:** each engine's cowling, with a status line for the oil level its sight gauge shows, and the engine and pitot covers.
+- **Refuel:** the refuel panel under the fuselage, in the order you work it.
+  - Open **Refuel panel door** on Ground Services first: the panel's lights show only behind an open door.
+  - **Refuel panel mode** counts once it has stood for a second. **Manual refuel** fills each tank whose valve is open (**Left wing**, **Center** and **Right wing refuel valve**). **Auto refuel** fills to the preselected quantity. **XFR** and **Defuel** do nothing in this aircraft.
+  - **Preselected quantity increase** and **decrease** are held: press once to hold, press again to let go. The quantity moves 1 tonne a second for the first tonne, then 10 tonnes a second. BA cannot read the quantity, which starts at zero, so watch **Total fuel**.
+  - **Refuel shutoff test** is held the same way, and lights every light on the panel.
+  - The status display has the door, the mode in force, whether fuel is flowing, and the fuel in each tank and in total, in the aircraft's own unit. In this aircraft a tank's **HI LVL light** is on while that tank is filling.
 
 **Displays**: each display read as text with its colors, refreshed every second: the Captain and First Officer PFD, ND and MFD, the FCU display, the three RMP displays, the standby flight display, the standby navigation display, the BAT display and, with the option fitted and the combiner deployed, the Captain and First Officer HUD displays (the HUD's brightness, crosswind and declutter keys are on the Glareshield's HUD panel).
 
