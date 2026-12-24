@@ -457,6 +457,27 @@ public static class A350NdMap
         return items.OrderBy(i => (i.X - frame.X) * (i.X - frame.X) + (i.Y - frame.Y) * (i.Y - frame.Y)).ToList();
     }
 
+    /// <summary>How far a cross or a flag can stand from the item it marks: half the cross's own width (at OTHH, 34L's cross stood 3 px
+    /// from the runway's middle).</summary>
+    private const double MarkReach = 11.5;
+
+    /// <summary>The item a cross or a flag at a point marks: the name drawn there ("taxiway L2"), or the runway whose middle it is,
+    /// where MAP DATA's ADD CROSS puts a runway's ("runway 16R/34L"); null with nothing of the map's there.</summary>
+    internal static string? MarkedItem(IReadOnlyList<DrawnText> texts, float x, float y)
+    {
+        var kinds = Items(texts).GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First().Kind, StringComparer.Ordinal);
+        var names = texts.Where(IsMapName).ToList();
+        var places = names.Where(t => kinds.ContainsKey(t.Text.Trim()))
+            .Select(t => (Said: kinds[t.Text.Trim()].ToLowerInvariant() + " " + t.Text.Trim(), t.X, t.Y)).ToList();
+        var ends = names.Where(t => AtLocal(t, 0, 5)).ToList();
+        foreach (var end in ends)
+            if (OtherEnd(end.Text.Trim()) is { } other && string.CompareOrdinal(end.Text.Trim(), other) < 0
+                && ends.FirstOrDefault(t => t.Text.Trim() == other) is { } far)
+                places.Add(($"runway {end.Text.Trim()}/{other}", (end.X + far.X) / 2, (end.Y + far.Y) / 2));
+        double Away((string Said, float X, float Y) p) => Math.Sqrt((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y));
+        return places.Where(p => Away(p) <= MarkReach).OrderBy(Away).Select(p => p.Said).FirstOrDefault();
+    }
+
     private static bool AtLocal(DrawnText t, float x, float y) => Math.Abs(t.LocalX - x) < 0.5f && Math.Abs(t.LocalY - y) < 0.5f;
 
     /// <summary>Drawn where its own coordinates say: no transform moved it.</summary>

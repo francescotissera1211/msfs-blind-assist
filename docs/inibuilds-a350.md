@@ -133,6 +133,9 @@ The function panel's rows read as names with their values (`A350NdPage.PanelRow`
 nothing entered on LANDING, "RWY: none, green; ROW LDG DIST: none, green". STATUS's headings each read
 with the value drawn under it (`IsHeadings`).
 
+A cross or a flag says the item it marks (`A350NdMap.MarkedItem`): "Cross on runway 16R/34L: 6 o'clock, 2.7 km". 2.0.0 moved
+the cross within the ND's atlas (712,101); the flag's new place is in no recording yet, so it goes by its size, 18 by 26.
+
 BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
 rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
 480, 290, 140.

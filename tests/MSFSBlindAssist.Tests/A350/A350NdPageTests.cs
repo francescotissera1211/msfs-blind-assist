@@ -350,6 +350,28 @@ public class A350NdPageTests
         Assert.Equal(new[] { "RWY 34L TORA: 4250 M, green", "OTHER", "LDA: 4250 M, green" }, lines.SkipWhile(l => !l.StartsWith("RWY 34L", StringComparison.Ordinal)).Take(3));
     }
 
+    // ADD CROSS with 34L picked (OTHH, 2026-12-24): the cross stands at the middle of the runway, under the function panel here.
+    [Fact]
+    public void A_cross_set_on_a_runway_reads_what_it_marks_and_where()
+    {
+        Assert.DoesNotContain(Lines("v2_nd_mapdata_34l"), l => l.Spoken.StartsWith("Cross", StringComparison.Ordinal));
+        var cross = Assert.Single(Lines("v2_nd_mapdata_cross"), l => l.Spoken.StartsWith("Cross", StringComparison.Ordinal));
+        Assert.Matches(@"^Cross on runway 16R/34L: 6 o'clock, \d\.\d km, off the screen$", cross.Spoken);
+        Assert.Equal("text", cross.Kind);
+        // On the map and clear of the panel it is a place to press, as a name is; so is a flag, known by its size.
+        var nd = Nd("v2_nd_mapdata_cross");
+        var drawn = nd.Shapes!.Single(s => s.PatternW == 930 && s.PatternH == 400 && Math.Abs(s.X1 - s.X0 - 23) < 0.5f && Math.Abs(s.Y1 - s.Y0 - 23) < 0.5f);
+        var l2 = Lines("v2_nd_mapdata_cross").Single(l => l.Spoken.StartsWith("Taxiway L2,", StringComparison.Ordinal));
+        DrawnShape At(DrawnShape s, float x, float y, float w, float h) => s with
+        {
+            X0 = x - w / 2, X1 = x + w / 2, Y0 = y - h / 2, Y1 = y + h / 2,
+            PatternX = x - w / 2 - (drawn.X0 - drawn.PatternX), PatternY = y - h / 2 - (drawn.Y0 - drawn.PatternY),
+        };
+        var marks = A350NdPage.Read(nd with { Shapes = new[] { At(drawn, l2.ClickX, l2.ClickY, 23, 23), At(drawn, 100, 300, 18, 26) } });
+        Assert.Equal("map", Assert.Single(marks, l => l.Spoken.StartsWith("Cross on taxiway L2: 4 o'clock, ", StringComparison.Ordinal)).Kind);
+        Assert.Equal("map", Assert.Single(marks, l => l.Spoken.StartsWith("Flag: ", StringComparison.Ordinal)).Kind);
+    }
+
     // 34L picked from the open Map item list (OTHH, 2026-12-24): the window stayed at the row number, on "ARPT SEL tab".
     [Fact]
     public void A_pick_from_the_panels_list_goes_back_to_its_field()
@@ -484,7 +506,7 @@ public class A350NdPageTests
         Assert.Equal("CONFIRM button", lines[2].Spoken);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a cross and a flag on the airport map")]
+    [Fact(Skip = "needs a 2.0.0 capture: a flag on the airport map (a cross: A_cross_set_on_a_runway_reads_what_it_marks_and_where)")]
     public void The_marks_on_the_map_read_where_they_lie_and_are_clicked()
     {
         var lines = Lines("v2_nd_cpt_anf_marks");
@@ -930,7 +952,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(119, withNd);  // 115 before the four of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(120, withNd);  // 115 before the five of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

@@ -46,11 +46,27 @@ public static class A350NdPage
         public int Index { get; init; }
     }
 
-    /// <summary>The map's marks by their sprites in ND's atlas (image number differs per session), as MapMarkerLayer draws them.</summary>
-    private static readonly (string Name, float AtlasX, float AtlasY, float W, float H)[] Marks =
+    /// <summary>The map's marks by their sprites in the ND's 930 by 400 atlas (its image number differs per session), as MapMarkerLayer
+    /// draws them. 2.0.0 moved the cross within the atlas (149,11 to 712,101; v2_nd_mapdata_cross) and kept its size; where it moved the
+    /// flag no capture shows yet, so the flag goes by its size alone, which nothing else drawn from that atlas has.</summary>
+    private static readonly (string Name, (float X, float Y)? Atlas, float W, float H)[] Marks =
     {
-        ("Flag", 115, 9, 18, 26), ("Cross", 149, 11, 23, 23),
+        ("Flag", null, 18, 26), ("Cross", (712, 101), 23, 23),
     };
+
+    private const float MarkAtlasW = 930, MarkAtlasH = 400;
+
+    /// <summary>The mark a shape draws, or null for any other shape.</summary>
+    private static string? MarkOf(DrawnShape s)
+    {
+        static bool Near(float a, float b) => Math.Abs(a - b) < 1.5f;
+        if (s.Image <= 1 || s.PatternW != MarkAtlasW || s.PatternH != MarkAtlasH) return null;
+        foreach (var (name, atlas, w, h) in Marks)
+            if (Near(s.X1 - s.X0, w) && Near(s.Y1 - s.Y0, h)
+                && (atlas is not { } at || Near(s.X0 - s.PatternX, at.X) && Near(s.Y0 - s.PatternY, at.Y)))
+                return name;
+        return null;
+    }
 
     /// <summary>The range rings' labels, cyan and untransformed (v2_nd_cpt_*: ARC's half and three-quarter range at 193,534 and
     /// 612,534, 98,460 and 708,460; ROSE's and PLAN's quarter and half range at 318,462 and 233,548).</summary>
@@ -374,13 +390,15 @@ public static class A350NdPage
         }
         if (A350NdMap.FrameOf(map) is { } frame)
             foreach (var s in capture.Shapes ?? Array.Empty<DrawnShape>())
-                foreach (var (name, atlasX, atlasY, w, h) in Marks)
-                    if (s.Image > 1 && Mine(s.X0) && Math.Abs(s.X0 - s.PatternX - atlasX) < 1.5f && Math.Abs(s.Y0 - s.PatternY - atlasY) < 1.5f
-                        && Math.Abs(s.X1 - s.X0 - w) < 1.5f && Math.Abs(s.Y1 - s.Y0 - h) < 1.5f)
-                    {
-                        float x = (s.X0 + s.X1) / 2, y = (s.Y0 + s.Y1) / 2;
-                        o.Add(new MfdLine("map", A350NdMap.Place(frame, x, y) is { } where ? $"{name}: {where}" : name, x, y));
-                    }
+                if (MarkOf(s) is { } name)
+                {
+                    // "Cross on runway 16R/34L: 6 o'clock, 2.7 km, off the screen": the item it marks, then as a name's own line.
+                    float x = (s.X0 + s.X1) / 2, y = (s.Y0 + s.Y1) / 2;
+                    bool onScreen = Mine(x) && y >= 0 && y < bottom;
+                    string said = name + (A350NdMap.MarkedItem(map, x, y) is { } marked ? $" on {marked}" : "")
+                        + (A350NdMap.Place(frame, x, y) is { } where ? $": {where}" : "") + (onScreen ? "" : ", off the screen");
+                    o.Add(onScreen ? new MfdLine("map", said, x, y) : new MfdLine("text", said, -1, -1));
+                }
         return o;
     }
 
