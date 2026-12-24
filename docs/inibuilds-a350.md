@@ -228,7 +228,13 @@ display (class `SD`) draws the warning display and the mailbox.
 - **E/WD** (`A350Ewd`, `A350EcamMonitor`): every warning line with its color, procedure steps by color (to do, done), the
   aircraft's own questions (YES or NO) read as drawn; the three call-out rows (warnings, cautions, memos) and "cleared".
 - **SD pages** (`A350SdPage`, `A350_SD_PAGE`): per-page tables for ENG, APU, BLEED, COND, CAB PRESS, HYD, ELEC DC, ELEC AC,
-  FUEL, WHEEL, F/CTL, DOOR (its cabin vertical speed is drawn in flight only), CRUISE and STATUS; VIDEO reads "picture, not readable"; C/B is refused in words. WHEEL has
+  FUEL, WHEEL, F/CTL, DOOR (its cabin vertical speed is drawn in flight only), CRUISE and STATUS; VIDEO reads "picture, not readable".
+  C/B (page 15) has no key of its own: the ECP's ALL key steps ENG, DOOR, WHEEL, FUEL, EL/AC, EL/DC, HYD, F/CTL, APU,
+  BLEED, COND, PRESS, VIDEO, C/B and round again. iniBuilds draws nothing on it but the title "CB" and an amber "CB"
+  (live 2026-12-24), read as "C/B page" and "CB, amber". For a few seconds after ALL the SD draws a menu of those pages
+  over the permanent data, the current one in a cyan box (`A350SdPageMenu`): one line of its own, "Page menu: ENG, DOOR,
+  … C/B; on F/CTL", and what the menu covers (TAT, SAT, the flight time, the clock, the gross weight) is left out of the
+  permanent data while it is up. The gross weight read-out still answers: the draw holds the figure. WHEEL has
   two tables, the A350-900's eight brakes and the A350-1000's twelve, and reads the one whose white brake numbers the draw
   holds, all at their places (`A350SdPage.WheelBrakes`, rule A350-39); a draw holding neither set has its brakes refused
   in words. The STS key opens STATUS only when there is status to show. STATUS's "PRESS STS FOR NEXT STATUS PAGE" (black
@@ -552,7 +558,7 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 - **PFD**: about 50 reader tests skipped "needs a 2.0.0 capture" and several sprite-drawn lines; the alpha speeds
   (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
-- **E/WD and SD**: the C/B page, the generator and door symbols.
+- **E/WD and SD**: the generator and door symbols.
 - **HUD**: read in flight in a turn, the cruise, the descent and the approach until the localizer's capture (2026-12-24);
   not yet at the take-off, nor from LAND to ROLL OUT.
 - **TCAS** resolution advisories; the automatic emergency descent.

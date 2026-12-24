@@ -21,10 +21,12 @@ public sealed record EcamLine(IReadOnlyList<DrawnCell> Cells, float Y, bool Sele
 /// <param name="EngineDark">The engine and warning display (the engine block, the SD page and the permanent data) is dark while
 /// the other reads (the unit's two displays are dark apart, plan v2-01 fix round 1).</param>
 /// <param name="WarningDark">The system display (the warning display and the mailbox) is dark while the other reads.</param>
+/// <param name="PageMenu">The line of the page menu drawn over the permanent data (<see cref="A350SdPageMenu"/>); null while none is
+/// up. The permanent data are then only what it leaves in sight.</param>
 public sealed record A350EwdView(
     IReadOnlyList<IReadOnlyList<DrawnCell>> Engine, IReadOnlyList<EcamLine> Warning,
     IReadOnlyList<IReadOnlyList<DrawnCell>> SystemDisplay, IReadOnlyList<IReadOnlyList<DrawnCell>> PermanentData,
-    bool Powered, bool EngineDark = false, bool WarningDark = false);
+    bool Powered, bool EngineDark = false, bool WarningDark = false, string? PageMenu = null);
 
 /// <summary>Turns a draw of the center upper unit into an <see cref="A350EwdView"/> (pure): each of its two displays in its own
 /// coordinates (<see cref="Read"/>), a record belonging to a display by its <c>Display</c>, from a whole unit's capture or from its two
@@ -90,14 +92,16 @@ public static class A350Ewd
             sd == null ? Array.Empty<EcamLine>()
                 : WarningLines(sd.Texts, sd.Frames, A350DrawLayout.CtrWarningDisplay),
             ewd == null ? none : A350DrawLayout.Rows(A350DrawLayout.Region(ewdTexts, A350DrawLayout.SystemPage)),
-            ewd == null ? none : OwnPermanentData(ewd),
+            ewd == null ? none : A350DrawLayout.Rows(A350SdPageMenu.InSight(A350DrawLayout.Region(ewdTexts, A350DrawLayout.CtrPermanentData))),
             ewdTexts.Concat(sd?.Texts ?? Array.Empty<DrawnText>()).Any(t => !string.IsNullOrWhiteSpace(t.Text)),
-            EngineDark: ewd == null, WarningDark: sd == null);
+            EngineDark: ewd == null, WarningDark: sd == null, PageMenu: ewd == null ? null : A350SdPageMenu.Line(ewd));
     }
 
-    /// <summary>The permanent data line's rows of the engine and warning display's own capture (the gross weight read-out's).</summary>
+    /// <summary>The permanent data line's rows of the engine and warning display's own capture, for the gross weight read-out: what the
+    /// draw holds, also under the page menu (<see cref="A350SdPageMenu"/>), whose labels are left out. The read-out answers a question
+    /// about the figure; what the screen shows of the line is <see cref="Read"/>'s.</summary>
     public static IReadOnlyList<IReadOnlyList<DrawnCell>> OwnPermanentData(A350DrawCapture engineWarning) =>
-        A350DrawLayout.Rows(A350DrawLayout.Region(engineWarning.Texts, A350DrawLayout.CtrPermanentData));
+        A350DrawLayout.Rows(A350SdPageMenu.WithoutLabels(A350DrawLayout.Region(engineWarning.Texts, A350DrawLayout.CtrPermanentData)));
 
     /// <summary>The system display's own capture, in its own coordinates, which the mailbox reader (<see cref="A350Mailbox"/>) reads;
     /// null when the draw holds no system display.</summary>
