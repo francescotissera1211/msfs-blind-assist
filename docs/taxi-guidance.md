@@ -3976,12 +3976,13 @@ in this order:
    aircraft-datum parking position).
 2. **Navdata parking position** — the raw parking spot lat/lon from the
    `LittleNavMapProvider` / navdatareader `parking` table (also an aircraft-datum
-   location).
+   location), when the section's stop lies in front of it (`GsxStopPlausibility`).
 3. **GSX VDGS nose-stop** — LAST resort only. The stop position is a **nose-stop
    reference, not an aircraft-datum spawn**: teleporting at it placed the datum
    metres deep into the stand, sometimes at heading 0 when `StopHeading` was
    absent. (It previously sat second, ahead of navdata, which mis-placed
-   stop-position-only gates.) Demoting it loses nothing for docking — the `Stop*`
+   stop-position-only gates.) The spot is placed 11.4 m behind the stop, the median
+   gap of the profiles that give both. Demoting it loses nothing for docking — the `Stop*`
    fields are carried on the spot separately, so docking still drives to the real
    nose-stop.
 

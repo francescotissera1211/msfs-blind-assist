@@ -80,6 +80,9 @@ public class GsxNosewheelTests
         Assert.InRange(GsxNosewheel.TypeFallback("BCS3")!.Value, 13.0, 15.3);
         Assert.InRange(GsxNosewheel.TypeFallback("CRJ7")!.Value, 12.5, 15.01);
         Assert.InRange(GsxNosewheel.TypeFallback("CRJX")!.Value, 16.5, 18.80);
+        Assert.InRange(GsxNosewheel.TypeFallback("AT45")!.Value, 7.0, 8.78);
+        Assert.InRange(GsxNosewheel.TypeFallback("B463")!.Value, 11.0, 12.52);
+        Assert.Equal(GsxNosewheel.TypeFallback("A306"), GsxNosewheel.TypeFallback("A3ST"));   // the A300-600's landing gear
         Assert.Null(GsxNosewheel.TypeFallback("ZZZZ"));
         Assert.Null(GsxNosewheel.TypeFallback(null));
         Assert.Equal(GsxNosewheel.TypeFallback("A388"), GsxNosewheel.TypeFallback("A380"));

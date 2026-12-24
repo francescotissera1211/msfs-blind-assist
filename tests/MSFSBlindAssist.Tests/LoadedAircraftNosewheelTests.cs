@@ -161,5 +161,7 @@ public sealed class LoadedAircraftNosewheelTests : IDisposable
         string main = Source("MSFSBlindAssist", "MainForm.AircraftSwitch.cs");
         Assert.Contains("GetNosewheel(file, icaoType)", main);
         Assert.Contains("SetNosewheelDistance(", main);
+        Assert.Contains("dockingGuidanceManager.RefreshStopOffset();", main);
+        Assert.Contains("_dockingManager.SetStopOffset(() => ReadGsxStopOffset(spot, icao));", Source("MSFSBlindAssist", "Forms", "TaxiAssistForm.cs"));
     }
 }

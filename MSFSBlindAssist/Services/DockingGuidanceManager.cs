@@ -99,6 +99,7 @@ public sealed class DockingGuidanceManager : IDisposable
     // and it is the one a blind pilot cannot poll mid-turn — both hands are busy.
     private readonly DockingSpeedCallout _speedCallout = new();
     private GsxOffset? _stopOffset = GsxOffset.Zero; // GSX per-aircraft stop offset (metres); Zero = the stop position itself, null = cannot be read
+    private Func<GsxOffset?>? _stopOffsetSource;     // reads it for the loaded aircraft; null = nobody to ask
     private double? _nosewheelMetres;  // nosewheel ahead of the datum; null = not known
     private bool _nosewheelUnknown;    // the current stop was resolved without it (spoken at engage)
     private bool _offsetUnknown;       // ... or without the profile's offset for this aircraft (spoken too)
@@ -177,6 +178,7 @@ public sealed class DockingGuidanceManager : IDisposable
     {
         lock (_lock)
         {
+            string unknown = StopUnknownClause();
             string what = _gate?.IsDeiceArea == true ? "deicing pad" : "stop";
             // A CONCLUDED good park is finished, not a position to keep holding — "Hold position."
             // would invite the pilot to keep steering to a park that is already verified square
@@ -184,7 +186,7 @@ public sealed class DockingGuidanceManager : IDisposable
             // wording: they ARE unresolved, and their own callout already said what to do.
             if (_state == DockState.Stopped)
                 return _completedGood
-                    ? $"Parked at the {what}. Guidance complete."
+                    ? $"Parked at the {(unknown.Length > 0 ? "parking position" : what)}. Guidance complete."
                     : "At the stop. Hold position.";
             if (_state == DockState.Docking)
             {
@@ -197,18 +199,23 @@ public sealed class DockingGuidanceManager : IDisposable
                 // condition the completion callout now requires, so the pilot can check it
                 // on demand rather than discovering it only when GSX refuses the park.
                 string squareness = SquarenessClause(_gate?.IsDeiceArea == true, _lastHeadingOffDeg);
-                return $"Docking. {DistanceFormatter.FromMetres(Math.Max(0.0, _lastAlongM))} to {what}. {steer}{squareness}";
+                return $"Docking. {DistanceFormatter.FromMetres(Math.Max(0.0, _lastAlongM))} to {what}. {steer}{squareness}{unknown}";
             }
             return string.Empty;
         }
     }
+
+    /// <summary>Said where the stop is only the parking position: a VDGS display will disagree with it. Empty otherwise.</summary>
+    private string StopUnknownClause()
+        => _nosewheelUnknown ? " Nosewheel distance unknown, guiding to the parking position."
+            : _offsetUnknown ? " GSX stop for this aircraft unknown, guiding to the parking position." : "";
 
     /// <summary>Set (or clear) the destination gate the pilot is taxiing to. Resets state + audio.</summary>
     public void SetDestinationGate(ParkingSpot? gate)
     {
         // Clear any prior gate's stop offset and engage-range override — the caller recomputes
         // + SetStopOffset / SetEngageRangeMetres for the new gate; until then defaults apply.
-        lock (_lock) { _gate = gate; _stopOffset = GsxOffset.Zero; _engageRangeOverrideMetres = null; ResetLocked(); }
+        lock (_lock) { _gate = gate; _stopOffset = GsxOffset.Zero; _stopOffsetSource = null; _engageRangeOverrideMetres = null; ResetLocked(); }
     }
 
     /// <summary>"left" / "right" / "" — the preferred passenger door side, for jetway orientation.</summary>
@@ -229,6 +236,23 @@ public sealed class DockingGuidanceManager : IDisposable
     /// moves it by an amount that cannot be read: docking then guides to the parking position and says so.
     /// </summary>
     public void SetStopOffset(GsxOffset? offset) { lock (_lock) { _stopOffset = offset; } }
+
+    /// <summary>Sets the offset the source gives for the loaded aircraft; <see cref="RefreshStopOffset"/> asks it again.</summary>
+    public void SetStopOffset(Func<GsxOffset?> source)
+    {
+        lock (_lock) { _stopOffsetSource = source; }
+        RefreshStopOffset();
+    }
+
+    /// <summary>The loaded aircraft is another one: its offset at the same stand is another one too. Any thread.</summary>
+    public void RefreshStopOffset()
+    {
+        Func<GsxOffset?>? source;
+        lock (_lock) { source = _stopOffsetSource; }
+        if (source == null) return;
+        GsxOffset? offset = source();   // reads files: outside the lock
+        lock (_lock) { if (ReferenceEquals(source, _stopOffsetSource)) _stopOffset = offset; }
+    }
 
     /// <summary>
     /// Override the engage range (metres) from the gate's GSX <c>gatedistancethreshold</c> value.
@@ -602,10 +626,7 @@ public sealed class DockingGuidanceManager : IDisposable
             string baseMsg = string.IsNullOrEmpty(vdgs)
                 ? $"Docking guidance. {dist} to stop."
                 : $"Docking guidance. {vdgs}. {dist} to stop.";
-            // The stop is then only the parking position, and a VDGS display will disagree with it.
-            string unknown = _nosewheelUnknown ? " Nosewheel distance unknown, guiding to the parking position."
-                : _offsetUnknown ? " GSX stop for this aircraft unknown, guiding to the parking position." : "";
-            _announcer.AnnounceImmediate(baseMsg + unknown + steer + orientationPhrase);
+            _announcer.AnnounceImmediate(baseMsg + StopUnknownClause() + steer + orientationPhrase);
         }
 
         _tone.InvertPan = SettingsManager.Current.TaxiGuidanceInvertSteeringTone;

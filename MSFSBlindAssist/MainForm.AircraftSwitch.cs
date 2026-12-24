@@ -490,6 +490,7 @@ public partial class MainForm
         {
             try
             {
+                dockingGuidanceManager.RefreshStopOffset();   // each airframe has its own at the same stand
                 var geom = _gsxAirplaneProfile.GetGeometry(icaoType);
                 bool shouldRefresh;
                 if (geom == null && GsxLikelyInstalled())

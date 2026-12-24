@@ -68,6 +68,46 @@ public sealed class DockingStopFlightTests : IDisposable
         Assert.Contains("Nosewheel distance unknown, guiding to the parking position.", _speech.All[0]);
     }
 
+    // Output Y says the same as the callout, for as long as docking guides: a VDGS display will disagree.
+    [Fact]
+    public void Output_y_says_that_the_stop_is_only_the_parking_position()
+    {
+        Roll(-15, -10);
+        Assert.DoesNotContain("parking position", _docking.GetStatusAnnouncement());
+        _docking.SetStopOffset((GsxOffset?)null);
+        Frame(-9.75);
+        Assert.EndsWith(" GSX stop for this aircraft unknown, guiding to the parking position.", _docking.GetStatusAnnouncement());
+        _docking.SetNosewheelDistance(null);
+        Roll(-9.5, 0);
+        Assert.Equal("Parked at the parking position. Guidance complete.", _docking.GetStatusAnnouncement());
+    }
+
+    // The offset belongs to the aircraft it was read for: OTHH A7 gives the A350 9.62 m and an A320 none.
+    [Fact]
+    public void A_change_of_aircraft_reads_the_stop_offset_again()
+    {
+        GsxOffset? offset = new GsxOffset(9.62, 0);
+        _docking.SetStopOffset(() => offset);
+        Roll(-15, -10);
+        string before = _docking.GetStatusAnnouncement();
+        offset = GsxOffset.Zero;
+        _docking.SetNosewheelDistance(8.44);
+        _docking.RefreshStopOffset();
+        Roll(-10, 8.96);    // 17.40 - 8.44
+        Assert.NotEqual("", before);
+        Assert.Equal("GSX docking complete. Aligned with gate. Parking brake.", _speech.All[^1]);
+    }
+
+    [Fact]
+    public void The_next_stand_does_not_get_the_last_one_s_offset()
+    {
+        int asked = 0;
+        _docking.SetStopOffset(() => { asked++; return GsxOffset.Zero; });
+        _docking.SetDestinationGate(_gate);
+        _docking.RefreshStopOffset();
+        Assert.Equal(1, asked);
+    }
+
     // The aircraft then stands on the parking position, short of GSX's stop: nothing GSX called complete.
     [Fact]
     public void An_unknown_nosewheel_ends_without_the_claim_that_gsx_docking_is_complete()

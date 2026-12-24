@@ -31,6 +31,7 @@ public static class DockingStopResolver
     public static DockingStop Resolve(ParkingSpot gate, GsxOffset? offset, double? nosewheelMetres)
     {
         double heading = gate.StopHeading ?? gate.Heading;
+        if (gate.GsxStopUnknown) return new DockingStop(gate.Latitude, gate.Longitude, heading, false, true, false, 0, 0, 0);
 
         // No GSX stop position: the parking position is a datum position already, and a .py offset
         // counts from a stop position this stand does not have. Deice pads keep the datum on their
@@ -61,6 +62,9 @@ public static class DockingStopResolver
             if (past > 0) DockingGeometry.ShiftStopMetres(lat, lon, heading, -past, 0.0, out lat, out lon);
             return new DockingStop(lat, lon, heading, true, false, false, 0, 0, 0);
         }
+
+        // The circle below is about the parking position: an estimate of it must not move a stop that is known.
+        if (gate.PositionEstimated) return new DockingStop(lat, lon, heading, false, false, false, 0, 0, 0);
 
         double threshold = gate.GateDistanceThreshold ?? DockingGeometry.UnsetOccupancyMetres;
 

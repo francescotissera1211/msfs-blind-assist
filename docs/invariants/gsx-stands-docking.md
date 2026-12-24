@@ -15,6 +15,8 @@ Corrected 2026-10-08: "this codebase" became "the docking and positioning code",
 
 Confirmed 2026-12-24 by measurement: the stop position is where the nosewheel stops. DCK-16 has the numbers.
 
+Used as the last resort, the stop is not the spot's position itself: `GsxNavdataMerger` puts the spot 11.4 m behind it, the median of the 11,066 installed sections that have both points. On it, `DockingStopResolver` took the stop for a datum position (within 1 m, no offset) and the datum ran one nosewheel distance too far, at 831 of the 13,374 stands of the installed profiles. Most of those only missed their navdata stand by its name ("Parking" and "North" in navdata, [parking 12] and [n parking 12] in the profile); 167 have none and get the estimated position (`ParkingSpot.PositionEstimated`), about which the occupancy circle (DCK-18) is not drawn. A navdata stand the section's stop does not lie in front of (`GsxStopPlausibility`) gives no position: ZBAD [gate 101] took one 2.9 km away.
+
 ## DCK-4
 
 - The `.py` per-aircraft stop offset must apply to ALL non-deice gates including `.ini` gates — skipping it for `.ini` gates left every `.ini`-airport 777 parking ~5m short. → [gsx.md](../gsx.md)
@@ -33,7 +35,7 @@ Rewritten 2026-12-24. The rule used to say that the DATUM belongs on GSX's stop 
 
 Why the old reading looked right: a door offset had been subtracted, and a 777 then stopped about 26 m short of the old target. That was close to the correct place (a 777-300ER's nosewheel is 26.7 m ahead of its datum), but it was judged against a target one nosewheel distance too deep. The occupancy clamp (DCK-18) then hid most of the error.
 
-The distance is the LOADED aircraft's own (`GsxAirplaneProfile.GetNosewheel`), read from the files beside the aircraft.cfg the simulator names (`SimConnectManager.LoadedAircraftFile`, `LoadedAircraftFiles`): `nosegear` in its `gsx.cfg`, then the nosewheel contact point of its `flight_model.cfg`. Only an aircraft with neither goes by type: another aircraft's `gsx.cfg`, then 92 % of the published wheelbase, which errs short. Never by the reported type first: PMDG's 737-700 reports B738 and would stop about 3 m short.
+The distance is the LOADED aircraft's own (`GsxAirplaneProfile.GetNosewheel`), read from the files beside the aircraft.cfg the simulator names (`SimConnectManager.LoadedAircraftFile`, `LoadedAircraftFiles`): `nosegear` in its `gsx.cfg`, then the nosewheel contact point of its `flight_model.cfg`. Only an aircraft with neither goes by type: another aircraft's `gsx.cfg`, then 92 % of the published wheelbase, which errs short. Without a published figure found, so only by their own files: Dash 8-100, -200 and -300, 737 MAX 10, E190-E2 and E195-E2. The Beluga (A3ST) takes the A300-600's wheelbase, whose landing gear it keeps. Never by the reported type first: PMDG's 737-700 reports B738 and would stop about 3 m short.
 
 The loaded aircraft's folders are collected from every package that has them, laid over one another as the simulator does (the later name on top, the pilot's own packages over the official ones): a mod that brings only an aircraft.cfg does not hide the flight_model.cfg beside the original. The packages are those of the simulator that runs, asked for on every use, because with both installed MSFS 2024's were read in a 2020 flight.
 

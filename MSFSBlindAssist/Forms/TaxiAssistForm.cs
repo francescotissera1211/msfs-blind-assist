@@ -6146,11 +6146,21 @@ public class TaxiAssistForm : Form
     /// Resolves the aircraft id from SimConnect ICAO + wingspan.
     /// No profile, no function or no aircraft yields <see cref="Services.Gsx.GsxOffset.Zero"/>; an offset
     /// that is there and cannot be read yields null, which docking says ([DCK-48]). Never throws.
+    /// Docking asks again when the loaded aircraft changes, on a background thread.
     /// </summary>
     private void ApplyGsxStopOffset(Database.Models.ParkingSpot? spot)
     {
         if (_dockingManager == null) return;
+        string icao = _currentIcao;
+        _dockingManager.SetStopOffset(() => ReadGsxStopOffset(spot, icao));
 
+        // Cue 2: use the gate's GSX gatedistancethreshold as the engage range when present.
+        // Null for navdata-only and .py-only gates (no threshold) → keeps the 50 m default.
+        _dockingManager.SetEngageRangeMetres(spot?.GateDistanceThreshold);
+    }
+
+    private Services.Gsx.GsxOffset? ReadGsxStopOffset(Database.Models.ParkingSpot? spot, string icao)
+    {
         // Default to base position; only a successful resolution moves the stop.
         Services.Gsx.GsxOffset? offset = Services.Gsx.GsxOffset.Zero;
         // Diagnostic breadcrumbs for the stop-offset chain (why stopOffL was 0 at runtime).
@@ -6166,8 +6176,8 @@ public class TaxiAssistForm : Form
                 && !spot.IsDeiceArea
                 && _simConnectManager != null)
             {
-                // Snapshot the aircraft identity once, adjacently. This runs UI-thread on the
-                // Calculate click (not per-frame); each field is an atomic read on x64. The only
+                // Snapshot the aircraft identity once, adjacently. This runs on the Calculate
+                // click and on an aircraft change, never per frame; each field is an atomic read on x64. The only
                 // possible inconsistency is reading the ICAO and wingspan from across the ~1-frame
                 // window of an aircraft swap — and that would only mis-pick the wingspan-derived
                 // ARC group, which is the last-resort fallback (after ICAO and idMajor) and stays
@@ -6184,7 +6194,7 @@ public class TaxiAssistForm : Form
                     // evaluate with whatever id it produced regardless of the bool.
                     Services.Gsx.GsxAircraftIdMap.TryResolve(icaoType, wingspanM, out var acId);
                     dAcId = $"{acId.Icao}/maj{acId.IdMajor}/min{acId.IdMinor}";
-                    offset = _stopOffsetResolver.Resolve(_currentIcao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId);
+                    offset = _stopOffsetResolver.Resolve(icao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId);
                 }
             }
         }
@@ -6198,16 +6208,12 @@ public class TaxiAssistForm : Form
             _dockingAircraftLog.Info(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 "STOPOFFSET  icao='{0}' gate#={1} suffix='{2}' stopLatSet={3} ac='{4}' acId={5} -> long={6:F2} lat={7:F2}{8}",
-                _currentIcao, dNumber, dSuffix, dStopLatSet, dIcaoType, dAcId,
+                icao, dNumber, dSuffix, dStopLatSet, dIcaoType, dAcId,
                 offset?.LongitudinalMetres, offset?.LateralMetres, offset == null ? " unreadable" : ""));
         }
         catch { }
 
-        _dockingManager.SetStopOffset(offset);
-
-        // Cue 2: use the gate's GSX gatedistancethreshold as the engage range when present.
-        // Null for navdata-only and .py-only gates (no threshold) → keeps the 50 m default.
-        _dockingManager.SetEngageRangeMetres(spot?.GateDistanceThreshold);
+        return offset;
     }
 
     private void OnStopClicked(object? sender, EventArgs e)

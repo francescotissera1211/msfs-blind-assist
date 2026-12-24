@@ -41,6 +41,6 @@ public class GsxParkingGroupTests
 
     [Fact]
     public void The_taxi_planner_asks_with_the_group_and_the_letter()
-        => Assert.Contains("_stopOffsetResolver.Resolve(_currentIcao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId)",
+        => Assert.Contains("_stopOffsetResolver.Resolve(icao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId)",
             Source("MSFSBlindAssist", "Forms", "TaxiAssistForm.cs"));
 }
