@@ -381,6 +381,7 @@ public class WeatherRadarForm : Form
 
             // Get aircraft position (needed for advisories and winds aloft)
             (double lat, double lon, int altFt) = await GetPositionAsync();
+            if (IsDisposed) return;   // closed while the simulator was asked
 
             // Nearby Advisories stays aviationweather.gov-sourced (live real-world data,
             // exact geometry). When AS runs a non-Live mode the sim's weather diverges
