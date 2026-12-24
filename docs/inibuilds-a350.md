@@ -109,7 +109,9 @@ Read from the captain's or first officer's PFD wherever it is shown (`A350Pfd`).
 foot, its index at y 393.3; the drum 1.0 px a foot, window center 390.9; speed tape 4.8 px a knot; heading 7.2 px a degree,
 index at x 356.0. Flags read one line each (V/S, TCAS among them). Also read: the take-off trim reminder ("T.O THS FOR: 41.1
 %, amber", "FMS CG: 26.4 %, magenta"), the LS type ("LS: ILS, …"), the white selected altitude, a linear deviation off its
-scale. Several sprite-drawn lines are not read on 2.0.0, and about 50 PFD tests are skipped with "needs a 2.0.0 capture".
+scale. The wing symbol's speed brake pointer and ground spoiler arrow are shapes with no text, read by their boxes after the
+flaps (`A350PfdSpeedBrake`): in words against the scale's two marks, half and full, as the pointer's angle gives no percent (at
+half lever it stood at 0.556). Several sprite-drawn lines are not read on 2.0.0, and about 50 PFD tests are skipped with "needs a 2.0.0 capture".
 The alpha speeds have no source on 2.0.0: Shift+5 says "Alpha protection not available".
 
 ### ND, the airport map and BTV
@@ -300,6 +302,9 @@ title.
     window's Landing runway box); it opened empty with OEJN 34L in the FMS. The wait of up to 2.5 s is said ("Reading the FMS
     landing runway."), and a press meanwhile opens no second window. With no runway to be had the window says why as it opens
     (`AircraftLanding.Missing`); an arrival without a runway still gives its airport.
+- **Letters typed at an open list** ([A350-61]) search its entries alone (`A350MfdListSearch`), past the rows on screen too. OTHH
+  34L has 22 arrivals under nine rows (live 2026-12-24); the scroll bar's thumb gives the count and the place, and the edge rows
+  say "more above" and "more below".
 - The **mailbox** is drawn by the center upper unit's SD display, own y 0 to 270; its keys SEND (637, 9), CANCEL (637, 61),
   PRINT (29, 163). Its window is Input Ctrl+Shift+D. Its lines are said without colours (`A350Mailbox.Said`, [A350-37]);
   the reader (`A350Mailbox.Read`) keeps them.

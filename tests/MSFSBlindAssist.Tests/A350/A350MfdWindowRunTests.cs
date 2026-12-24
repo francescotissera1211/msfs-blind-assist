@@ -15,7 +15,7 @@ public class A350MfdWindowRunTests
 {
     private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
-    private sealed class Rig : IDisposable
+    internal sealed class Rig : IDisposable
     {
         public readonly A350MfdWindow Window;
         public readonly A350MfdInput Input;
