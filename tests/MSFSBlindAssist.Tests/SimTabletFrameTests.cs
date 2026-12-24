@@ -50,6 +50,16 @@ public class SimTabletFrameTests
     }
 
     [Fact]
+    public void AFrameInsideAFrame_IsSaid_UnlessItIsTooSmallToShowAnything()
+    {
+        var merged = CoherentPmdgEfbClient.SpliceFrames(new List<El> { Marker(1, "http://localhost:8083") },
+            new Dictionary<int, (int, List<El>)?> { [1] = (10, new List<El> { Page(1, "Login"), Marker(2, "https://a.example", "300x200"), Marker(3, "https://b.example", "0x0") }) }, out _);
+
+        Assert.Equal(new[] { "Login", CoherentPmdgEfbClient.NestedFrameLine }, merged.Select(e => e.text));
+        Assert.False(merged[1].clickable);
+    }
+
+    [Fact]
     public void AFrameThatCannotBeReadYet_SaysSo_AndTakesNoSlot()
     {
         var page = new List<El> { Marker(4, "https://chartspanel-v8.navigraph.com") };
@@ -74,20 +84,6 @@ public class SimTabletFrameTests
         Assert.Equal(new[] { 1_000_001, 2_000_001 }, merged.Select(e => e.idx));
         Assert.Equal(10, slots[1]);
         Assert.Equal(11, slots[2]);
-    }
-
-    [Fact]
-    public void AFrameInsideAFrame_IsNotRead_ItsMarkerIsDropped()
-    {
-        var page = new List<El> { Marker(1, "http://127.0.0.1:8744") };
-        var frames = new Dictionary<int, (int, List<El>)?>
-        {
-            [1] = (10, new List<El> { Page(1, "Outer"), Marker(2, "https://example.com") }),
-        };
-
-        var merged = CoherentPmdgEfbClient.SpliceFrames(page, frames, out _);
-
-        Assert.Equal("Outer", Assert.Single(merged).text);
     }
 
     [Fact]

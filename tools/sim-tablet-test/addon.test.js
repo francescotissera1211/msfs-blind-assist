@@ -122,7 +122,7 @@ test('a map\'s plus and minus, titled by the page, are no steppers', () => {
 
 test('a button repeated on every row says its row', () => {
   has(read('addon-atmosphere-presets'), 'button|AirborneGeek_V3: Load', 'button|AirborneGeek_V3: Delete', 'button|Import from a file');
-  has(read('addon-atmosphere-haze'), 'button|Haze strength: What it does', 'button|Haze colour: Less', 'button|Haze colour: More');
+  has(read('addon-atmosphere-haze'), 'button|Haze strength: What it does', 'button|Haze colour: Less (0.4 humid white)', 'button|Haze colour: More (0.4 humid white)');
 });
 
 test('a switch with no words, or only its state beside it, is a tick box named by its row', () => {
@@ -178,7 +178,7 @@ test('AtmosphereMod: a value bar is a slider that takes a typed value, never a b
   const p = open('addon-atmosphere-haze'), s = valueRow(p, 'Haze strength', STRENGTH);
   const l = lines(p.read());
   has(l, '/text|Haze strength (slider)=100 %', '/text|Haze layer top (slider)=1.5 km', '/text|Haze colour (slider)=0.4 humid white');
-  assert.ok(!l.some(x => /^button\|.*100 %/.test(x)), 'no button to press it by');
+  assert.ok(!l.some(x => /^button\|[^(]*100 %/.test(x)), 'no button to press it by');
   assert.equal(p.set('Haze strength (slider)', '130'), true);
   assert.equal(s.value, 130);
   assert.equal(p.at('Haze strength (slider)').value, '130 %');
@@ -331,10 +331,10 @@ test('AtmosphereMod: Less and More step once and are let go', () => {
     } else {
       p.window.__gel = el => el.getAttribute ? gel(el) : {};
     }
-    assert.equal(p.press('Haze strength: More'), true);
+    assert.equal(p.press('Haze strength: More (100 %)'), true);
     assert.equal(s.value, 105);
     assert.equal(s.held, 0, 'left pressed, it would run to the end of its range');
-    assert.equal(p.press('Haze strength: Less'), true);
+    assert.equal(p.press('Haze strength: Less (105 %)'), true);
     assert.equal(s.value, 100);
     assert.equal(s.held, 0);
   }
@@ -410,4 +410,144 @@ test('an open dialog is read first, its name as an alert, and the page it covers
 
 test('nothing that can be pressed or set is nameless', () => {
   for (const f of APPS) for (const e of open(f).read()) assert.ok(e.text && !/^[-+]$/.test(e.text) || !e.clickable && !e.controlType, f + ' ' + JSON.stringify(e));
+});
+
+// ---- the completeness review of 2026-12-24 ----
+
+test('a set is answered: taken, taken with the value a slider landed on, or refused', () => {
+  const p = open('addon-atmosphere-haze');
+  valueRow(p, 'Haze strength', STRENGTH);
+  const answer = (text, value) => p.A.answerSet(p.at(text).idx, value, p.window.__gel);
+  assert.equal(answer('Haze strength (slider)', '+5'), 'set:105 %');
+  assert.equal(answer('Haze strength (slider)', '500'), 'set:200 %', 'its end, never the 500 typed');
+  assert.equal(answer('Haze strength (slider)', 'much'), 'refused');
+  assert.equal(p.A.answerSet(99999, '1', p.window.__gel), 'refused');
+  const q = made(`<label ${V}>Name <input type="text" ${V}></label><label ${V}>Volume <input type="range" min="0" max="10" ${V}></label>` +
+    `<label ${V}><input type="radio" checked ${V}> Metric</label>`);
+  const answerQ = (i, value) => q.A.answerSet(q.read()[i].idx, value, q.window.__gel);
+  assert.equal(answerQ(0, 'x'), 'set');
+  assert.equal(answerQ(1, '50'), 'set:10');
+  assert.equal(answerQ(2, 'false'), 'refused', 'a radio is unset by picking another');
+});
+
+test('AtmosphereMod: a slider the METAR shows its own value in tells the value the pilot\'s drag reached', () => {
+  const p = open('addon-atmosphere-haze');
+  valueRow(p, 'Haze layer top', { min: 0.5, max: 6, step: 0.1, value: 1, metar: 1.5, format: x => x.toFixed(1) + ' km' });
+  assert.equal(p.A.answerSet(p.at('Haze layer top (slider)').idx, '3.2', p.window.__gel), 'set:3.2 km');
+});
+
+test('a fold of the browser\'s own says whether it is open, and only an open one is read', () => {
+  const p = made(`<details class="nf-card nf-preferences" ${V}><summary data-ptr="1" ${V}>Shortcuts &amp; preferences</summary>` +
+    `<div ${V}><button ${V}>Pause all changes</button></div></details>`);
+  assert.deepEqual(lines(p.read()), ['button|Shortcuts & preferences (collapsed)']);
+  const before = p.at('Shortcuts & preferences (collapsed)');
+  assert.equal(before.announceChange, true);
+  p.document.querySelector('details').open = true;
+  assert.deepEqual(lines(p.read()), ['button|Shortcuts & preferences (expanded)', 'button|Pause all changes']);
+  assert.equal(p.at('Shortcuts & preferences (expanded)').key, before.key);
+});
+
+test('a pair of buttons around one slider or box say its value, on a key that leaves it out', () => {
+  has(read('addon-atmosphere-haze'), 'button|Haze strength: Less (100 %)', 'button|Haze strength: More (100 %)', 'button|Haze colour: More (0.4 humid white)');
+  const stepper = (names, box, out) => `<div class="nf-slider" ${V}><div ${V}><label for="e" ${V}>Exposure</label>${out ? `<output ${V}>${out}</output>` : ''}</div>` +
+    `<div class="nf-stepper" ${V}><button aria-label="${names[0]}" ${V}>-</button>${box}<button aria-label="${names[1]}" ${V}>+</button></div></div>`;
+  const p = made(stepper(['Decrease Exposure', 'Increase Exposure'], `<input id="e" type="range" aria-label="Exposure" min="-5" max="5" value="0" ${V}>`, '0.00 EV'));
+  has(lines(p.read()), 'button|Decrease Exposure (0.00 EV)', 'button|Increase Exposure (0.00 EV)');
+  const before = p.at('Increase Exposure (0.00 EV)');
+  assert.equal(before.announceChange, true);
+  p.document.querySelector('output').textContent = '0.10 EV';
+  assert.equal(p.at('Increase Exposure (0.10 EV)').key, before.key);
+  // Any other two buttons around a control are no pair.
+  const other = made(stepper(['Play', 'Mute'], `<input id="e" type="range" aria-label="Exposure" value="0" ${V}>`));
+  has(lines(other.read()), 'button|Play', 'button|Mute');
+});
+
+test('a bare minus and plus around a box with no name of its own say what the box is, and its value', () => {
+  const p = made(`<div ${V}><span ${V}>Passengers</span><button ${V}>-</button><input type="number" value="12" ${V}><button ${V}>+</button></div>`);
+  assert.deepEqual(lines(p.read()), ['button|Decrease Passengers (12)', '/text|Passengers=12', 'button|Increase Passengers (12)']);
+  const key = p.at('Increase Passengers (12)').key;
+  p.document.querySelector('input').value = '13';
+  assert.equal(p.at('Increase Passengers (13)').key, key);
+});
+
+test('a switch drawn over a tick box that is not shown is that tick box', () => {
+  const toggle = (attrs, label) => `<div class="row" ${V}><span ${V}>${label}</span><label class="switch" data-ptr="1" ${V}><input type="checkbox" ${attrs}><span class="slider round" ${V}></span></label></div>`;
+  const p = made(toggle('checked', 'Beacon lights') + toggle('', 'Strobes') +
+    `<div ${V}><input type="checkbox" id="u" disabled><label for="u" ${V}>Use metric</label></div>`);
+  assert.deepEqual(lines(p.read()), ['/checkbox|Beacon lights=true', '/checkbox|Strobes=false', '/checkbox|Use metric=false [dim]']);
+  assert.equal(p.set('Strobes', 'true'), true);
+  assert.deepEqual(ticks(p), ['Beacon lights=true', 'Strobes=true', 'Use metric=false']);
+});
+
+test('a slider or number box a page draws itself is read with its value and set by its keys', () => {
+  const p = made(`<div ${V}><span ${V}>Volume</span><div role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40" tabindex="0" ${V}></div></div>` +
+    `<div role="spinbutton" aria-label="Crew" aria-valuenow="2" ${V}>2</div><div role="slider" aria-label="Deaf" aria-valuenow="5" ${V}></div>`);
+  const vol = p.document.querySelector('[role=slider]'), crew = p.document.querySelector('[role=spinbutton]');
+  vol.addEventListener('keydown', e => vol.setAttribute('aria-valuenow', Math.max(0, Math.min(100, +vol.getAttribute('aria-valuenow') + ({ ArrowRight: 5, ArrowLeft: -5 }[e.key] || 0)))));
+  crew.addEventListener('keydown', e => { const v = +crew.getAttribute('aria-valuenow') + ({ ArrowUp: 1, ArrowDown: -1 }[e.key] || 0); crew.setAttribute('aria-valuenow', v); crew.textContent = v; });
+  assert.deepEqual(lines(p.read()), ['/text|Volume (slider)=40', '/text|Crew=2', '/text|Deaf (slider)=5']);
+  const answer = (text, value) => p.A.answerSet(p.at(text).idx, value, p.window.__gel);
+  assert.equal(answer('Volume (slider)', '62'), 'set:60', 'its nearest step');
+  assert.equal(answer('Volume (slider)', '-10'), 'set:50');
+  assert.equal(answer('Volume (slider)', '400'), 'set:100');
+  assert.equal(answer('Crew', '4'), 'set:4');
+  assert.equal(answer('Deaf (slider)', '9'), 'refused', 'its keys do nothing');
+});
+
+test('a text a page lets the pilot edit in place is a text box', () => {
+  const p = made(`<div ${V}><span ${V}>Remarks</span><div contenteditable="true" ${V}>none</div></div>`);
+  let heard = 0;
+  p.document.querySelector('[contenteditable]').addEventListener('input', () => heard++);
+  assert.deepEqual(lines(p.read()), ['/text|Remarks=none']);
+  assert.equal(p.set('Remarks', 'late'), true);
+  assert.equal(heard, 1);
+  assert.equal(p.at('Remarks').value, 'late');
+});
+
+test('grouped choices say their group, and a list that takes several is one tick box per choice', () => {
+  const p = made(`<label ${V}>Runway <select ${V}><optgroup label="North"><option>09</option></optgroup><optgroup label="South"><option>09</option><option>27</option></optgroup></select></label>` +
+    `<label ${V}>Layers <select multiple ${V}><option selected>Wind</option><option>Rain</option></select></label>`);
+  const rwy = p.at('Runway');
+  assert.deepEqual([rwy.value, rwy.options], ['North: 09', ['North: 09', 'South: 09', 'South: 27']]);
+  assert.equal(p.set('Runway', 'South: 09'), true);
+  assert.equal(p.at('Runway').value, 'South: 09');
+  assert.deepEqual(ticks(p), ['Layers: Wind=true', 'Layers: Rain=false']);
+  assert.equal(p.set('Layers: Rain', 'true'), true);
+  assert.deepEqual(ticks(p), ['Layers: Wind=true', 'Layers: Rain=true']);
+});
+
+test('a message that comes up is an alert; the status lines a page opened with are lines that speak their change', () => {
+  const p = made(`<div ${V}><p role="status" ${V}>Ready</p><button ${V}>Save</button></div>`);
+  let status = p.at('Ready');
+  assert.deepEqual([status.kind, status.live], ['static', 'polite']);
+  const line = p.document.querySelector('p');
+  line.textContent = 'Working';
+  assert.equal(p.at('Working').key, status.key, 'the same line, so the change is spoken');
+  const toast = p.document.createElement('div');
+  toast.innerHTML = 'Preset saved';
+  for (const [a, v] of [['role', 'status'], ['data-vis', '1']]) toast.setAttribute(a, v);
+  line.parentNode.appendChild(toast);
+  assert.equal(p.at('Preset saved').kind, 'alert');
+  assert.equal(p.at('Preset saved').kind, 'alert', 'and stays the same alert while it shows');
+  toast.remove();
+  assert.ok(!p.read().some(e => e.text === 'Preset saved'));
+  assert.equal(made(`<div role="alert" ${V}>No connection</div>`).read()[0].kind, 'alert');
+});
+
+test('a message gone before the next read is still said, once', async () => {
+  const p = made(`<div ${V}><button ${V}>Save</button></div>`);
+  p.read();
+  const toast = p.document.createElement('div');
+  toast.setAttribute('role', 'alert');
+  toast.setAttribute('data-vis', '1');
+  toast.textContent = 'Could not save';
+  p.document.body.appendChild(toast);
+  await new Promise(r => setTimeout(r, 5));
+  toast.remove();
+  await new Promise(r => setTimeout(r, 5));
+  const said = p.read().filter(e => e.kind === 'alert');
+  assert.deepEqual(said.map(e => e.text), ['Could not save']);
+  assert.equal(p.read().filter(e => e.kind === 'alert')[0].key, said[0].key, 'the same one for the next reads');
+  p.A._gone.forEach(g => { g.until = 0; });
+  assert.ok(!p.read().some(e => e.kind === 'alert'));
 });

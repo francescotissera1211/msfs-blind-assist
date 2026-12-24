@@ -136,12 +136,18 @@
   // What hides an element: 0 nothing, 1 for good (no box, display:none), 2 its visibility or opacity.
   A.hiding = function (el) {
     if (!el || !el.getBoundingClientRect) return 0;
+    if (A.inClosedFold(el)) return 1;
     var r = el.getBoundingClientRect();
     if (r.width <= 0 && r.height <= 0) return 1;
     var st = A.styleOf(el);
     if (!st) return 0;
     if (st.display === 'none') return 1;
     return st.visibility === 'hidden' || st.opacity === '0' ? 2 : 0;
+  };
+  // What a closed <details> holds besides its <summary>.
+  A.inClosedFold = function (el) {
+    var p = el.parentElement;
+    return !!p && p.tagName === 'DETAILS' && !p.open && el.tagName !== 'SUMMARY';
   };
   // Not on screen now, whatever a hover would show: the answer for what asks about STATE (is this
   // list open, this popup up, this view the one shown), where a hover rule must never count.
@@ -150,7 +156,9 @@
   // hovering (the Flight Planner's "Clear Selected Facility", shown by ".atlas-nav-bar-facility:hover
   // .icon-button-close-facility { visibility: visible }") is on screen for the reader too.
   A.isHidden = function (el) {
-    var h = A.hiding(el);
+    var h = A.hiding(el), st;
+    // A tick box made see-through under a switch the page draws still takes the pilot's click.
+    if (h === 2 && A.isTick(el) && (st = A.styleOf(el)) && st.visibility !== 'hidden') return false;
     return h === 1 || (h === 2 && !A.hoverRevealed(el));
   };
 
@@ -720,6 +728,8 @@
     if (A.attr(el, 'aria-pressed') === 'true') add('on');
     if ((a = A.attr(el, 'aria-current')) && a !== 'false') add('current');
     if ((a = A.attr(el, 'aria-expanded')) === 'true') add('expanded'); else if (a === 'false') add('collapsed');
+    // The browser's own fold says it on the <details> around its <summary>.
+    else if (el.tagName === 'SUMMARY' && el.parentElement && el.parentElement.tagName === 'DETAILS') add(el.parentElement.open ? 'expanded' : 'collapsed');
     if (A.yes(el, 'data-active') || A.yes(el, 'data-selected')) add('selected');
     if (A.yes(el, 'data-on')) add('on');
     var t = A.tokens(el);
@@ -916,7 +926,7 @@
       var t = A.ownLabelText(lab, ctl);
       if (t) { A.claim(lab); return t; }
     }
-    return (A.isTick(ctl) ? A.switchRow(ctl) : A.labelFor(ctl)) || A.attr(ctl, 'title') || A.attr(ctl, 'placeholder') || '';
+    return (A.isTick(ctl) ? A.switchRow(ctl) : A.labelFor(ctl) || A.nameBeforePair(ctl)) || A.attr(ctl, 'title') || A.attr(ctl, 'placeholder') || '';
   };
   // A wrapping label's words, without the control and any <output> read-out ("Briefing volume" of
   // "Briefing volume [slider] 75%"), so the name does not change as the value does.
@@ -964,6 +974,7 @@
     // A slider is a control of its own only where no text box beside it takes its value; its bar
     // (which holds the mousedown) is part of it, never a control apart.
     if (A.hasClass(el, 'slider')) return !!el.querySelector('.slider-bar') && !A.sliderHasBox(el);
+    if (A.valueRole(el) || A.isEditable(el) || (t === 'LABEL' && A.tickOf(el))) return true;
     if (A.hasClass(el, 'slider-bar') || A.hasClass(el, 'slider-button') || A.hasClass(el, 'slider-rail') || A.hasClass(el, 'slider-track')) return false;
     return (A.isPressable(el) && !A.abbrevTip(el)) || !!A.valueBar(el);
   };
@@ -1481,12 +1492,75 @@
     }
     return long ? name + ' unit' : name;
   };
+  // A switch drawn over a tick box that is not shown (<label class="switch"> with its input at no size): the label is what
+  // a pilot clicks, the box is what holds the state. Null when the label has no such box; one shown is read by itself.
+  A.tickOf = function (lab) {
+    var id = lab.getAttribute('for'), inp = null;
+    if (id) inp = lab.ownerDocument.getElementById(id);
+    else { var all = lab.querySelectorAll('input, select, textarea'); if (all.length === 1) inp = all[0]; }
+    return inp && A.isTick(inp) && A.isHidden(inp) ? inp : null;
+  };
+  A.block('drawn-tick',
+    function (el) { return el.tagName === 'LABEL' && !!A.tickOf(el); },
+    function (el, els) {
+      var inp = A.tickOf(el), name = A.attr(inp, 'aria-label') || A.labelledBy(inp) || A.ownLabelText(el, inp), radio = /^radio$/i.test(inp.type);
+      if (inp.__simTabletTick === A._scrapeId) return;             // its other label was read
+      inp.__simTabletTick = A._scrapeId;
+      if (!name && inp.id) {                                       // a second label holds the words
+        var labs = inp.ownerDocument.getElementsByTagName('label');
+        for (var i = 0; i < labs.length && !name; i++) if (labs[i] !== el && labs[i].getAttribute('for') === inp.id) name = A.lineText(labs[i]);
+      }
+      els.push(A.el(inp, { controlType: 'checkbox', text: A.norm(name || A.switchRow(el) || (radio ? 'Option' : 'Checkbox')) + (radio ? ' (one of a group)' : ''),
+                           value: inp.checked ? 'true' : 'false', disabled: A.isDisabled(inp) }));
+    });
+
+  // A slider or a number box a page draws itself (role="slider", role="spinbutton"): its value is its ARIA's, and it is set
+  // as a pilot sets it from the keyboard, by its arrow keys (A.setByKeys).
+  A.valueRole = function (el) {
+    var r = el.tagName === 'INPUT' ? '' : A.attr(el, 'role');
+    return r === 'slider' || r === 'spinbutton' ? r : '';
+  };
+  A.roleValue = function (el) { return A.norm(A.attr(el, 'aria-valuetext') || A.attr(el, 'aria-valuenow') || A.lineText(el)); };
+  A.block('aria-value',
+    function (el) { return !!A.valueRole(el) && !A.hasCtl(el); },
+    function (el, els) {
+      var slider = A.valueRole(el) === 'slider', name = A.fieldName(el) || (slider ? 'Slider' : 'Number');
+      els.push(A.el(el, { controlType: 'text', text: name + (slider ? ' (slider)' : ''), value: A.roleValue(el), disabled: A.isDisabled(el),
+                          key: (slider ? 'slider:' : 'number:') + name }));
+    });
+  // Text a page lets be edited in place. One holding elements of its own (a formatted text) is read, never written: its page
+  // keeps its own copy of them.
+  A.isEditable = function (el) {
+    var c = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? null : A.attr(el, 'contenteditable');
+    return c !== null && c !== 'false';
+  };
+  A.block('editable',
+    function (el) { return A.isEditable(el) && !A.hasCtl(el); },
+    function (el, els) {
+      els.push(A.el(el, { controlType: 'text', text: A.fieldName(el) || 'Text', value: A.lineText(el),
+                          disabled: A.isDisabled(el) || !!el.querySelector('*:not(br)') }));
+    });
+
+  // A choice of a list by name, with its group's ("North: 09").
+  A.optText = function (o) {
+    var t = A.norm(o.textContent || o.label || o.value), g = o.parentElement;
+    g = g && g.tagName === 'OPTGROUP' ? A.norm(g.getAttribute('label')) : '';
+    return g ? g + ': ' + t : t;
+  };
   A.block('native-select',
     function (el) { return el.tagName === 'SELECT'; },
     function (el, els) {
       var opts = [], val = '';
+      if (el.multiple) {                                    // several at once: one tick box per choice
+        var many = A.fieldName(el) || 'Choice';
+        for (var j = 0; j < el.options.length; j++) {
+          var o = el.options[j];
+          els.push(A.el(o, { controlType: 'checkbox', text: many + ': ' + A.optText(o), value: o.selected ? 'true' : 'false', disabled: A.isDisabled(el) || A.isDisabled(o) }));
+        }
+        return;
+      }
       for (var i = 0; i < el.options.length; i++) {
-        var t = A.norm(el.options[i].textContent || el.options[i].label || el.options[i].value);
+        var t = A.optText(el.options[i]);
         opts.push(t);
         if (i === el.selectedIndex) val = t;
       }
@@ -1578,7 +1652,7 @@
     for (var i = 0; i < all.length; i++) {
       var n = all[i];
       if (n === el || el.contains(n) || A.isHidden(n)) continue;
-      if (/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) || A.hasClass(n, 'switch-container') || (A.switchValue(n) !== null && (A.isPressable(n) || A.attr(n, 'role') !== null))) return true;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === 'LABEL' && !n.contains(el) && A.tickOf(n)) || A.hasClass(n, 'switch-container') || (A.switchValue(n) !== null && (A.isPressable(n) || A.attr(n, 'role') !== null))) return true;
     }
     return false;
   };
@@ -1951,6 +2025,62 @@
     var other = A.lineText(far);
     return (up ? A.MINUS.test(other) : other === '+') ? A.lineText(by) : '';
   };
+  // A pair of buttons around one slider or box ("Less [bar] More", "Decrease Exposure [slider] Increase Exposure", "- [box] +"):
+  // { ctl, value } for either of them, or null. The two have to be a pair by their names, so "Play [slider] Mute" is none.
+  A.PAIRS = [[/^[-\u2212\u2013]$/, /^\+$/], [/^less$/i, /^more$/i], [/^decrease\b/i, /^increase\b/i], [/^(?:down|lower)$/i, /^(?:up|raise|higher)$/i]];
+  A.nextShown = function (el, way) { do el = el[way]; while (el && A.isHidden(el)); return el; };
+  A.isPair = function (a, b) {
+    for (var i = 0; i < A.PAIRS.length; i++) if (A.PAIRS[i][0].test(a) && A.PAIRS[i][1].test(b) || A.PAIRS[i][1].test(a) && A.PAIRS[i][0].test(b)) return true;
+    return false;
+  };
+  A.pressLabel = function (el) { return el && (A.isPressable(el) || A.ownPointer(el)) && !A.valueBar(el) ? A.buttonLabel(el) || '' : ''; };
+  // The one control in an element that holds a value: itself, or the only one inside it.
+  A.valueControl = function (el) {
+    function holds(n) {
+      return (n.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|image|file|hidden|password)$/i.test(n.type || '')) || !!A.valueRole(n) ||
+        !!A.valueBar(n) || (A.hasClass(n, 'slider') && !!n.querySelector('.slider-bar'));
+    }
+    if (!el) return null;
+    if (holds(el)) return el;
+    var all = el.getElementsByTagName('*'), found = null;
+    if (all.length > 12) return null;
+    for (var i = 0; i < all.length; i++) {
+      if (A.isHidden(all[i])) continue;
+      if (holds(all[i])) { if (found) return null; found = all[i]; }
+      else if (/^(BUTTON|SELECT|TEXTAREA)$/.test(all[i].tagName)) return null;
+    }
+    return found;
+  };
+  A.inPair = function (el, label) {
+    if (!/^(?:[-+\u2212\u2013]|less|more|decrease\b.*|increase\b.*|down|lower|up|raise|higher)$/i.test(label)) return null;
+    var ways = ['nextElementSibling', 'previousElementSibling'];
+    for (var i = 0; i < 2; i++) {
+      var ctl = A.nextShown(el, ways[i]), far = ctl && A.nextShown(ctl, ways[i]), one;
+      if (far && A.isPair(label, A.pressLabel(far)) && (one = A.valueControl(ctl))) return { ctl: one, value: A.shownValue(one) };
+    }
+    return null;
+  };
+  // The value a page shows for a slider or box: its read-out, the one <output> of its row, else what it holds.
+  A.shownValue = function (ctl) {
+    if (A.isSecret(ctl)) return '';
+    if (A.valueRole(ctl)) return A.roleValue(ctl);
+    if (ctl.tagName !== 'INPUT') { var ro = A.sliderReadout(ctl); return ro ? A.lineText(ro) : ''; }
+    for (var p = ctl.parentElement, up = 0; p && up < 3 && p !== A._view; p = p.parentElement, up++) {
+      if (p.querySelectorAll('input').length > 1) break;
+      var outs = p.querySelectorAll('output');
+      if (outs.length === 1 && !A.isHidden(outs[0]) && A.lineText(outs[0])) return A.lineText(outs[0]);
+      if (outs.length) break;
+    }
+    return A.norm(ctl.value);
+  };
+  // A box between such a pair takes the words before the pair as its name ("Passengers [-] [12] [+]").
+  A.nameBeforePair = function (ctl) {
+    for (var n = ctl, up = 0; n && up < 2; n = n.parentElement, up++) {
+      var a = A.nextShown(n, 'previousElementSibling'), b = A.nextShown(n, 'nextElementSibling');
+      if (a && b && A.isPair(A.pressLabel(a), A.pressLabel(b))) return A.labelFor(a);
+    }
+    return '';
+  };
   // The repeats are found by the button's NAME, without the state it shows, so a selected row's
   // button stays in its group; and only its text gains the row: its key stays 'button:<name>' (the
   // shell tells repeats apart by their order), so a row whose words change, or a press that changes
@@ -2049,6 +2179,81 @@
   A.originOf = function (src) { var m = /^([a-z][a-z0-9+.-]*:\/\/[^\/?#]+)/i.exec(src || ''); return m ? m[1].toLowerCase() : ''; };
   A.frameDoc = function (f) { try { var d = f.contentDocument; return d && d.body ? d : null; } catch (e) { return null; } };
 
+  // ---- messages (STAB-19) ----
+  // A page marks what a screen reader is to say by itself: role="alert" or aria-live="assertive", role="status" or "polite". An
+  // assertive one is an alert, spoken as it shows. A polite one that comes up while its page is being read (a toast) is one too;
+  // one the page opened with (a status line) stays a line, whose change the window's own live region speaks.
+  A.LIVE_SEL = '[role="alert"], [role="status"], [aria-live="polite"], [aria-live="assertive"]';
+  A.LIVE_MAX = 200;                                      // longer is a part of the page, never a message
+  A._lives = (window.__MSFSBA_SIM_TABLET && window.__MSFSBA_SIM_TABLET._lives) || 0;
+  A.liveOf = function (el) {
+    var r = A.attr(el, 'role'), l = A.attr(el, 'aria-live');
+    return l === 'off' ? '' : l === 'assertive' || r === 'alert' ? 'assertive' : l === 'polite' || r === 'status' ? 'polite' : '';
+  };
+  A.liveText = function (el) { return A.isHidden(el) ? '' : A.lineText(el); };
+  A.markLive = function (view) {
+    var same = A._liveView === view, all = view.querySelectorAll(A.LIVE_SEL);
+    A._liveView = view;
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i], t = A.liveText(el);
+      if (!t) el.__msfsbaToast = false;
+      else if (same && !el.__msfsbaLiveSaid) el.__msfsbaToast = true;
+      el.__msfsbaLiveSaid = t;
+      if (!el.__msfsbaLiveId) el.__msfsbaLiveId = ++A._lives;
+      if (t && t.length <= A.LIVE_MAX && !A.hasCtl(el)) for (var p = el; p && p !== view;) { p = p.parentElement; if (p) p.__simTabletHoldsLive = A._scrapeId; }
+    }
+  };
+  A.block('message',
+    function (el) { return !!A.liveOf(el) && !A.hasCtl(el) && !A.isControlEl(el) && !!el.__msfsbaLiveSaid && el.__msfsbaLiveSaid.length <= A.LIVE_MAX && !A.isClaimed(el); },
+    function (el, els) {
+      var alert = A.liveOf(el) === 'assertive' || el.__msfsbaToast;
+      els.push(A.el(el, { kind: alert ? 'alert' : 'static', live: alert ? 'assertive' : 'polite', text: el.__msfsbaLiveSaid, key: 'live:' + el.__msfsbaLiveId }));
+    });
+  // A message can come and go between two reads: each one that shows is noted as the page changes (A.onMutated), and one no read
+  // saw and that is gone by the next is listed as an alert for GONE_MS. One noted long before a read (the window was closed) is dropped.
+  A.GONE_MS = 3000;
+  A._came = [];
+  A._gone = [];
+  A.noteLive = function (el) {
+    for (; el && el.nodeType === 1; el = el.parentElement) {
+      if (!A.liveOf(el)) continue;
+      var t = A.liveText(el);
+      if (!t || t.length > A.LIVE_MAX || t === el.__msfsbaLiveSaid) return;
+      for (var i = 0; i < A._came.length; i++) if (A._came[i].el === el && A._came[i].text === t) return;
+      if (A._came.length < 20) A._came.push({ el: el, text: t, at: Date.now() });
+      return;
+    }
+  };
+  A.onMutated = function (records) {
+    A._dirty = true;
+    try {
+      for (var i = 0; i < records.length; i++) {
+        var r = records[i];
+        if (r.type === 'characterData') { A.noteLive(r.target.parentElement); continue; }
+        if (r.type !== 'childList' || !r.addedNodes.length) continue;
+        A.noteLive(r.target);
+        for (var j = 0; j < r.addedNodes.length; j++) {
+          var n = r.addedNodes[j];
+          if (n.nodeType !== 1) continue;
+          if (A.liveOf(n)) A.noteLive(n);
+          var inner = n.querySelectorAll(A.LIVE_SEL);
+          for (var k = 0; k < inner.length; k++) A.noteLive(inner[k]);
+        }
+      }
+    } catch (e) {}
+  };
+  A.addGone = function (els) {
+    var now = Date.now(), came = A._came, stay = [];
+    A._came = [];
+    for (var i = 0; i < came.length; i++) {
+      var c = came[i];
+      if (now - c.at <= A.GONE_MS && !(A.isLive(c.el) && A.liveText(c.el))) A._gone.push({ text: c.text, key: 'gone:' + (++A._lives), until: now + A.GONE_MS });
+    }
+    for (var g = 0; g < A._gone.length; g++) if (A._gone[g].until > now) stay.push(A._gone[g]);
+    A._gone = stay;
+    for (var s = 0; s < stay.length; s++) els.push(A.el(null, { kind: 'alert', live: 'assertive', text: stay[s].text, key: stay[s].key }));
+  };
+
   A.collect = function () {
     var els = [], bareOf = {};              // bareOf: a line's idx -> the bare text it is made of
     A._idx = 0;
@@ -2111,6 +2316,7 @@
     }
 
     var sink = els, walkingPopup = false;
+    if (view) A.markLive(view);
 
     function walk(el) {
       if (!el || el.nodeType !== 1) return;
@@ -2157,6 +2363,14 @@
           sink.push(A.button(el, (label === '+' ? 'Increase ' : 'Decrease ') + step, { key: 'button:' + label, announceChange: true }));
           return;
         }
+        // One of a pair around a slider or box says that value too, and a bare minus or plus what the box is.
+        var pair = A.inPair(el, label);
+        if (pair) {
+          var whose = label;
+          if (label === '+' || A.MINUS.test(label)) whose = A.norm((label === '+' ? 'Increase ' : 'Decrease ') + A.fieldName(pair.ctl));
+          sink.push(A.button(el, whose + (pair.value ? ' (' + pair.value + ')' : ''), { key: 'button:' + whose, announceChange: true }));
+          return;
+        }
         // A button that is only a value takes the label right before it ("APP" + "122.5": SayIntentions'
         // airport frequencies), which it then reads with itself.
         if (!/[A-Za-zÀ-ɏ]/.test(label)) {
@@ -2185,7 +2399,7 @@
         return;
       }
 
-      if (!A.hasCtl(el)) {
+      if (!A.hasCtl(el) && el.__simTabletHoldsLive !== A._scrapeId) {
         if (A.isOneLine(el) || A.isParagraph(el)) {
           var lt = A.lineText(el);
           // A panel title wrapped in a container still reads as the heading it is ("Route").
@@ -2312,6 +2526,7 @@
     els = kept;
 
     A.qualifyRepeats(els);
+    A.addGone(els);
 
     // The notification bell, when it has something.
     var count = efb ? root.querySelector('.status-bar .notification-count') : null;
@@ -2489,6 +2704,7 @@
       if (A._obs) { try { A._obs.disconnect(); } catch (e1) {} }
       try { els = A.withListeners(gel, A.collect); }
       finally { A.observeAll(); }
+      if (A._gone.length) A._dirty = true;                  // read again, so it leaves the list in time
       return JSON.stringify({ ok: true, page: page, elements: els });
     } catch (e) {
       return JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
@@ -2820,6 +3036,8 @@
     if (!ro) {                                              // a range of its travel
       if (signed && start === null) return false;           // "+5" from where? Not shown.
       A.dragSlider(el, signed ? start + want : want);
+      var at = A.ratioOf(el);
+      if (at !== null) A._landed = String(Math.round(at));
       return true;
     }
     function read() { return A.readoutNumber(A.lineText(ro)); }
@@ -2849,6 +3067,42 @@
       if ((v < want) === up) a = mid; else b = mid;
     }
     drag(best);
+    A._landed = A.lineText(ro);
+    return true;
+  };
+  // Set a slider or number box a page draws itself by its arrow keys, one step at a time, to the step nearest the number. Refused
+  // when the keys do not move it in the same tick. "+5" and "-5" as in A.setSliderNow.
+  A.pressKey = function (el, key, code) {
+    var ev = new ((el.ownerDocument.defaultView || window).KeyboardEvent)('keydown', { bubbles: true, cancelable: true });
+    try {
+      Object.defineProperty(ev, 'key', { value: key });
+      Object.defineProperty(ev, 'keyCode', { value: code });
+      Object.defineProperty(ev, 'which', { value: code });
+    } catch (e) {}
+    el.dispatchEvent(ev);
+  };
+  A.KEY_STEPS = 400;
+  A.setByKeys = function (el, text) {
+    function read() { var t = A.readoutNumber(A.attr(el, 'aria-valuetext')); return t === null ? A.readoutNumber(A.attr(el, 'aria-valuenow')) : t; }
+    function step(up) {
+      if (A.valueRole(el) === 'slider') A.pressKey(el, up ? 'ArrowRight' : 'ArrowLeft', up ? 39 : 37);
+      else A.pressKey(el, up ? 'ArrowUp' : 'ArrowDown', up ? 38 : 40);
+      return read();
+    }
+    var want = A.numberIn(text), now = read(), min = parseFloat(A.attr(el, 'aria-valuemin'));
+    if (want === null || now === null) return false;
+    if (/^\s*\+/.test(String(text)) || (/^\s*[-\u2212]/.test(String(text)) && min >= 0)) want = now + want;
+    var moved = false;
+    for (var i = 0; i < A.KEY_STEPS && now !== want; i++) {
+      var up = want > now, next = step(up);
+      if (next === null || next === now) break;             // its end, or keys that do nothing
+      moved = true;
+      if (Math.abs(next - want) > Math.abs(now - want)) { next = step(!up); now = next; break; }
+      if ((next > want) === up && next !== want) { now = next; break; }      // past it, and as near
+      now = next;
+    }
+    if (!moved && now !== want) return false;
+    A._landed = A.roleValue(el);
     return true;
   };
 
@@ -2857,6 +3111,13 @@
     A._pressing = true;                           // its slider drags are the reader's, not the pilot's
     try { return A.withListeners(gel, function () { A.pumpIfStalled(true); return A.setValueNow(idx, text); }); }
     finally { A._pressing = was; }
+  };
+  // The same, answered for the window: "set", "set:" and the value the control then showed where a slider or a number box may land
+  // off the one typed, or "refused".
+  A.answerSet = function (idx, text, gel) {
+    A._landed = '';
+    try { if (!A.setValue(idx, text, gel)) return 'refused'; } catch (e) { return 'refused'; }
+    return 'set' + (A._landed ? ':' + A._landed : '');
   };
   // The OS's own text boxes take 'input' alone (STAB-1): the TextBox component and the Flight
   // Planner's route box. A page's own box also commits on 'change'.
@@ -2912,18 +3173,41 @@
       }
       if (el.tagName === 'SELECT') {
         for (var o = 0; o < el.options.length; o++) {
-          var ot = A.norm(el.options[o].textContent || el.options[o].label || el.options[o].value);
+          var ot = A.optText(el.options[o]);
           if (ot.toLowerCase() !== A.norm(want).toLowerCase() && el.options[o].value !== want) continue;
           if (el.options[o].disabled) return false;
           var ss = null;
           try { ss = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set; } catch (e3) {}
-          if (ss) ss.call(el, el.options[o].value); else el.selectedIndex = o;
+          if (ss) ss.call(el, el.options[o].value);
+          if (el.selectedIndex !== o) el.selectedIndex = o;       // two choices of one value ("09" in two groups)
           A.fire(el, 'input');
           A.fire(el, 'change');
           A._dirty = true;
           return true;
         }
         return false;
+      }
+      if (el.tagName === 'OPTION') {                       // one of a list that takes several
+        if (el.selected !== on) {
+          el.selected = on;
+          for (var sl = el.parentElement; sl && sl.tagName !== 'SELECT';) sl = sl.parentElement;
+          if (sl) { A.fire(sl, 'input'); A.fire(sl, 'change'); }
+          A._dirty = true;
+        }
+        return true;
+      }
+      if (A.valueRole(el)) {
+        var byKeys = A.setByKeys(el, want);
+        A._dirty = true;
+        A.releaseKeyboard();
+        return byKeys;
+      }
+      if (A.isEditable(el)) {
+        if (el.querySelector('*:not(br)')) return false;
+        el.textContent = want;
+        A.fire(el, 'input');
+        A._dirty = true;
+        return true;
       }
       if (el.tagName === 'INPUT') {
         var ty = (el.type || 'text').toLowerCase();
@@ -2941,7 +3225,17 @@
           if (n === null) return false;
           A.typeInto(el, String(n), true);
           A._dirty = true;
+          A._landed = String(el.value);
           return true;
+        }
+        // A number, date or time box empties itself of what is none: refused, and nothing is told to the page.
+        if (ty === 'number' && /^\s*[-+]?\d+,\d+\s*$/.test(want)) want = want.replace(',', '.');
+        if (ty === 'number' || A.DATE_HINT[ty]) {
+          if (ty === 'number') want = A.norm(want).replace(/^\+/, '');
+          var probe = el.ownerDocument.createElement('input');
+          probe.type = ty;
+          probe.value = want;
+          if (A.norm(want) && !probe.value) return false;
         }
       }
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
@@ -3202,7 +3496,7 @@
   } catch (e) {}
 
   try {
-    var obs = new MutationObserver(A._markDirty);
+    var obs = new MutationObserver(A.onMutated);
     // A frame installed before its body exists is watched from the first scrape on (A.observeAll).
     if (A.root()) obs.observe(A.root(), A.OBSERVER_OPTS);
     A._obs = obs;

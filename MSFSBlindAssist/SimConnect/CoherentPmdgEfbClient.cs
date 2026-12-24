@@ -131,6 +131,12 @@ namespace MSFSBlindAssist.SimConnect
         /// <summary>Hand the agent the debugger's getEventListeners (sim tablet only, <see cref="ListenerArg"/>).</summary>
         private readonly bool _listenerApi;
 
+        /// <summary>The agent answers each set with whether the page took it (its <c>answerSet</c>), and the window hears it
+        /// (<see cref="SetAnswerType"/>): the sim tablet only. The other agents answer otherwise: the PMDG's gives notes for a log
+        /// ("OK:…", "OPENED_RETRY"), the MD-11's says true of a stepper it is still walking, the A350's three put their results on the page
+        /// themselves, and the toolbar panels' refusals are notices of their own (CoherentSimToolbarClient).</summary>
+        internal bool AnswersSets { get; }
+
         /// <summary>
         /// A frame element's idx in the merged list is <c>slot * FrameIdxBase + its own idx</c>, slot
         /// 1 for the first frame marker: far above any idx the main page stamps (the SimBrief action is
@@ -224,8 +230,9 @@ namespace MSFSBlindAssist.SimConnect
 
         private CoherentPmdgEfbClient(string titleNeedle, string agentFile, string agentGlobal, string? side,
             string sideProbe = PmdgSideProbe, bool withholdPageErrors = false, int? pageId = null,
-            bool readFrames = false, bool listenerApi = false)
+            bool readFrames = false, bool listenerApi = false, bool answersSets = false)
         {
+            AnswersSets = answersSets;
             _withholdPageErrors = withholdPageErrors;
             _sideProbe = sideProbe;
             _titleNeedle = titleNeedle;
@@ -291,7 +298,8 @@ namespace MSFSBlindAssist.SimConnect
         /// origin are read in that frame's own context (<see cref="_readFrames"/>).
         /// </summary>
         public static CoherentPmdgEfbClient ForSimTablet()
-            => new("Electronic Flight Bag", "coherent-sim-tablet-agent.js", "__MSFSBA_SIM_TABLET", side: null, readFrames: true, listenerApi: true);
+            => new("Electronic Flight Bag", "coherent-sim-tablet-agent.js", "__MSFSBA_SIM_TABLET", side: null, readFrames: true, listenerApi: true,
+                answersSets: true);
 
         /// <summary>
         /// One open MSFS 2024 toolbar panel (Weather, Camera, Communication, Custom Toolbar): a
@@ -442,14 +450,22 @@ namespace MSFSBlindAssist.SimConnect
         public void EnqueueCommand(string command, Dictionary<string, string>? payload = null)
         {
             string? expr = BuildCommandExpression(command, payload, out int? contextId);
-            if (expr == null) return;
+            if (expr == null)
+            {
+                // Nothing to send it to: the frame its item came from has left the page.
+                if (command == "set_element_value") TakeSetAnswer(payload, "refused");
+                return;
+            }
             // A press or a typed value waits its turn for the socket; a page withheld meanwhile (the tablet gone off or hidden) drops
             // it there, so it is never sent later to a page nobody sees.
             Func<bool>? sendOnlyIf = command is "click_display_element" or "set_element_value" ? PageCommandMayGo : null;
             _ = Task.Run(async () =>
             {
-                try { TakeCommandAnswer(command, await EvalAsync(expr, _cts?.Token ?? CancellationToken.None, sendOnlyIf, contextId)); }
+                string answer = "";
+                try { answer = await EvalAsync(expr, _cts?.Token ?? CancellationToken.None, sendOnlyIf, contextId); }
                 catch { /* a dropped command self-heals on the next poll */ }
+                TakeCommandAnswer(command, answer);
+                if (command == "set_element_value") TakeSetAnswer(payload, answer);
             });
         }
 
@@ -466,6 +482,28 @@ namespace MSFSBlindAssist.SimConnect
             _lastElementsHash = "";
             _forceNextPush = true;
             Raise(StalePressType, new Dictionary<string, string> { ["command"] = command });
+        }
+
+        /// <summary>The state push that carries the answer to one set, from a client that <see cref="AnswersSets"/>: its
+        /// <c>ticket</c>, its <c>outcome</c> (<see cref="SetTaken"/>, <see cref="SetRefused"/>, or <see cref="SetUnknown"/> when no answer
+        /// came), and <c>landed</c>, the value the control then showed, where the agent tells it.</summary>
+        internal const string SetAnswerType = "efb_set_answer";
+        internal const string SetTaken = "taken", SetRefused = "refused", SetUnknown = "unknown";
+
+        /// <summary>The agent's answer to a set: "set", "set:" and the value landed on, or "refused"; anything else is no answer. The
+        /// window is told, and after a set the page did not take it gets the page as it is. Internal for the tests.</summary>
+        internal void TakeSetAnswer(Dictionary<string, string>? payload, string answer)
+        {
+            if (!AnswersSets || _disposed || payload == null || !payload.TryGetValue("ticket", out string? ticket)) return;
+            bool taken = answer == "set" || answer.StartsWith("set:", StringComparison.Ordinal);
+            if (!taken) { _lastElementsHash = ""; _forceNextPush = true; }
+            var data = new Dictionary<string, string>
+            {
+                ["ticket"] = ticket,
+                ["outcome"] = taken ? SetTaken : answer == "refused" ? SetRefused : SetUnknown,
+            };
+            if (taken && answer.Length > 4) data["landed"] = answer[4..];
+            Raise(SetAnswerType, data);
         }
 
         /// <summary>Whether a press or a typed value may go to the page now: not while the gate withholds it. Asked when the command
@@ -532,7 +570,7 @@ namespace MSFSBlindAssist.SimConnect
                     bool secret = payload != null && payload.TryGetValue("secret", out var s) && s == "true";
                     string more = _listenerApi ? "," + ListenerArg
                         : key != null ? (secret ? ",true," : ",false,") + JsStr(key) : secret ? ",true" : "";
-                    return $"window.{_agentGlobal} && {_agentGlobal}.setValue({local},{JsStr(Val())}{more})";
+                    return $"window.{_agentGlobal} && {_agentGlobal}.{(AnswersSets ? "answerSet" : "setValue")}({local},{JsStr(Val())}{more})";
                 }
                 default:
                     return null;
@@ -1281,6 +1319,14 @@ namespace MSFSBlindAssist.SimConnect
             return els;
         }
 
+        internal const string NestedFrameLine = "This part of the app is a page inside its page, which cannot be read.";
+        private static bool IsPartOfPage(string? size)
+        {
+            var p = (size ?? "").Split('x');
+            static int N(string s) => int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0;
+            return p.Length == 2 && N(p[0]) >= 40 && N(p[1]) >= 40;
+        }
+
         /// <summary>
         /// Is a frame window's "WxH" the marker's "WxH", within a border's few pixels? Never for a 0 by 0
         /// frame: every hidden app's frame is that size.
@@ -1321,7 +1367,8 @@ namespace MSFSBlindAssist.SimConnect
         /// The page's elements with each frame marker replaced by that frame's elements (keyed by the
         /// marker's slot, 1 for the first), their idx moved to the slot (<see cref="FrameIdxBase"/>), and
         /// <paramref name="slots"/> naming the context each slot was read from. A frame that cannot be read
-        /// yet leaves one line saying so. A frame inside a frame is not read: its marker is dropped.
+        /// yet leaves one line saying so. A frame inside a frame is not read, which a line says where it stands, unless it is
+        /// too small to show anything (a page's hidden helper).
         /// </summary>
         internal static List<ScrapeElement> SpliceFrames(List<ScrapeElement> page,
             IReadOnlyDictionary<int, (int ContextId, List<ScrapeElement> Elements)?> frames, out Dictionary<int, int> slots)
@@ -1342,7 +1389,11 @@ namespace MSFSBlindAssist.SimConnect
                 slots[slot] = frame.Value.ContextId;
                 foreach (var fe in frame.Value.Elements)
                 {
-                    if (fe.kind == "frame") continue;
+                    if (fe.kind == "frame")
+                    {
+                        if (IsPartOfPage(fe.text)) merged.Add(new ScrapeElement { idx = slot * FrameIdxBase + fe.idx, kind = "static", text = NestedFrameLine });
+                        continue;
+                    }
                     var copy = fe.Clone();
                     copy.idx = slot * FrameIdxBase + fe.idx;
                     merged.Add(copy);
