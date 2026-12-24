@@ -221,6 +221,7 @@ public class SceneryPackageCensusTests : IDisposable
             .Select(i => (10 + i % 200 * 0.01, 20 + i / 200 * 0.01, 0.0, Guid.NewGuid())).ToArray();
         File.WriteAllBytes(Path.Combine(pack, "scenery", "a.bgl"), BglPlacementReaderTests.BuildBgl(everywhere));
         File.WriteAllBytes(Path.Combine(pack, "scenery", "z.bgl"), [1, 2, 3]);
+        using var held = new FileStream(Path.Combine(pack, "scenery", "z.bgl"), FileMode.Open, FileAccess.Read, FileShare.None);
         string cache = Path.Combine(_root, "cacheRest");
 
         Assert.EndsWith("airport", Assert.Single(new SceneryPackageCensus(cache).Locate(Community, Katl, out bool incomplete)));

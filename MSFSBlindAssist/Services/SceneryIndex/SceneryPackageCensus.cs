@@ -212,7 +212,6 @@ public sealed class SceneryPackageCensus
         {
             var walk = SceneryPackageDisk.WalkBgls(dir, $"census: {leaf}", stream =>
             {
-                if (worldwide) return true;                     // the answer is known: the other files are not read
                 var placements = BglPlacementReader.Read(stream, out bool readToTheEnd);
                 foreach (var p in placements)
                 {
@@ -226,7 +225,7 @@ public sealed class SceneryPackageCensus
                     Log.Info("SceneryIndex", $"census: {leaf}: over {MaxCells} cells, a world-wide pack, not counted at any airport");
                 }
                 return readToTheEnd || worldwide;
-            });
+            }, () => worldwide);                                // the answer is known: the other files are not opened
             // Every file found is not every file the package has.
             int unfinished = SceneryPackageDisk.UnfinishedLayoutFiles(dir, walk);
             if (unfinished > 0)
