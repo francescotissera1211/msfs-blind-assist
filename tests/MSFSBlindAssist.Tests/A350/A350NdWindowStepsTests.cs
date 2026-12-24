@@ -458,4 +458,68 @@ public class A350NdWindowStepsTests
         Assert.Empty(rig.Sent);
         Assert.Empty(rig.Turned);
     }
+
+    private static MSFSBlindAssist.Forms.DisplayListBox ListOf(Rig rig) => rig.Window.Controls.OfType<MSFSBlindAssist.Forms.DisplayListBox>().Single();
+
+    private static async Task EnterOn(Rig rig, string row)
+    {
+        var list = ListOf(rig);
+        list.SelectedIndex = list.Items.Cast<object>().Select(i => i.ToString()!).ToList().FindIndex(i => i.StartsWith(row, StringComparison.Ordinal));
+        Assert.True(list.SelectedIndex >= 0, row);
+        await rig.Run("ActivateAsync");
+    }
+
+    // A point's menu goes with a click beside it, and on the airport map that same click opens the map's own menu there, which the next
+    // one closes (the module's ND::DrawNDInstance and OANSDisplayRenderer::handleContextMenuClick, 2.0.0).
+    [Fact]
+    public async Task Close_menu_clicks_beside_it_until_none_is_left()
+    {
+        using var rig = new Rig { Knobs = { [false] = 0 } };
+        var mapMenu = Nd("v2_nd_map_menu");
+        var items = A350NdPage.Read(mapMenu).Where(l => l.Kind == "menu").Select(l => l.Spoken.Split(',')[0]).ToList();
+        var noMenu = mapMenu with { Texts = mapMenu.Texts.Select(t => items.Contains(t.Text) && t.Y < 765 ? t with { Text = " " } : t).ToList() };
+        rig.Draw = r => r.Clicks.Count switch { 1 => Nd("v2_nd_wpt_menu"), 2 => mapMenu, _ => noMenu };
+        await rig.Window.RefreshAsync(false);
+        int opening = rig.Speech.All.Count;   // the tab that is up
+        await EnterOn(rig, "Stand B2");
+        Assert.Equal("Menu of OMDB30R, green", ListOf(rig).SelectedItem!.ToString());
+        Assert.Equal(new[] { "DELETE *", "DATA", "Close menu", "MAP DATA tab" }, ListOf(rig).Items.Cast<object>().Skip(3).Take(4).Select(i => i.ToString()));
+
+        var seen = new List<string>();
+        rig.AtWait = () => seen.Add(ListOf(rig).SelectedItem!.ToString()!);
+        await EnterOn(rig, "Close menu");
+        Assert.Equal(3, rig.Clicks.Count);
+        Assert.All(seen, s => Assert.Equal("Close menu", s));   // the menu that comes and goes meanwhile is never landed on
+        Assert.StartsWith("Stand B2,", ListOf(rig).SelectedItem!.ToString());
+        Assert.Empty(rig.Speech.All.Skip(opening));
+        // Each click on the map, clear of the open function panel, of the menu it closes and of every name.
+        Assert.All(rig.Clicks.Skip(1), c => Assert.True(c.Y < 740 && c.X is > 0 and < 836, $"{c}"));
+        Assert.False(rig.Clicks[1] is { X: > 350 and < 690, Y: > 380 and < 600 }, $"{rig.Clicks[1]}");
+        Assert.False(rig.Clicks[2] is { X: > 330 and < 660, Y: > 340 and < 710 }, $"{rig.Clicks[2]}");
+        Assert.All(rig.Clicks.Skip(1), c => Assert.DoesNotContain(Nd("v2_nd_cross_flag").Texts, t => Math.Abs(t.X - c.X) < 30 && Math.Abs(t.Y - c.Y) < 30));
+    }
+
+    [Fact]
+    public async Task A_menu_that_stays_open_is_said()
+    {
+        using var rig = new Rig { Knobs = { [false] = 0 } };
+        rig.Draw = _ => Nd("v2_nd_after_menu");
+        await rig.Window.RefreshAsync(false);
+        await EnterOn(rig, "Close menu");
+        Assert.InRange(rig.Clicks.Count, 2, 4);
+        Assert.Equal(rig.Clicks.Count, rig.Clicks.Distinct().Count());   // never the same point twice
+        Assert.Equal("The menu is still open", Assert.Single(rig.Speech.Interrupts));
+    }
+
+    // The function panel's list closes with the button that opened it: no row of the window's own there, nor with no menu open.
+    [Theory]
+    [InlineData("v2_nd_mapdata_rwy_list")]
+    [InlineData("v2_nd_cross_flag")]
+    public async Task Only_a_menu_on_the_map_has_a_close_row(string fixture)
+    {
+        using var rig = new Rig { Knobs = { [false] = 0 } };
+        rig.Draw = _ => Nd(fixture);
+        await rig.Window.RefreshAsync(false);
+        Assert.DoesNotContain("Close menu", ListOf(rig).Items.Cast<object>().Select(i => i.ToString()));
+    }
 }
