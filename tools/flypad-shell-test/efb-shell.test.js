@@ -416,6 +416,27 @@ test('with focus following, a dialog that replaces the page still gives focus ba
   assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('CREATE SAVE NOW'), 'focus did not come back to the opener');
 });
 
+// A value the tablet or the FAP refused is told in a line for a few seconds (set-not-taken:). It is no question: it neither takes the
+// focus nor counts as a dialog that stood before the press.
+test('with focus following, a refusal line moves no focus, and a dialog opened beside it still gives focus back', (t) => {
+  const s = loadShell(t);
+  const refused = { idx: 0, kind: 'alert', controlType: '', text: 'Load ZFW was not set', clickable: false, level: 0, live: 'assertive', disabled: false, key: 'set-not-taken:ZFW' };
+  const page = [btn(1, 'Back'), btn(2, 'Load'), btn(3, 'CREATE SAVE NOW')];
+  follow(s, 'Autosave', page);
+  const load = s.buttonByLabel('Load');
+  load.focus(); load.click();
+  follow(s, 'Autosave', [refused].concat(page));
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Load'), 'the refusal line took the focus');
+  const create = s.buttonByLabel('CREATE SAVE NOW');
+  create.focus(); create.click();
+  follow(s, 'Autosave', [dialogItem(1, 'Create New Save'), btn(2, 'Cancel'), btn(4, 'Create Save')]);
+  const cancel = s.buttonByLabel('Cancel');
+  assert.strictEqual(s.window.document.activeElement, cancel);
+  cancel.click();
+  follow(s, 'Autosave', page);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('CREATE SAVE NOW'), 'focus did not come back to the opener');
+});
+
 // Plan 27 Task 11 (D11, D6, D4): only the OIS agent emits the 'ois-' keys and 'jump', so the FAP's windows are unchanged.
 const popup = (text, key) => ({ idx: 0, kind: 'alert', controlType: '', text, clickable: false, level: 0, live: 'assertive', disabled: false, key });
 const nodeByIdx = (s, idx) => s.window.document.querySelector('#list [data-idx="' + idx + '"]');

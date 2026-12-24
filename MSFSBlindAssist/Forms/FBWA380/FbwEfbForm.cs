@@ -2010,8 +2010,9 @@ public class FbwEfbForm : Form
   // Keyed in-place reconciliation (adopted from Gus's A32NX flyPad). Reusing nodes
   // instead of wiping innerHTML is what stops NVDA's browse cursor resetting to the
   // top on every poll. Full teardown happens ONLY on a real page change.
-  // A toast, a result or a warning line the OIS shows (ois-toast:, ois-result:, ois-warning:) is read where it stands and never takes the focus.
-  function passive(node) { return /\|k:ois-(toast|result|warning):/.test(node.getAttribute('data-key') || ''); }
+  // A toast, a result or a warning line the OIS shows (ois-toast:, ois-result:, ois-warning:) is read where it stands and never takes the
+  // focus; nor does the line saying a value was refused (set-not-taken:).
+  function passive(node) { return /\|k:(ois-(toast|result|warning)|set-not-taken):/.test(node.getAttribute('data-key') || ''); }
   // A panel the OIS opens over its page (ois-panel:, its title: AIRPORT / RUNWAY, AIRPORT MANAGEMENT, CLIPS MANAGER): read first, so
   // it stood above the button pressed and nothing said it had opened; closed, the focus fell on any control (flown 2026-12-23).
   function panel(node) { return /\|k:ois-panel:/.test(node.getAttribute('data-key') || ''); }
