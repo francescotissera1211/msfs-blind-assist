@@ -129,4 +129,50 @@ public class GroundTrafficMonitorHeadlessTests
         h.Tick(3);
         Assert.Contains(h.Said.All, m => m.StartsWith("Slow down"));
     }
+
+    // Live 2026-12-24 in active pause: "Move up. 35 metres to the traffic ahead." at 12:47:15, 12:47:36 and 12:47:57. The
+    // aircraft could not move up. Not spoken means not latched and not counted: due after the pause, it is said then.
+    [Fact]
+    public void Paused_no_reminder_is_repeated_and_what_still_holds_is_said_after()
+    {
+        bool paused = false;
+        var h = Monitor(East(2000), 2000, ownEastM: 0, ownGs: 0);
+        h.Monitor.PausedCheck = () => paused;
+        var leader = Ac(1, 90, 0, 0, "British Airways", "BAW1");
+        h.Sim.Traffic.Add(leader);
+        h.Tick(6);
+        for (int s = 1; s <= 8; s++) { leader.GroundSpeedKnots = 10; leader.Longitude = (90 + 5 * s) * M; h.Tick(); }
+        Assert.Contains(h.Said.All, m => m.EndsWith("ahead is moving."));
+
+        paused = true;
+        h.Said.All.Clear();
+        h.Tick(90);
+        Assert.Empty(h.Said.All);
+
+        paused = false;
+        h.Tick(3);
+        Assert.Contains(h.Said.All, m => m.StartsWith("Move up."));
+    }
+
+    // The pilot's own request is answered while paused, once; the changes after it wait.
+    [Fact]
+    public void Paused_the_answer_to_the_pilots_own_request_is_still_said()
+    {
+        bool paused = true;
+        var h = Monitor(East(2000), null, ownEastM: 0, ownGs: 0, departure: false);
+        h.Monitor.PausedCheck = () => paused;
+        var asked = Ac(1, 200, 0, 10, "British Airways", "BAW1");
+        h.Sim.Traffic.Add(asked);
+        Assert.Null(h.Monitor.WatchUntilPassed(1, "BAW1"));
+        h.Tick(6);
+        Assert.StartsWith("Watching ", Assert.Single(h.Said.All));
+
+        asked.GroundSpeedKnots = 0;
+        h.Tick(12);
+        Assert.Single(h.Said.All);
+
+        paused = false;
+        h.Tick(6);
+        Assert.Contains(h.Said.All, m => m.Contains("has stopped"));
+    }
 }
