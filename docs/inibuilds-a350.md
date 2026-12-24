@@ -144,6 +144,10 @@ A navaid's ident reads "Navaid MIN, cyan", on a line of its own, where its symbo
 16.08 px across, its middle 12.5 px left of and 13.5 px above the ident). In about one recording in twelve of 2026-12-24 the
 ND's shapes are recorded away from its texts; the symbol proves nothing there and the ident reads bare, still alone.
 
+MSA or MORA reads with its figure (`A350GroundDisplays.ReadNd`): "MORA: 2500 feet, magenta". Above the vertical display's
+range the name stands over its top edge (y 768) with the figure 51 px under it. Low down the scale goes below sea level:
+"Vertical display altitudes: 2000 1000 0 -1000, white".
+
 BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
 rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
 480, 290, 140.

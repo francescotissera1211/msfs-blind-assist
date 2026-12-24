@@ -292,8 +292,9 @@ public static class A350GroundDisplays
         var distances = cells.Where(c => !used.Contains(c) && IsVerticalRangeLabel(c.Text, c.Colour, c.Y)).OrderBy(c => c.X).ToList();
         Field("Vertical display range", c => IsVerticalRangeLabel(c.Text, c.Colour, c.Y));
         // The labels run up to the range line and past it (the top one at y 799 on the stand at VCBI, 2026-10-28; y 773 at FL300, 2026-10-30).
+        // Low down the scale goes below sea level: "-1000" under "0" (OTHH's approach, 2026-12-24).
         var altitudes = cells.Where(c => !used.Contains(c) && c.X is >= 90 and < 150 && (c.Y >= 810 || c.Y >= 770 && c.Colour == "white")
-            && Number(c) && Untransformed(c)).OrderBy(c => c.Y).ToList();
+            && (Number(c) || VerticalScales.BelowSeaLevel.IsMatch(c.Text)) && Untransformed(c)).OrderBy(c => c.Y).ToList();
         if (altitudes.Count > 0)
         {
             used.UnionWith(altitudes);
@@ -312,8 +313,12 @@ public static class A350GroundDisplays
         // lies (y 792 on the stand at VCBI, 874 at OMDB, 905 on the arrival, live 2026-10-30), never a waypoint's; under the display, with
         // no line, its figure in its colour just above its name ("3" and "8"), or just under it low down. The line comes first and the
         // figure keeps to the name's colour: a runway's ident by the name ("22", white) or a constraint ("500", green) is no figure of its.
-        foreach (var name in cells.Where(c => !used.Contains(c) && c.Text is "MSA" or "MORA" && c.Y >= 770).ToList())
+        // Above the display's range the name stands over its top edge, at whole pixels (y 768), its figure 51 px under it ("2" and "5",
+        // the approach to OTHH, 2026-12-24).
+        bool OverTop(DrawnCell c) => c.Y is >= 760 and < 770 && Untransformed(c);
+        foreach (var name in cells.Where(c => !used.Contains(c) && c.Text is "MSA" or "MORA" && (c.Y >= 770 || OverTop(c))).ToList())
         {
+            float under = OverTop(name) ? 55 : 40;
             used.Add(name);
             var line = scales == null ? null : (capture.Shapes ?? Array.Empty<DrawnShape>()).FirstOrDefault(s => s.Kind == "stroke" && s.X1 - s.X0 >= VerticalScales.MinLinePixels
                 && s.Y1 - s.Y0 <= VerticalScales.MaxLineHeight && s.X0 <= name.X && s.X1 >= name.X && Math.Abs((s.Y0 + s.Y1) / 2 - name.Y) <= 20
@@ -324,7 +329,7 @@ public static class A350GroundDisplays
                 continue;
             }
             var value = cells.Where(c => !used.Contains(c) && c.Colour == name.Colour && c.Text.Length > 0 && c.Text.All(char.IsDigit)
-                && Math.Abs(name.Y - c.Y) is > 0 and <= 40 && Math.Abs(c.X - name.X) <= 50).OrderBy(c => c.X).ToList();
+                && c.Y != name.Y && c.Y - name.Y >= -40 && c.Y - name.Y <= under && Math.Abs(c.X - name.X) <= 50).OrderBy(c => c.X).ToList();
             used.UnionWith(value);
             // The figure is in hundreds of feet: OMDB's MSA "38" under a 4500 to 6000 ft scale, "about 3800 feet" from its line on the
             // ground; VCBI's MORA "16" drawn as no line on a 15000 to 30000 ft one (plan 24's flight, 2026-11-03).
@@ -448,6 +453,9 @@ public static class A350GroundDisplays
 
         /// <summary>A runway's ident under the airport's name: "22", "12L".</summary>
         internal static readonly System.Text.RegularExpressions.Regex RunwayIdent = new(@"^\d{2}[LCR]?$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>An altitude label under sea level: "-1000". A traffic's "-02" has two digits.</summary>
+        internal static readonly System.Text.RegularExpressions.Regex BelowSeaLevel = new(@"^-\d{3,}$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         /// <summary>The runway under its label: the left end of its two white lines and their middle, the field's height (live on the
         /// stand at VCBI, 2026-10-28: the name 10.5 px right of their left end, the ident 8.5 px over the upper line, the lines 10 px
