@@ -1255,17 +1255,19 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     // event_base + N numberings — so a surviving 777 window can actuate an arbitrary
     // wrong control on a loaded 737 (and renders the new aircraft's CDA data under the
     // old aircraft's labels). The refresh timers keep ticking too.
-    private readonly Dictionary<Type, System.Windows.Forms.Form> _trackedWindows = new();
+    private readonly Dictionary<(Type Type, string? Key), System.Windows.Forms.Form> _trackedWindows = new();
 
-    protected void ShowTrackedWindow<T>(Func<T> factory, Action<T> show) where T : System.Windows.Forms.Form
+    // key: which window of a type that serves several (the A350's four FCU value windows). Without it an open altitude window came
+    // forward for the heading key, and a heading typed there was set as an altitude (flown 2026-12-24: 175 became 200 ft).
+    protected void ShowTrackedWindow<T>(Func<T> factory, Action<T> show, string? key = null) where T : System.Windows.Forms.Form
     {
-        if (_trackedWindows.TryGetValue(typeof(T), out var existing) && !existing.IsDisposed) { show((T)existing); return; }
+        if (_trackedWindows.TryGetValue((typeof(T), key), out var existing) && !existing.IsDisposed) { show((T)existing); return; }
         var form = factory();
-        _trackedWindows[typeof(T)] = form;
+        _trackedWindows[(typeof(T), key)] = form;
         form.FormClosed += (s, _) =>
         {
-            if (_trackedWindows.TryGetValue(typeof(T), out var cur) && ReferenceEquals(cur, s))
-                _trackedWindows.Remove(typeof(T));
+            if (_trackedWindows.TryGetValue((typeof(T), key), out var cur) && ReferenceEquals(cur, s))
+                _trackedWindows.Remove((typeof(T), key));
         };
         show(form);
     }

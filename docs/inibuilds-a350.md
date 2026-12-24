@@ -241,6 +241,8 @@ title.
   - ATC COM's REQUEST page reads a request's form first, then its menu of requests (`FormBeforeItsMenu`); the two were mixed row
     by row.
   - D-ATIS: "TA’IF" is no torn text (`A350MfdPage.AsDrawn`).
+  - The four FCU value windows are tracked apart (`ShowTrackedWindow`'s key). With the altitude window left open, the heading key
+    brought that one forward and a heading typed there, 175, became an altitude of 200 ft.
 - The **mailbox** is drawn by the center upper unit's SD display, own y 0 to 270; its keys SEND (637, 9), CANCEL (637, 61),
   PRINT (29, 163). Its window is Input Ctrl+Shift+D. Its lines are said without colours (`A350Mailbox.Said`, [A350-37]);
   the reader (`A350Mailbox.Read`) keeps them.

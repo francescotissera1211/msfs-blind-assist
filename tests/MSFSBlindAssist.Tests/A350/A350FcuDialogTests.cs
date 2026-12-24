@@ -18,6 +18,28 @@ public class A350FcuDialogTests
         new(new MSFSBlindAssist.Aircraft.IniBuildsA350Definition(), A350FcuValueWindow.For(action),
             new MSFSBlindAssist.SimConnect.SimConnectManager(IntPtr.Zero), new SpeechCapture());
 
+    // Flown 2026-12-24: with the altitude dialog left open the heading key brought THAT forward, and the heading typed (175) became an
+    // altitude of 200 ft. Each value has its own dialog, and asking for one again brings the same one back.
+    [Fact]
+    public void An_open_altitude_dialog_never_answers_the_heading_key()
+    {
+        var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition();
+        var open = typeof(MSFSBlindAssist.Aircraft.BaseAircraftDefinition)
+            .GetMethod("ShowTrackedWindow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .MakeGenericMethod(typeof(A350FcuValueWindow));
+        var shown = new List<string>();
+        void Press(HotkeyAction action) => open.Invoke(def, new object?[]
+            { (Func<A350FcuValueWindow>)(() => Build(action)), (Action<A350FcuValueWindow>)(w => shown.Add(w.Text)), A350FcuValueWindow.For(action).Title });
+        try
+        {
+            Press(HotkeyAction.FCUSetAltitude);
+            Press(HotkeyAction.FCUSetHeading);
+            Press(HotkeyAction.FCUSetAltitude);
+            Assert.Equal(new[] { "Set FCU Altitude", "Set FCU Heading", "Set FCU Altitude" }, shown);
+        }
+        finally { def.DisposeTrackedWindows(); }
+    }
+
     [Theory]
     [MemberData(nameof(Actions))]
     public void A_value_dialog_holds_one_text_box(HotkeyAction action)
