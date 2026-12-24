@@ -159,7 +159,7 @@ public class A350GroundDisplaysTests
             Assert.Contains("Receiver: ILS2, 108.10, course 046, magenta", A350GroundDisplays.ReadNd(NdOf("v2_nd_cpt_ls_10")));
             Assert.Equal(5, A350NdPage.RangeOf(NdOf("v2_nd_cpt_arc_10")));
             Assert.Equal(1, A350NdPage.RangeOf(NdOf("v2_nd_cpt_arc_anf_0_5")));
-            Assert.Contains("ALF, cyan: 1 o'clock, 8.3 NM", A350NdPage.Read(NdOf("v2_nd_cpt_arc_10")).Select(l => l.Spoken));
+            Assert.Contains("Navaid ALF, cyan: 1 o'clock, 8.3 NM", A350NdPage.Read(NdOf("v2_nd_cpt_arc_10")).Select(l => l.Spoken));
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = old; }
     }
@@ -240,13 +240,29 @@ public class A350GroundDisplaysTests
         Assert.Contains("True airspeed: ---, green", nd);
         Assert.Contains("Wind: ---/---, green", nd);
         Assert.DoesNotContain(nd, l => l.StartsWith("To waypoint", StringComparison.Ordinal));
-        Assert.Contains("ALF, cyan", nd);
+        Assert.Contains("Navaid ALF, cyan", nd);
         Assert.Contains("TA ONLY, white", nd);
         Assert.Contains("NAV ACCUR DOWNGRADED, amber", nd);
         Assert.Contains("Vertical display range: 0 1.25 2.5 3.75 5, cyan", nd);
         Assert.Contains("Vertical display altitudes: 1500 1000 500 0, white", nd);
         Assert.Contains("Wind: 203/23, green", A350GroundDisplays.ReadNd(NdOf("v2_pfd_cpt_flight_hdg_mode")));
         Assert.DoesNotContain(A350GroundDisplays.ReadNd(NdOf("v2_nd_cpt_arc_20")), l => l.Contains("ETP"));   // drawn off the screen
+    }
+
+    // A station's ident reads as a navaid, alone: before the departure from Dubai (2026-12-24) "MIN, cyan; LOPAP, green" was one line of the
+    // ND, and a bare "MIN, cyan" stood in 280 recordings.
+    [Fact]
+    public void A_navaids_ident_says_what_it_is_and_stands_alone()
+    {
+        var own = NdOf("v2_nd_navaid_min");
+        var nd = A350GroundDisplays.ReadNd(own);
+        Assert.Contains("Navaid MIN, cyan", nd);
+        Assert.Contains("LOPAP, green", nd);
+        Assert.DoesNotContain(nd, l => l.Contains("MIN,") && l != "Navaid MIN, cyan");
+        // Without its symbol nothing proves it: the ident as drawn, still alone.
+        var bare = A350GroundDisplays.ReadNd(own with { Shapes = Array.Empty<DrawnShape>() });
+        Assert.Contains("MIN, cyan", bare);
+        Assert.Contains("LOPAP, green", bare);
     }
 
     // The vertical display at the ND's bottom is a block of its own (the ruling on plan v2-04 Task 5): its range labels at y 789, its
@@ -297,7 +313,7 @@ public class A350GroundDisplaysTests
         Assert.Contains("Receiver: ILS2, 108.10, course 046, magenta", nd);
         Assert.DoesNotContain(nd, l => l.StartsWith("To waypoint", StringComparison.Ordinal) || l == "CRS, white");
         Assert.Contains("Receiver: VOR1, 0.00, course ---, ALF, cyan", A350GroundDisplays.ReadNd(NdOf("v2_nd_cpt_vor_10")));
-        Assert.DoesNotContain(A350NdPage.Read(NdOf("v2_nd_cpt_vor_10")), l => l.Spoken.StartsWith("ALF,", StringComparison.Ordinal));
+        Assert.DoesNotContain(A350NdPage.Read(NdOf("v2_nd_cpt_vor_10")), l => l.Kind == "map" && l.Spoken.Contains("ALF,", StringComparison.Ordinal));
     }
 
     // A bearing pointer's block at the map's bottom corner (v2_nd_cpt_arc_20_vor1_pointer and _vor2_pointer): its name, frequency and

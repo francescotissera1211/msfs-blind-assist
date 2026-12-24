@@ -165,6 +165,16 @@ public static class A350NdMap
             && Math.Abs((s.X0 + s.X1) / 2 - (x + CircleOfFigure.Right)) <= CirclePlaceWindow
             && Math.Abs((s.Y0 + s.Y1) / 2 - (y - CircleOfFigure.Above)) <= CirclePlaceWindow);
 
+    /// <summary>Whether an ident is a radio navaid's: its symbol, an untextured circle 16.08 px across in the ident's colour with a tick on
+    /// each side, stands with its middle 12.5 px left of and 13.5 px above it. Measured on 2.0.0 on 475 labels of the recordings and
+    /// fixtures, to within 0.1 px: DOH, RAV, ALF, DHE, SIR, ABM and others, stations all, and MIN, which stands where they do with the
+    /// same symbol and is in no navigation data here (13 to 16 NM from Dubai). No other text has it.</summary>
+    public static bool IsNavaid(string text, float x, float y, string colour, IReadOnlyList<DrawnShape>? shapes) =>
+        text.Any(char.IsLetter)
+        && (shapes ?? Array.Empty<DrawnShape>()).Any(s => s.Kind == "stroke" && s.Image == 0 && A350Rgba.NameOf(s.Colour) == colour
+            && s.X1 - s.X0 is >= 15.6f and <= 16.6f && s.Y1 - s.Y0 is >= 15.6f and <= 16.6f
+            && Math.Abs((s.X0 + s.X1) / 2 - (x - 12.5f)) <= CirclePlaceWindow && Math.Abs((s.Y0 + s.Y1) / 2 - (y - 13.5f)) <= CirclePlaceWindow);
+
     /// <summary>Whether a text stands at whole pixels: the ND draws its fixed blocks (GS at 31,35, the TO box's name at 654,36, its NM at
     /// 751,69) there, and its map's labels where the map's projection puts them (the navaid ALF at 626.54,39.96 on ROSE NAV, 2.0.0).</summary>
     internal static bool AtWholePixels(float x, float y) => Math.Abs(x - MathF.Round(x)) < 0.01f && Math.Abs(y - MathF.Round(y)) < 0.01f;

@@ -140,6 +140,10 @@ The Displays panels and their hotkey read an open function panel in the window's
 (`A350NdPage.Panel`). "END" among the taxiway names is no taxiway: it is the exit line that ends with the runway
 ([A350-23]), and reads "Runway end" (`A350NdMap.RunwayEnd`).
 
+A navaid's ident reads "Navaid MIN, cyan", on a line of its own, where its symbol proves it (`A350NdMap.IsNavaid`: a circle
+16.08 px across, its middle 12.5 px left of and 13.5 px above the ident). In about one recording in twelve of 2026-12-24 the
+ND's shapes are recorded away from its texts; the symbol proves nothing there and the ident reads bare, still alone.
+
 BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
 rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
 480, 290, 140.

@@ -354,6 +354,7 @@ public static class A350NdPage
                     name = "Time marker " + marker.Groups[1].Value;
                 else if (name.Length < 2 || name.Contains(' ') || !name.Any(char.IsLetter) || A350NdMap.IsRadarMode(name))
                     continue;
+                if (A350NdMap.IsNavaid(name, t.X, t.Y, t.ColourName, capture.Shapes)) name = "Navaid " + name;
                 if (names.Any(n => n.Spoken.StartsWith(name + ",", StringComparison.Ordinal))) continue;
                 taken.Add(t);
                 string place = rangeFrame is { } f ? A350NdMap.PlaceNm(f, t.X - NameOffsetX, t.Y - NameOffsetY) : "";

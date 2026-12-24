@@ -81,7 +81,7 @@ public class A350NdCircledFigureTests
         Assert.Equal(window.SkipLast(1), A350GroundDisplays.ReadNd(nd));   // the readout says the same lines, less the window's own key
     }
 
-    // Every 2.0.0 fixture holding a PFD or an ND (122 each: 115 before the seven of the flight to OTHH on 2026-12-24, 109 since Task F5's fix rounds added the six far-end units and the seven on the runway, the owner's descent of 2026-12-21, and the five of TJSJ on 2026-12-22, the airport map's LANDING tab and click menu) reads no line with a value nothing names: the PFD, the ND and the ND window.
+    // Every 2.0.0 fixture holding a PFD or an ND (123 each: 115 before the eight of the flight to OTHH on 2026-12-24, 109 since Task F5's fix rounds added the six far-end units and the seven on the runway, the owner's descent of 2026-12-21, and the five of TJSJ on 2026-12-22, the airport map's LANDING tab and click menu) reads no line with a value nothing names: the PFD, the ND and the ND window.
     [Fact]
     public void No_pfd_or_nd_fixture_reads_an_unlabelled_line()
     {
@@ -102,8 +102,8 @@ public class A350NdCircledFigureTests
                 bare.AddRange(A350NdPage.Read(nd).Select(l => l.Spoken).Where(A350UnlabelledLine.Is).Select(l => $"{file} ND window: {l}"));
             }
         }
-        Assert.Equal(122, pfds);
-        Assert.Equal(122, nds);
+        Assert.Equal(123, pfds);
+        Assert.Equal(123, nds);
         Assert.True(bare.Count == 0, string.Join(" | ", bare));
     }
 }

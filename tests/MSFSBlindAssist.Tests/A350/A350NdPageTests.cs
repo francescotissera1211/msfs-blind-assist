@@ -30,9 +30,9 @@ public class A350NdPageTests
     [Theory]
     [InlineData("v2_nd_cpt_ls_10", "Range rings: 2.5, 5, cyan|Receiver: ILS2, 108.10, course 046, magenta|Vertical display range: 0 2.5 5 7.5 10, cyan|Vertical display altitudes: 3000 2000 1000 0, white|Vertical display: VIEW ALONG ACFT TRK, white|TA ONLY, white|NAV ACCUR DOWNGRADED, amber|Aircraft symbol button")]
     [InlineData("v2_nd_cpt_vor_10", "Range rings: 2.5, 5, cyan|Receiver: VOR1, 0.00, course ---, ALF, cyan|Vertical display range: 0 2.5 5 7.5 10, cyan|Vertical display altitudes: 3000 2000 1000 0, white|Vertical display: VIEW ALONG ACFT TRK, white|TA ONLY, white|NAV ACCUR DOWNGRADED, amber|Aircraft symbol button")]
-    [InlineData("v2_nd_cpt_nav_10", "Range rings: 2.5, 5, cyan|Vertical display range: 0 1.25 2.5 3.75 5, cyan|Vertical display altitudes: 1500 1000 500 0, white|Vertical display: VIEW ALONG ACFT TRK, white|TA ONLY, white|NAV ACCUR DOWNGRADED, amber|Aircraft symbol button|ALF, cyan: 1 o'clock, 8.3 NM")]
-    [InlineData("v2_nd_cpt_arc_10", "Range rings: 5, 7.5, cyan|Vertical display range: 0 2.5 5 7.5 10, cyan|Vertical display altitudes: 3000 2000 1000 0, white|Vertical display: VIEW ALONG ACFT TRK, white|TA ONLY, white|NAV ACCUR DOWNGRADED, amber|Aircraft symbol button|ALF, cyan: 1 o'clock, 8.3 NM")]
-    [InlineData("v2_nd_cpt_plan_10", "Range rings: 2.5, 5, cyan|TA ONLY, white|NAV ACCUR DOWNGRADED, amber|ALF, cyan: north east, 8.3 NM from the map's center")]
+    [InlineData("v2_nd_cpt_nav_10", "Range rings: 2.5, 5, cyan|Vertical display range: 0 1.25 2.5 3.75 5, cyan|Vertical display altitudes: 1500 1000 500 0, white|Vertical display: VIEW ALONG ACFT TRK, white|TA ONLY, white|NAV ACCUR DOWNGRADED, amber|Aircraft symbol button|Navaid ALF, cyan: 1 o'clock, 8.3 NM")]
+    [InlineData("v2_nd_cpt_arc_10", "Range rings: 5, 7.5, cyan|Vertical display range: 0 2.5 5 7.5 10, cyan|Vertical display altitudes: 3000 2000 1000 0, white|Vertical display: VIEW ALONG ACFT TRK, white|TA ONLY, white|NAV ACCUR DOWNGRADED, amber|Aircraft symbol button|Navaid ALF, cyan: 1 o'clock, 8.3 NM")]
+    [InlineData("v2_nd_cpt_plan_10", "Range rings: 2.5, 5, cyan|TA ONLY, white|NAV ACCUR DOWNGRADED, amber|Navaid ALF, cyan: north east, 8.3 NM from the map's center")]
     public void Each_mode_reads_its_lines(string fixture, string expected)
     {
         var corners = new[] { "Ground speed: 0, green", "True airspeed: ---, green", "Wind: ---/---, green" };
@@ -51,8 +51,8 @@ public class A350NdPageTests
     [InlineData("v2_nd_fo_arc_20", "1 o'clock")]
     public void A_name_reads_the_same_distance_in_every_mode(string fixture, string direction)
     {
-        var alf = Assert.Single(Lines(fixture), l => l.Kind == "map" && l.Spoken.StartsWith("ALF, cyan: ", StringComparison.Ordinal));
-        var place = System.Text.RegularExpressions.Regex.Match(alf.Spoken, @"^ALF, cyan: (.+), ([\d.]+) NM");
+        var alf = Assert.Single(Lines(fixture), l => l.Kind == "map" && l.Spoken.StartsWith("Navaid ALF, cyan: ", StringComparison.Ordinal));
+        var place = System.Text.RegularExpressions.Regex.Match(alf.Spoken, @"^Navaid ALF, cyan: (.+), ([\d.]+) NM");
         Assert.True(place.Success, alf.Spoken);
         Assert.Equal(direction, place.Groups[1].Value);
         Assert.InRange(double.Parse(place.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), 8.1, 8.5);
@@ -725,14 +725,14 @@ public class A350NdPageTests
     // 320 NM (its label stands beside its symbol: the nearer it is drawn to the aircraft, the more the label's offset weighs). Fix round
     // 1's one scale (240.4 px for half the range, where 1.2.8's ARC took 482 for the whole) moves ARC 20's 8.24 NM to 8.26: 8.3.
     [Theory]
-    [InlineData("v2_nd_cpt_arc_10", "ALF, cyan: 1 o'clock, 8.3 NM")]
-    [InlineData("v2_nd_cpt_arc_20", "ALF, cyan: 1 o'clock, 8.3 NM")]
-    [InlineData("v2_nd_fo_arc_20", "ALF, cyan: 1 o'clock, 8.3 NM")]
+    [InlineData("v2_nd_cpt_arc_10", "Navaid ALF, cyan: 1 o'clock, 8.3 NM")]
+    [InlineData("v2_nd_cpt_arc_20", "Navaid ALF, cyan: 1 o'clock, 8.3 NM")]
+    [InlineData("v2_nd_fo_arc_20", "Navaid ALF, cyan: 1 o'clock, 8.3 NM")]
     public void On_a_range_the_names_on_the_map_can_be_clicked_and_say_where_they_lie(string fixture, string said)
     {
         var alf = Line(Lines(fixture), said);
         Assert.Equal("map", alf.Kind);
-        Assert.DoesNotContain(Lines(fixture), l => l.Kind == "text" && l.Spoken == "ALF, cyan");
+        Assert.DoesNotContain(Lines(fixture), l => l.Kind == "text" && l.Spoken.EndsWith("ALF, cyan", StringComparison.Ordinal));
     }
 
     [Fact(Skip = NeedsRoute)]
@@ -767,7 +767,7 @@ public class A350NdPageTests
     [Fact]
     public void Without_the_knobs_a_name_still_reads_where_it_lies()
     {
-        Assert.Contains(A350NdPage.Read(Nd("v2_nd_cpt_arc_10"), mode: null, range: null), l => l.Kind == "map" && l.Spoken == "ALF, cyan: 1 o'clock, 8.3 NM");
+        Assert.Contains(A350NdPage.Read(Nd("v2_nd_cpt_arc_10"), mode: null, range: null), l => l.Kind == "map" && l.Spoken == "Navaid ALF, cyan: 1 o'clock, 8.3 NM");
     }
 
     [Theory]
@@ -985,7 +985,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(122, withNd);  // 115 before the seven of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(123, withNd);  // 115 before the eight of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

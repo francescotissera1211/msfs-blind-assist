@@ -387,8 +387,9 @@ public static class A350GroundDisplays
         // reads with its kind too: "Runway 05" after "EDHI" (IsRunwayUnderAirport). A figure drawn in a circle of its colour (the
         // approach's small figures beside the flight path, on the map and in the vertical display; A350NdMap.IsCircledFigure) reads as
         // what is drawn, "Circled 2, white", on a line of its own: two of them in one row ("1" and "2" in the vertical display) are two
-        // figures, never "1 2". What it means is not said.
-        var circled = new HashSet<DrawnCell>();
+        // figures, never "1 2". What it means is not said. A navaid's ident, its symbol beside it (A350NdMap.IsNavaid), says so and stands
+        // alone too: a bare "MIN" (a station near Dubai) reads as a label, or as part of the name beside it.
+        var alone = new HashSet<DrawnCell>();
         DrawnCell Named(DrawnCell c)
         {
             if (used.Contains(c)) return c;
@@ -397,7 +398,15 @@ public static class A350GroundDisplays
             if (c.Text.Length > 0 && c.Text.All(char.IsDigit) && A350NdMap.IsCircledFigure(c.X, c.Y, c.Colour, capture.Shapes))
             {
                 var named = c with { Text = "Circled " + c.Text };
-                circled.Add(named);
+                alone.Add(named);
+                return named;
+            }
+            // The map's cyan names are its navaids'. About one recording in twelve holds the ND's shapes away from its texts, so the symbol
+            // proves nothing there: the ident then reads bare, but still alone.
+            if (c.Colour == "cyan" && c.Text.Any(char.IsLetter) && !A350NdMap.AtWholePixels(c.X, c.Y))
+            {
+                var named = A350NdMap.IsNavaid(c.Text, c.X, c.Y, c.Colour, capture.Shapes) ? c with { Text = "Navaid " + c.Text } : c;
+                alone.Add(named);
                 return named;
             }
             bool inVerticalDisplay = scales != null && c.Y is >= VerticalScales.PlotTop and < VerticalScales.PlotBottom;
@@ -405,8 +414,8 @@ public static class A350GroundDisplays
                 && A350NdMap.HasWaypointSymbol(c.X, c.Y, c.Colour, capture.Shapes, inVerticalDisplay) ? c with { Text = "Waypoint " + c.Text } : c;
         }
         var rest = cells.Select(Named).Where(c => !used.Contains(c)).ToList();
-        // Rest's rows (12 px), a circled figure alone in its own, beside its row's other texts in the order of their x.
-        o.AddRange(rest.GroupBy(c => (Row: (int)MathF.Floor(c.Y / 12 + 0.5f), Alone: circled.Contains(c) ? c : null))
+        // Rest's rows (12 px), a circled figure or a navaid alone in its own, beside its row's other texts in the order of their x.
+        o.AddRange(rest.GroupBy(c => (Row: (int)MathF.Floor(c.Y / 12 + 0.5f), Alone: alone.Contains(c) ? c : null))
             .OrderBy(g => g.Key.Row).ThenBy(g => g.Min(c => c.X)).Select(g => Speak(g)));
         return o;
     }
