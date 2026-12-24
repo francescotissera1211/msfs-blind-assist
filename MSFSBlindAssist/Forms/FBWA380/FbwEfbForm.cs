@@ -1820,7 +1820,7 @@ public class FbwEfbForm : Form
       if (it.secret || it.sensitive) inp.setAttribute('autocomplete', 'off');
       inp.value = it.value || ''; if (it.disabled) inp.disabled = true;
       inp.setAttribute('data-idx', String(it.idx)); inp.setAttribute('aria-label', text || 'Field');
-      // A secret box (only the A350's OIS and tablet agents flag one) sends only text typed since it took the focus, never an empty
+      // A secret box (the A350's OIS and tablet agents and the sim tablet's flag one) sends only text typed since it took the focus, never an empty
       // one: Enter on it untouched keeps the stored credential (FbwEfbForm.SetGoes is the list view's same rule). Text typed while the
       // box was secret stays secret through a re-render (_typedSecret) and its set says so (secret: true), so the agent never quotes
       // it. Every other box posts exactly what it did.

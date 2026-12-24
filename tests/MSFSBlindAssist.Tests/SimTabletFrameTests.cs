@@ -1,3 +1,4 @@
+using MSFSBlindAssist.Forms.FBWA380;
 using MSFSBlindAssist.SimConnect;
 using El = MSFSBlindAssist.SimConnect.CoherentPmdgEfbClient.ScrapeElement;
 
@@ -30,6 +31,22 @@ public class SimTabletFrameTests
         Assert.Equal(25, slots[1]);
         // The frame's own list is left alone: the client reuses it while the frame is unchanged.
         Assert.Equal(1, frames[1]!.Value.Item2[0].idx);
+    }
+
+    [Fact]
+    public void APasswordBox_StaysSecretThroughAFrame_AndItsSetStillHandsOverTheListenerFunction()
+    {
+        var login = new El { idx = 5, controlType = "text", text = "Password, 7 characters", secret = true };
+        var merged = CoherentPmdgEfbClient.SpliceFrames(new List<El> { Marker(2, "https://identity.api.navigraph.com") },
+            new Dictionary<int, (int, List<El>)?> { [1] = (25, new List<El> { login }) }, out _);
+        Assert.True(Assert.Single(merged).secret);
+
+        // The reader's third argument is getEventListeners (STAB-13), never the shell's secret flag.
+        using var client = CoherentPmdgEfbClient.ForSimTablet();
+        string? secret = client.BuildCommandExpression("set_element_value", FbwEfbForm.SetPayload("5", "x", "text", secret: true));
+        string? plain = client.BuildCommandExpression("set_element_value", FbwEfbForm.SetPayload("5", "x", "text", secret: false));
+        Assert.Equal(plain, secret);
+        Assert.Contains("getEventListeners", secret);
     }
 
     [Fact]

@@ -4,7 +4,7 @@
 // 1.1.3 with its list of looks open. The capture could not see their listeners: data-h was added from each
 // app's own code, so these read as live, with the debugger's getEventListeners (window.__gel). Evaporate
 // and the tonemapper listen on one box around their whole page, their buttons having only a pointer cursor
-// (data-ptr).
+// (data-ptr); what each of Evaporate's boxes sets (data-do, data-act) was added from its code too.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { load, lines } = require('./run');
@@ -23,6 +23,19 @@ function open(name, opts) {
   return p;
 }
 const read = name => lines(open(name).read());
+// A page of a test's own in the tablet. row: a switch with its words after it.
+function made(html, opts) {
+  const p = open('home', opts);
+  p.document.body.setAttribute('data-vis', '1');
+  p.document.body.setAttribute('data-rect', '0,0,1000,1000');
+  p.document.body.innerHTML = html;
+  return p;
+}
+const V = 'data-vis="1"';
+const switchRow = (label, on, top) => `<div class="row" ${V} data-rect="${top},0,300,${top + 20}">` +
+  `<div class="mk-switch${on ? ' mk-switch--on' : ''}" data-h="click" ${V} data-rect="${top},0,40,${top + 20}"></div>` +
+  `<span ${V} data-rect="${top},50,200,${top + 20}">${label}</span></div>`;
+const ticks = p => p.read().filter(e => e.controlType === 'checkbox').map(e => e.text + '=' + e.value);
 const has = (l, ...want) => { for (const w of want) assert.ok(l.includes(w), w + '\n in\n' + l.join('\n')); };
 
 test('one listener for the whole page: its boxes are the buttons, never the page', () => {
@@ -33,9 +46,40 @@ test('one listener for the whole page: its boxes are the buttons, never the page
 });
 
 test('the one that is on of several choices says selected, never "Off (on)"', () => {
-  has(read('addon-evaporate'), 'button|Sim date (selected)', 'button|Drying speed: Normal (selected)', 'button|Wet patches on snow: Normal',
-    'button|Real Snow: On (selected)', 'button|Real Snow: Off', 'button|Big puddles: Damp (selected)');
+  has(read('addon-evaporate'),
+    'button|Sim date (selected)', 'button|Real time',
+    'button|Sim clock (selected)', 'button|Real clock',
+    'button|Drying speed: Normal (selected)', 'button|Slower',
+    'button|Big puddles: Damp (selected)', 'button|Big puddles: Off',
+    'button|Auto (selected)', 'button|Soaked',
+    'button|Real Snow: On (selected)', 'button|Real Snow: Off',
+    'button|More (selected)', 'button|Wet patches on snow: Normal',
+    'button|Evaporate: On (selected)', 'button|Evaporate: Off',
+    'button|Text size: Normal (selected)', 'button|Large');
   has(read('addon-atmosphere-haze'), 'button|Sky & Haze (selected)');
+});
+
+test('toggles side by side that do not exclude each other say on, never selected', () => {
+  const toggle = (text, attrs) => `<div ${attrs} data-h="click" ${V}>${text}</div>`;
+  const page = (...a) => lines(made(`<div ${V}>${toggle('Wind', a[0])}${toggle('Clouds', a[1])}${toggle('Rain', a[2])}</div>`).read());
+  for (const [on, off] of [['data-on="1"', 'data-on="0"'], ['class="is-on"', ''], ['class="toggled"', ''], ['class="pressed"', '']]) {
+    assert.deepEqual(page(on, off, off), ['button|Wind (on)', 'button|Clouds', 'button|Rain'], on);
+    assert.deepEqual(page(on, on, off), ['button|Wind (on)', 'button|Clouds (on)', 'button|Rain'], on);
+  }
+  assert.deepEqual(page('data-state="on"', 'data-state="on"', 'data-state="off"'), ['button|Wind (on)', 'button|Clouds (on)', 'button|Rain (off)']);
+  // each names what it sets, and they set different things
+  const sets = (n, on) => `data-do="/set?${n}=1"${on ? ' data-on="1"' : ''}`;
+  assert.deepEqual(page(sets('wind', true), sets('clouds'), sets('rain')), ['button|Wind (on)', 'button|Clouds', 'button|Rain']);
+});
+
+test('choices that exclude each other say selected: a radio group, a tab strip, a choice box, On beside Off', () => {
+  const box = (text, on) => `<div class="opt${on ? ' on' : ''}" data-h="click" ${V}>${text}</div>`;
+  for (const group of ['role="radiogroup"', 'role="tablist"', 'class="choice"', 'class="segmented-control"', 'class="tabs"']) {
+    assert.deepEqual(lines(made(`<div ${group} ${V}>${box('Low', true)}${box('High')}</div>`).read()), ['button|Low (selected)', 'button|High'], group);
+  }
+  assert.deepEqual(lines(made(`<div ${V}>${box('On')}${box('Off', true)}</div>`).read()), ['button|On', 'button|Off (selected)']);
+  assert.deepEqual(lines(made(`<div role="radiogroup" ${V}>${box('Low', true)}${box('High', true)}</div>`).read()),
+    ['button|Low (on)', 'button|High (on)'], 'two on are no choice');
 });
 
 test('a button that is on by itself, with no other choice beside it, says on', () => {
@@ -156,6 +200,61 @@ test('a value bar whose words do not follow it is let go where it stood, and the
   assert.equal(Math.round(at[at.length - 1]), 407, 'back at half, where it stood');
 });
 
+test('a switch with its words after it is named by its own row, never the row above or a heading', () => {
+  const h = `<h2 ${V} data-rect="0,0,300,20">Lights</h2>`, title = `<div ${V} data-rect="0,0,300,20">Lights</div>`;
+  const two = switchRow('Beacon lights', true, 30) + switchRow('Strobe lights', false, 70);
+  const box = html => made(`<div ${V} data-rect="0,0,300,200">${html}</div>`);
+  for (const head of ['', h, title]) {
+    assert.deepEqual(ticks(box(head + two)), ['Beacon lights=true', 'Strobe lights=false'], head);
+    assert.deepEqual(ticks(box(head + two + switchRow('Cabin lights', false, 110))), ['Beacon lights=true', 'Strobe lights=false', 'Cabin lights=false'], head);
+    assert.deepEqual(ticks(box(head + switchRow('Beacon lights', true, 30))), ['Beacon lights=true'], head);
+  }
+  assert.ok(!lines(box(two).read()).includes('static|Beacon lights'), 'its words are read with it');
+  assert.deepEqual(ticks(box(two.replace(/<span[^>]*>([^<]*)<\/span>/g, ' $1'))), ['Beacon lights=true', 'Strobe lights=false'], 'bare text after it');
+  assert.deepEqual(ticks(box(h + two.replace(/<span.*?<\/span>/g, ''))), ['Switch=true', 'Switch=false'], 'no words of its own');
+  const p = box(h + two), strobe = p.at('Strobe lights');
+  let clicks = 0;
+  p.document.querySelectorAll('.mk-switch')[1].addEventListener('click', () => clicks++);
+  assert.equal(p.A.setValue(strobe.idx, 'true', p.window.__gel), true);
+  assert.equal(clicks, 1);
+});
+
+test('switches and their words side by side in one box, with no row of their own', () => {
+  let left;
+  const s = on => `<div class="mk-switch${on ? ' mk-switch--on' : ''}" data-h="click" ${V} data-rect="40,${left += 50},${left + 40},60"></div>`;
+  const t = (words, top = 40) => `<span ${V} data-rect="${top},${left += 50},${left + 40},${top + 20}">${words}</span>`;
+  const box = build => { left = 0; return ticks(made(`<div ${V} data-rect="0,0,900,200">${build()}</div>`)); };
+  const want = ['Beacon lights=true', 'Strobe lights=false'];
+  assert.deepEqual(box(() => t('Beacon lights') + s(1) + t('Strobe lights') + s(0)), want, 'words before');
+  assert.deepEqual(box(() => s(1) + t('Beacon lights') + s(0) + t('Strobe lights')), want, 'words after');
+  assert.deepEqual(box(() => t('Lights', 0) + s(1) + t('Beacon lights') + s(0) + t('Strobe lights')), want, 'words after, under a title');
+  assert.deepEqual(box(() => t('Beacon lights') + s(1) + t('Strobe lights') + s(0) + t('Saved on this PC', 80)), want, 'words before, over a hint');
+  assert.deepEqual(box(() => t('Lights') + s(1) + t('Beacon lights') + s(0) + t('Strobe lights')), ['Switch=true', 'Switch=false'], 'no telling which: never a guess');
+});
+
+test('a password is never in what is read: its name and its length are', () => {
+  for (const html of [
+    `<label ${V} for="p">Password</label><input id="p" type="password" value="hunter2" ${V}>`,
+    `<div ${V}>Password</div><div class="textbox" ${V}><input type="password" value="hunter2" ${V}></div>`,
+    `<div ${V}>Password</div><input type="text" autocomplete="current-password" value="hunter2" ${V}>`,
+  ]) {
+    const p = made(`<div ${V}>${html}</div>`), whole = () => { p.A._dirty = true; return p.A.scrape(p.window.__gel); };
+    const e = p.read().find(x => x.controlType === 'text');
+    assert.equal(e.text, 'Password, 7 characters', html);
+    assert.equal(e.secret, true);
+    assert.equal(e.value, '');
+    assert.ok(!whole().includes('hunter2'));
+    assert.equal(p.A.setValue(e.idx, 'letmein!!', p.window.__gel), true);
+    assert.equal(p.document.querySelector('input').value, 'letmein!!');
+    assert.ok(!whole().includes('letmein'));
+    const after = p.read().find(x => x.controlType === 'text');
+    assert.equal(after.text, 'Password, 9 characters');
+    assert.equal(after.key, e.key, 'the box is not rebuilt as its length changes');
+    p.document.querySelector('input').type = 'text';                    // the page's own "show password"
+    assert.ok(!whole().includes('letmein'), 'once protected, protected');
+  }
+});
+
 test('AtmosphereMod: Less and More step once and are let go', () => {
   for (const hook of [false, true]) {              // seen by getEventListeners, or by the reader's own hook
     const p = open('addon-atmosphere-haze', { hook });
@@ -178,6 +277,31 @@ test('AtmosphereMod: Less and More step once and are let go', () => {
   }
 });
 
+test('a held button whose row the page redraws as it goes down is let go too', () => {
+  for (const hook of [false, true]) {
+    const p = made(`<div id="r" ${V}></div>`, { hook }), d = p.document, r = d.getElementById('r'), ups = [];
+    if (!hook) p.window.__gel = el => el === d ? { mouseup: ups.slice() } : el.nodeName === 'DIV' && el.textContent === 'More' && el !== r ? { mousedown: [1] } : {};
+    let held = 0;
+    const more = () => {
+      const b = d.createElement('div');
+      b.textContent = 'More';
+      b.setAttribute('data-vis', '1');
+      b.addEventListener('mousedown', () => {
+        held++;
+        const stop = () => { held--; ups.pop(); d.removeEventListener('mouseup', stop); };
+        ups.push(stop);
+        d.addEventListener('mouseup', stop);
+        r.innerHTML = '';
+        r.appendChild(more());
+      });
+      return b;
+    };
+    r.appendChild(more());
+    assert.equal(p.press('More'), true);
+    assert.equal(held, 0, 'hook ' + hook);
+  }
+});
+
 test('a lone mousedown listener that holds nothing still gets the mousedown alone', () => {
   const p = load('atlas-route-string', { hook: true }), el = p.document.createElement('div'), seen = [];
   el.addEventListener('mousedown', () => seen.push('down'));
@@ -185,6 +309,13 @@ test('a lone mousedown listener that holds nothing still gets the mousedown alon
   p.document.body.appendChild(el);
   p.A.press(el);
   assert.deepEqual(seen, ['down']);
+});
+
+test('words drawn twice over each other are a slider only when they are a value', () => {
+  const twice = t => lines(made(`<div ${V}><div data-ptr="1" ${V} data-rect="0,0,100,20"><span ${V} data-rect="0,0,100,20">${t}</span>` +
+    `<span ${V} data-rect="0,0,50,20"><b ${V} data-rect="0,0,100,20">${t}</b></span></div></div>`).read()).join('\n');
+  for (const t of ['Gate 12', 'A350', '2 jetways here', '12 Left']) assert.doesNotMatch(twice(t), /slider/, t);
+  for (const t of ['100 %', '\u00d74.0', '1.5 km', '-5', '0.05', '12 kts']) assert.match(twice(t), /\(slider\)=/, t);
 });
 
 test('UTL: a web page\'s own tick box and list', () => {

@@ -493,8 +493,8 @@ namespace MSFSBlindAssist.SimConnect
                 {
                     if (GateClosed()) return null;   // nothing is typed into a withheld page
                     if (!RouteIdx(Idx(), out string local, out contextId)) return null;
-                    // Text typed into a secret box (FbwEfbForm.SetPayload: the A350's OIS and tablet only) tells the agent so, which then
-                    // never quotes it; every other set is the expression it always was.
+                    // Text typed into a secret box (FbwEfbForm.SetPayload) tells the A350's agents so, which then never quote it; the sim
+                    // tablet's reader quotes no set, and takes the listener function there (STAB-17); every other set is the expression it always was.
                     bool secret = payload != null && payload.TryGetValue("secret", out var s) && s == "true";
                     string more = _listenerApi ? "," + ListenerArg
                         : key != null ? (secret ? ",true," : ",false,") + JsStr(key) : secret ? ",true" : "";

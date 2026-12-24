@@ -711,7 +711,8 @@
                     open: 'open', opened: 'open', expanded: 'expanded', connected: 'connected', transit: 'moving',
                     moving: 'moving', pressed: 'on', toggled: 'on', error: 'error', failed: 'failed', locked: 'locked' };
   A.NO_STATE = { '': 1, 'default': 1, normal: 1, none: 1, 'null': 1, undefined: 1, ready: 1 };
-  A.stateOf = function (el) {
+  // The words alone, before what they mean here is judged: { w: in order, seen: by word }.
+  A.stateWords = function (el) {
     var w = [], seen = {};
     function add(s) { if (s && !seen[s]) { seen[s] = 1; w.push(s); } }
     var a;
@@ -734,10 +735,14 @@
     }
     var ds = A.attr(el, 'data-state');
     if (ds && /^[a-z][a-z-]{1,23}$/i.test(ds) && !A.NO_STATE[ds.toLowerCase()]) add(ds.toLowerCase().replace(/-/g, ' '));
+    return { w: w, seen: seen };
+  };
+  A.stateOf = function (el) {
+    var s = A.stateWords(el), w = s.w, seen = s.seen;
     // A tab that is on is the selected tab ("mk-tab--on"), and so is the one that is on of several
     // choices side by side (Evaporate's "On | Off", which would read "Off (on)").
-    if ((seen.on || seen.active || seen.current) && A.isTabLike(el)) add('selected');
-    else if (seen.on && A.attr(el, 'aria-pressed') === null && A.oneOfChoices(el)) add('selected');
+    if (!seen.selected && (((seen.on || seen.active || seen.current) && A.isTabLike(el)) ||
+        (seen.on && A.attr(el, 'aria-pressed') === null && A.oneOfChoices(el)))) { seen.selected = 1; w.push('selected'); }
     if (seen.selected) {                                    // one word for one thing
       var out = [];
       for (var j = 0; j < w.length; j++) if (w[j] !== 'active' && w[j] !== 'current' && w[j] !== 'on') out.push(w[j]);
@@ -745,16 +750,41 @@
     }
     return w;
   };
-  // The other boxes beside it that take a press, at least one, are all off.
+  // One of several choices, the others all off, where the page shows that they exclude each other: a radio
+  // group, a tab strip or a choice box around them, boxes that each set the same thing to another value
+  // (Evaporate's data-do="/set?speed=normal"), or words that cannot both hold (On and Off, Small and Large).
+  // Without such a sign they may be toggles (Wind, Clouds, Rain), one of which happens to be on.
+  A.CHOICE_BOX = /^(?:.*[-_])?(?:tabs|tablist|choices?|segments?|segmented(?:[-_].+)?|radio(?:s|[-_]?group)?)$/;
+  A.EXCLUDING = [/^(on|off)$/i, /^(small|normal|medium|large)$/i];
+  A.setsWhat = function (el) {
+    for (var i = 0; i < el.attributes.length; i++) {
+      var at = el.attributes[i], m = at.name.indexOf('data-') === 0 && /^(.*[?&\/]|)([\w.-]+)=([^=&]*)$/.exec(at.value);
+      if (m) return { what: at.name + ' ' + m[1] + m[2], to: m[3] };
+    }
+    return null;
+  };
   A.oneOfChoices = function (el) {
-    var p = el.parentElement, others = 0;
+    var p = el.parentElement, others = 0, all = [el];
     for (var i = 0; p && i < p.children.length && i < 30; i++) {
       var s = p.children[i];
       if (s === el || s.tagName !== el.tagName || A.isHidden(s) || !(A.isPressable(s) || A.ownPointer(s))) continue;
-      if (A.yes(s, 'data-on') || /(^|\s)(\S*--|is-)?on(\s|$)/.test(A.cls(s))) return false;
+      if (A.stateWords(s).seen.on) return false;
       others++;
+      all.push(s);
     }
-    return others > 0;
+    if (!others) return false;
+    var role = A.attr(p, 'role'), t = A.tokens(p);
+    if (role === 'radiogroup' || role === 'tablist') return true;
+    for (var j = 0; j < t.length; j++) if (A.CHOICE_BOX.test(t[j])) return true;
+    function every(fn) { for (var k = 0; k < all.length; k++) if (!fn(all[k])) return false; return true; }
+    var mine = A.setsWhat(el), to = {};
+    if (mine && every(function (b) {
+      var o = A.setsWhat(b);
+      if (!o || o.what !== mine.what || to['=' + o.to]) return false;
+      return (to['=' + o.to] = true);
+    })) return true;
+    for (var x = 0; x < A.EXCLUDING.length; x++) if (every(function (b) { return A.EXCLUDING[x].test(A.lineText(b)); })) return true;
+    return false;
   };
   // Can this control's state change under the pilot's press: it, or a sibling of the same kind,
   // carries state (an unselected tab beside the selected one, a jetway that is not yet docked).
@@ -804,7 +834,21 @@
     var o = { idx: node ? A.stamp(node) : ++A._idx, text: '', value: '', controlType: '', kind: '',
               clickable: false, level: 0, live: '', disabled: false, options: null };
     for (var k in f) if (f.hasOwnProperty(k)) o[k] = f[k];
+    if (A.isSecret(node)) { o.secret = true; o.text = A.hiddenName(o.text, o.value); o.value = ''; }
     return o;
+  };
+  // A password box, whatever kind of field it is read as: its name and how long its value is, never the value
+  // (the shell shows it as a protected box). Once protected it stays so, also while the page's own "show
+  // password" shows it in plain: what is read is spoken and kept.
+  A.isSecret = function (el) {
+    if (!el || el.tagName !== 'INPUT') return false;
+    if ((el.type || '').toLowerCase() === 'password' || /password/i.test(el.getAttribute('autocomplete') || '')) el.__msfsbaSecret = true;
+    return !!el.__msfsbaSecret;
+  };
+  A.HIDDEN_LENGTH = /, (?:empty|1 character|\d+ characters)$/;
+  A.hiddenName = function (name, value) {
+    var n = String(value || '').length;
+    return name + ', ' + (n === 0 ? 'empty' : n === 1 ? '1 character' : n + ' characters');
   };
   A.button = function (node, text, extra) {
     var f = { kind: 'button', clickable: true, text: text, disabled: A.isDisabled(node) };
@@ -1328,7 +1372,9 @@
   // A value bar of an app's own (AtmosphereMod 0.10.0): it takes its value from where the mouse goes down on
   // it, so a press at its middle would set the middle of its range. It writes its value twice, one over the
   // other, the second cut off at the filled part: that part's share of the bar is where it stands.
-  // { text: the value's element, ratio: in percent }, or null.
+  // { text: the value's element, ratio: in percent }, or null. Known by its pointer alone, its words must be a
+  // number with at most a unit: a name drawn twice ("Gate 12") is a button.
+  A.BARE_VALUE = /^[-+\u2212\u00d7]?\s*\d[\d.,]*\s*(?:%|\u00b0[CF]?|x|\u00d7|kts?|kn|ft|fl|m|km|nm|sm|kg|lbs?|gal|l|hpa|inhg|mb|in|mph|km\/h|s|sec|min|h|v|a|hz|k?w)?$/i;
   A.valueBar = function (el) {
     if (!el.children || el.children.length < 2) return null;
     var all = el.getElementsByTagName('*'), found = [];
@@ -1339,6 +1385,7 @@
       var t = A.isHidden(all[i]) ? '' : A.ownWords(all[i]);
       if (!t) continue;
       if (!/\d/.test(t) || (found.length && t !== A.ownWords(found[0]))) return null;
+      if (h === '' && !A.BARE_VALUE.test(t)) return null;
       found.push(all[i]);
     }
     if (found.length !== 2) return null;
@@ -1501,6 +1548,76 @@
       }
     });
 
+  // "On" beside a switch is its state, which the tick box says; its row names it (AtmosphereMod).
+  A.STATE_WORD = /^(on|off)$/i;
+  // Holds a switch or a field besides this one: more than one row, whose words may be another's. A plain
+  // button does not count: a row has its own ("What it does", "Back to the default").
+  A.holdsOther = function (box, el) {
+    var all = box.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) {
+      var n = all[i];
+      if (n === el || el.contains(n) || A.isHidden(n)) continue;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) || A.hasClass(n, 'switch-container') || (A.switchValue(n) !== null && (A.isPressable(n) || A.attr(n, 'role') !== null))) return true;
+    }
+    return false;
+  };
+  // What a switch's own row calls it, from the box around it outwards and never past its row: the words
+  // before it, else those right after it ("[switch] Beacon lights"), at each step.
+  A.switchRow = function (el) {
+    var node = el;
+    for (var up = 0; up < 4 && node.parentElement && node.parentElement !== A._view; up++, node = node.parentElement) {
+      var box = node.parentElement, t;
+      if (A.holdsOther(box, el)) {
+        var side = A.wordsSide(box);
+        return side === 'before' ? A.labelFor(node, 1) : side === 'after' ? A.wordsAfter(node) : '';
+      }
+      t = A.labelFor(node, 1);
+      if (t && !A.STATE_WORD.test(t)) return t;
+      t = A.rowTextAt(el, box, t || '', false, up);
+      if (t && !A.STATE_WORD.test(t)) return t;
+      t = A.wordsAfter(node);
+      if (t) return t;
+    }
+    return '';
+  };
+  // The words right after a box, up to the next control.
+  A.wordsAfter = function (node) {
+    for (var s = node.nextSibling; s; s = s.nextSibling) {
+      var t;
+      if (s.nodeType === 3) t = A.norm(s.nodeValue);
+      else if (s.nodeType !== 1 || A.isHidden(s)) continue;
+      else if (A.hasCtl(s) || A.isControlEl(s)) break;
+      else t = A.lineText(s);
+      if (!t || A.STATE_WORD.test(t)) continue;
+      if (s.nodeType === 1) A.claim(s);
+      return t;
+    }
+    return '';
+  };
+  // Several switches and their words in one box with no row of their own: which side of its switch the words
+  // are on. They end with a switch ('before') or start with one ('after'); with a title or a hint at the other
+  // end too, the words outside the switches' line say which; else '', as a wrong name is worse than none.
+  A.wordsSide = function (box) {
+    var first = null, last = null, seq = [];
+    for (var i = 0; i < box.children.length; i++) {
+      var c = box.children[i];
+      if (A.isHidden(c) || /^H[1-6]$/.test(c.tagName) || A.attr(c, 'role') === 'heading') continue;
+      var ctl = A.hasCtl(c) || A.isControlEl(c);
+      if (!ctl && !A.lineText(c)) continue;
+      seq.push({ el: c, ctl: ctl });
+    }
+    if (seq.length < 2) return '';
+    first = seq[0]; last = seq[seq.length - 1];
+    if (first.ctl !== last.ctl) return first.ctl ? 'after' : 'before';
+    if (first.ctl) return '';
+    function off(words, ctl) {
+      var w = words.el.getBoundingClientRect(), r = ctl.el.getBoundingClientRect();
+      return w.bottom <= r.top || w.top >= r.bottom;
+    }
+    var title = off(first, seq[1]), hint = off(last, seq[seq.length - 2]);
+    return title === hint ? '' : title ? 'after' : 'before';
+  };
+
   // An add-on's own switch: role="switch", or a pressable whose class says on or off (CIVA's
   // "civaefb-bg-toggle-on", MK Airport's "mk-switch--on"). A switch that holds another control is
   // a row, never the switch itself (AtmosphereMod's "atmo-switch" wraps the OS switch).
@@ -1511,10 +1628,8 @@
       return v !== null && (A.isPressable(el) || A.attr(el, 'role') !== null);
     },
     function (el, els) {
-      var name = A.attr(el, 'aria-label') || A.labelledBy(el) || A.lineText(el) || A.labelFor(el);
-      // "On" beside it is its state, which the tick box says; its row names it (AtmosphereMod).
-      if (/^(on|off)$/i.test(name)) name = A.rowContext(el, name);
-      name = name || A.attr(el, 'title') || A.imgName(el) || A.rowContext(el, '') || 'Switch';
+      var name = A.attr(el, 'aria-label') || A.labelledBy(el) || A.lineText(el);
+      if (!name || A.STATE_WORD.test(name)) name = A.switchRow(el) || A.attr(el, 'title') || A.imgName(el) || 'Switch';
       els.push(A.el(el, { controlType: 'checkbox', text: A.norm(name), value: A.switchValue(el), disabled: A.isDisabled(el) }));
     });
 
@@ -1678,37 +1793,44 @@
   A.rowContext = function (b, skip, claim) {
     var anc = b.parentElement;
     for (var up = 0; up < 4 && anc && anc !== A._view; up++, anc = anc.parentElement) {
-      var all = anc.getElementsByTagName('*');
-      if (all.length > 200) return '';
-      for (var i = 0; i < all.length; i++) {
-        var n = all[i];
-        if (n === b) break;
-        if (n.contains(b) || A.isHidden(n)) continue;
-        var line = A.ownWords(n);
-        if (!line || line === skip) continue;
-        if (!A.isNameText(line)) continue;                   // a name, never a value ("29", "GAL", "14947 L")
-        var inCtl = false;
-        for (var p = n; p && p !== anc; p = p.parentElement) if (A.isControlEl(p)) { inCtl = true; break; }
-        if (!inCtl) {
-          // Only a caption in the control's own row is the field's: a heading, or text further up,
-          // heads a section and stays a line of its own.
-          if (claim && up < 2 && !/^H[1-6]$/.test(n.tagName) && A.attr(n, 'role') !== 'heading') A.claim(n);
-          return line;
-        }
+      var t = A.rowTextAt(b, anc, skip, claim, up);
+      if (t || t === null) return t || '';
+    }
+    return '';
+  };
+  // The same in one container, `up` levels above the control: '' when it has none, null when it is too big
+  // to be a row.
+  A.rowTextAt = function (b, anc, skip, claim, up) {
+    var all = anc.getElementsByTagName('*');
+    if (all.length > 200) return null;
+    for (var i = 0; i < all.length; i++) {
+      var n = all[i];
+      if (n === b) break;
+      if (n.contains(b) || A.isHidden(n)) continue;
+      var line = A.ownWords(n);
+      if (!line || line === skip) continue;
+      if (!A.isNameText(line)) continue;                   // a name, never a value ("29", "GAL", "14947 L")
+      var inCtl = false;
+      for (var p = n; p && p !== anc; p = p.parentElement) if (A.isControlEl(p)) { inCtl = true; break; }
+      if (!inCtl) {
+        // Only a caption in the control's own row is the field's: a heading, or text further up,
+        // heads a section and stays a line of its own.
+        if (claim && up < 2 && !/^H[1-6]$/.test(n.tagName) && A.attr(n, 'role') !== 'heading') A.claim(n);
+        return line;
       }
-      // Else the row's own words before the control ("Default" in <div>Default <button>LOAD</button></div>).
-      var mine = '', after = '', past = false;
-      for (var c0 = 0; c0 < anc.childNodes.length; c0++) {
-        var cn0 = anc.childNodes[c0];
-        if (cn0.nodeType === 1 && (cn0 === b || cn0.contains(b))) { past = true; continue; }
-        if (cn0.nodeType === 3) { if (past) after += cn0.nodeValue; else mine += cn0.nodeValue + ' '; }
-      }
-      mine = A.norm(mine);
-      if (mine && mine !== skip && A.isNameText(mine)) {
-        // A field's own row names it whole: its words go with the field, unless more follow it.
-        if (claim && up < 2 && !A.norm(after)) A.claim(anc);
-        return mine;
-      }
+    }
+    // Else the row's own words before the control ("Default" in <div>Default <button>LOAD</button></div>).
+    var mine = '', after = '', past = false;
+    for (var c0 = 0; c0 < anc.childNodes.length; c0++) {
+      var cn0 = anc.childNodes[c0];
+      if (cn0.nodeType === 1 && (cn0 === b || cn0.contains(b))) { past = true; continue; }
+      if (cn0.nodeType === 3) { if (past) after += cn0.nodeValue; else mine += cn0.nodeValue + ' '; }
+    }
+    mine = A.norm(mine);
+    if (mine && mine !== skip && A.isNameText(mine)) {
+      // A field's own row names it whole: its words go with the field, unless more follow it.
+      if (claim && up < 2 && !A.norm(after)) A.claim(anc);
+      return mine;
     }
     return '';
   };
@@ -1772,7 +1894,7 @@
       var base;
       if (e.controlType) {
         if (e.key && e.key.indexOf('field:') !== 0) continue;
-        base = e.text;
+        base = e.secret ? e.text.replace(A.HIDDEN_LENGTH, '') : e.text;      // never its length, which changes
         e.key = 'field:' + base;
       } else {
         if (e.kind !== 'button') continue;
@@ -2390,7 +2512,7 @@
   };
 
   A.mouse = function (target, type, x, y) {
-    var ev, view = (target.ownerDocument && target.ownerDocument.defaultView) || window;
+    var ev, view = (target.ownerDocument || target).defaultView || window;
     try { ev = new MouseEvent(type, { bubbles: true, cancelable: true, view: view, clientX: x || 0, clientY: y || 0 }); }
     catch (e) {
       ev = document.createEvent('MouseEvents');
@@ -2441,13 +2563,19 @@
       el.dispatchEvent(te);
     } else {
       var r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-      var up = A.RELEASE_OF[h], waiting = up ? A.upsWaiting(el, up) : 0;
+      var doc = el.ownerDocument, up = A.RELEASE_OF[h], waiting = up ? A.upsWaiting(el, up) : 0;
       A.mouse(el, h, x, y);
       // A control held between a down and its up (push to talk, a step that repeats while held)
       // listens to both and to no click: its up follows, as a pilot's press ends, where the down
       // alone would hold it for good (STAB-2). So does one that starts listening for the up on the
       // document as it goes down (AtmosphereMod's Less and More, which step on until it comes).
-      if (up && (A.pressEventsOf(el)[up] || A.upsWaiting(el, up) > waiting)) A.mouse(el, up, x, y);
+      // The page may have redrawn the row on the down, taking the element out of it: the up then goes to
+      // the document itself, which it no longer bubbles to.
+      if (up) {
+        var held = A.upsWaiting(el, up) > waiting, gone = !doc.documentElement || !doc.documentElement.contains(el);
+        if (A.pressEventsOf(el)[up] || (held && !gone)) A.mouse(el, up, x, y);
+        if (held && gone) A.mouse(doc, up, x, y);
+      }
     }
     A._dirty = true;
     A.releaseKeyboard();

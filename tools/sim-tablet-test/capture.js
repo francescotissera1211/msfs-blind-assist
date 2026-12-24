@@ -34,7 +34,7 @@
       var out = '';
       var keep = ['class', 'id', 'type', 'placeholder', 'disabled', 'inputmode', 'arguments', 'icon-url', 'src',
         'role', 'title', 'alt', 'href', 'for', 'name', 'min', 'max', 'step', 'readonly', 'hidden', 'tabindex',
-        'data-state', 'data-active', 'data-selected', 'data-on', 'data-checked', 'data-label'];
+        'data-state', 'data-active', 'data-selected', 'data-on', 'data-checked', 'data-label', 'data-do', 'data-act', 'autocomplete'];
       for (var i = 0; i < keep.length; i++) {
         var v = el.getAttribute(keep[i]);
         if (keep[i] === 'src' && v && v.indexOf('data:') === 0) v = 'data:';   // an inline picture's bytes say nothing
@@ -49,7 +49,9 @@
       var ratio = /--ratio-value:\s*[^;]+;?/.exec(style);
       if (ratio) out += ' style="' + esc(ratio[0]) + '"';
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
-        out += ' value="' + esc(el.value == null ? '' : el.value) + '"';
+        var held = el.value == null ? '' : String(el.value);
+        if (el.type === 'password' || /password/.test(el.getAttribute('autocomplete') || '')) held = held.replace(/[\s\S]/g, '*');   // never a real one
+        out += ' value="' + esc(held) + '"';
         if (el.checked) out += ' checked';
       }
       if (el.tagName === 'OPTION' && el.selected) out += ' selected';
