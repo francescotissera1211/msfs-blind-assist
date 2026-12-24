@@ -516,7 +516,7 @@ Both windows hide rather than close, so when you reopen them you are back on the
 
 ### What it is {#in-sim-tablet-what}
 
-Microsoft Flight Simulator 2024 has a tablet of its own, with a Flight Planner, an Aircraft app (mass and balance, take-off and landing performance, checklists) and other apps. Add-ons can install apps into it too, for example GSX, iniJetways, MK Airport, AtmosphereMod, CIVA INS, SayIntentions.AI, UTL Ride Advisor, TechLog, SimBrief Dispatch and Navigraph Charts. BA opens it in an accessible window called "In-Sim Tablet". Its own Flight Planner is meant for MSFS 2024's default aircraft, which have no tablet of their own.
+Microsoft Flight Simulator 2024 has a tablet of its own, with a Flight Planner, an Aircraft app (mass and balance, take-off and landing performance, checklists) and other apps. Add-ons can install apps into it too, for example GSX, iniJetways, MK Airport, AtmosphereMod, CIVA INS, SayIntentions.AI, UTL Ride Advisor, TechLog, Evaporate, DominicDesignTeam's jetway app, SimBrief Dispatch and Navigraph Charts. BA opens it in an accessible window called "In-Sim Tablet". Its own Flight Planner is meant for MSFS 2024's default aircraft, which have no tablet of their own.
 
 MSFS 2020 has no such tablet.
 
@@ -535,7 +535,7 @@ With one of MSFS 2024's default aircraft:
 
 With any aircraft:
 
-- To use the apps your add-ons installed into the tablet: docking jetways with iniJetways or MK Airport, AtmosphereMod's haze settings, SayIntentions.AI, and the others.
+- To use the apps your add-ons installed into the tablet: docking jetways with iniJetways, MK Airport or DominicDesignTeam's app, AtmosphereMod's haze settings, SayIntentions.AI, and the others.
 
 ### How to use it {#in-sim-tablet-how}
 
@@ -547,9 +547,10 @@ What the window shows:
 - **A pop-up comes before the page,** such as the box for typing a route or an app's own dialog, and its title is spoken as it opens. Its buttons say which pop-up they belong to, for example *"Enter route string: Close"*.
 - **Buttons say their state** in brackets when they have one, for example *"Lower Jetway 1 (connected)"* or *"Settings (selected)"*. When a button's state changes after you press it, the new state is spoken.
 - **Buttons with the same name on several rows** say which row they are on, for example *"Default: LOAD"* beside each preset.
+- **A minus or plus button** says what it changes and its value, for example *"Increase HOOD 40%"*. After a press you hear the new value.
 - **Fields that would share a name** say which one they are: a unit choice says *"unit"* (*"Cruise altitude unit"*), and the parts of a date or time say which part (*"Flight date month"*, *"Flight date day"*, *"Flight date year"*).
 - **Seats, cargo and fuel tanks** are edit fields named with their unit and limit, for example *"Co-Pilot (LBS, max 300)"*. Type a weight and press Enter.
-- **Sliders** that show their value as a number are edit fields marked *"(slider)"*: type the number you want and press Enter, or type *"+5"* or *"-5"* to move it from where it is. A slider with no number beside it is marked *"(slider, percent)"* and takes how far along it should be, 0 to 100.
+- **Sliders** that show their value as a number are edit fields marked *"(slider)"*: type the number you want and press Enter, or type *"+5"* or *"-5"* to move it from where it is. A slider with no number beside it is marked *"(slider, percent)"* and takes how far along it should be, 0 to 100. When something else sets the value, such as AtmosphereMod's haze while Haze from METAR is on, the box keeps showing that value after you type your own.
 - **Checklist items, switches and tick boxes** are check boxes, and **drop-down lists** are combo boxes, including an app's own drop-downs such as GSX's settings (*"Automated reposition"*: No, Yes or Auto). Choosing an entry opens the list and picks it, as you would with the mouse.
 - **GSX's menu:** while it is closed, *"GSX Menu Tap to open"* opens it. While it is open, its title is read as a heading (for example *"Activate Services at VCBI"*) followed by its entries, and **Close the GSX menu** closes it. GSX also closes its menu by itself after a while.
 - **Dimmed controls** are ones the tablet does not take right now. For example the Settings app's tablet size and orientation only work while the sim shows the tablet: press Show the tablet in the sim first.

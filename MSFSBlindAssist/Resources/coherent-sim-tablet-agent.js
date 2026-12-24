@@ -73,6 +73,8 @@
               type === 'pointerdown' || type === 'pointerup' || type === 'touchstart')) {
             var h = this.__msfsbaEv || (this.__msfsbaEv = {});
             h[type] = true;
+          } else if (this && (type === 'mouseup' || type === 'pointerup') && (this.nodeType === 9 || this.window === this)) {
+            window.__MSFSBA_UPS_ADDED = (window.__MSFSBA_UPS_ADDED || 0) + 1;      // a control held down (A.upsWaiting)
           }
         } catch (e) {}
         return origAdd.apply(this, arguments);
@@ -732,14 +734,27 @@
     }
     var ds = A.attr(el, 'data-state');
     if (ds && /^[a-z][a-z-]{1,23}$/i.test(ds) && !A.NO_STATE[ds.toLowerCase()]) add(ds.toLowerCase().replace(/-/g, ' '));
-    // A tab that is on is the selected tab ("mk-tab--on").
+    // A tab that is on is the selected tab ("mk-tab--on"), and so is the one that is on of several
+    // choices side by side (Evaporate's "On | Off", which would read "Off (on)").
     if ((seen.on || seen.active || seen.current) && A.isTabLike(el)) add('selected');
+    else if (seen.on && A.attr(el, 'aria-pressed') === null && A.oneOfChoices(el)) add('selected');
     if (seen.selected) {                                    // one word for one thing
       var out = [];
       for (var j = 0; j < w.length; j++) if (w[j] !== 'active' && w[j] !== 'current' && w[j] !== 'on') out.push(w[j]);
       w = out;
     }
     return w;
+  };
+  // The other boxes beside it that take a press, at least one, are all off.
+  A.oneOfChoices = function (el) {
+    var p = el.parentElement, others = 0;
+    for (var i = 0; p && i < p.children.length && i < 30; i++) {
+      var s = p.children[i];
+      if (s === el || s.tagName !== el.tagName || A.isHidden(s) || !(A.isPressable(s) || A.ownPointer(s))) continue;
+      if (A.yes(s, 'data-on') || /(^|\s)(\S*--|is-)?on(\s|$)/.test(A.cls(s))) return false;
+      others++;
+    }
+    return others > 0;
   };
   // Can this control's state change under the pilot's press: it, or a sibling of the same kind,
   // carries state (an unselected tab beside the selected one, a jetway that is not yet docked).
@@ -885,7 +900,7 @@
     // (which holds the mousedown) is part of it, never a control apart.
     if (A.hasClass(el, 'slider')) return !!el.querySelector('.slider-bar') && !A.sliderHasBox(el);
     if (A.hasClass(el, 'slider-bar') || A.hasClass(el, 'slider-button') || A.hasClass(el, 'slider-rail') || A.hasClass(el, 'slider-track')) return false;
-    return A.isPressable(el) && !A.abbrevTip(el);
+    return (A.isPressable(el) && !A.abbrevTip(el)) || !!A.valueBar(el);
   };
   // A hidden control does not count: it is not on screen, and it must not split the row around it
   // ("340 LBS - 2/4 seats" holds a hidden icon button) into a line per word.
@@ -1305,10 +1320,43 @@
   // slider reads as a text box holding that value, and a typed value is found along the bar
   // (A.setSlider); with no such read-out it is a 0-100 range of its travel.
   A.ratioOf = function (el) {
+    var bar = A.valueBar(el);
+    if (bar) return bar.ratio;
     var m = /--ratio-value:\s*(-?[\d.]+)%/.exec(el.getAttribute('style') || '');
     return m ? parseFloat(m[1]) : null;
   };
+  // A value bar of an app's own (AtmosphereMod 0.10.0): it takes its value from where the mouse goes down on
+  // it, so a press at its middle would set the middle of its range. It writes its value twice, one over the
+  // other, the second cut off at the filled part: that part's share of the bar is where it stands.
+  // { text: the value's element, ratio: in percent }, or null.
+  A.valueBar = function (el) {
+    if (!el.children || el.children.length < 2) return null;
+    var all = el.getElementsByTagName('*'), found = [];
+    if (all.length > 12) return null;
+    var h = A.handlerOf(el);
+    if (h !== 'mousedown' && !(h === '' && A.ownPointer(el))) return null;
+    for (var i = 0; i < all.length; i++) {
+      var t = A.isHidden(all[i]) ? '' : A.ownWords(all[i]);
+      if (!t) continue;
+      if (!/\d/.test(t) || (found.length && t !== A.ownWords(found[0]))) return null;
+      found.push(all[i]);
+    }
+    if (found.length !== 2) return null;
+    var a = found[0].getBoundingClientRect(), b = found[1].getBoundingClientRect();
+    if (Math.abs(a.left - b.left) > 2 || Math.abs(a.top - b.top) > 2) return null;
+    var cut = found[1].parentElement, w = el.getBoundingClientRect().width;
+    if (cut === el || !(w > 0)) return null;
+    return { text: found[0], ratio: Math.max(0, Math.min(100, cut.getBoundingClientRect().width / w * 100)) };
+  };
+  A.block('value-bar',
+    function (el) { return el.children.length > 0 && !!A.valueBar(el); },
+    function (el, els) {
+      var value = A.lineText(A.valueBar(el).text), name = A.rowContext(el, value) || 'Slider';
+      els.push(A.el(el, { controlType: 'text', text: name + ' (slider)', value: value, disabled: A.isDisabled(el), key: 'slider:' + name }));
+    });
   A.sliderReadout = function (el) {
+    var bar = A.valueBar(el);
+    if (bar) return bar.text;
     var node = el;
     for (var up = 0; up < 3 && node && node !== A._view; up++) {
       var sib = node.nextElementSibling;
@@ -1463,7 +1511,10 @@
       return v !== null && (A.isPressable(el) || A.attr(el, 'role') !== null);
     },
     function (el, els) {
-      var name = A.attr(el, 'aria-label') || A.labelledBy(el) || A.lineText(el) || A.labelFor(el) || A.attr(el, 'title') || A.imgName(el) || 'Switch';
+      var name = A.attr(el, 'aria-label') || A.labelledBy(el) || A.lineText(el) || A.labelFor(el);
+      // "On" beside it is its state, which the tick box says; its row names it (AtmosphereMod).
+      if (/^(on|off)$/i.test(name)) name = A.rowContext(el, name);
+      name = name || A.attr(el, 'title') || A.imgName(el) || A.rowContext(el, '') || 'Switch';
       els.push(A.el(el, { controlType: 'checkbox', text: A.norm(name), value: A.switchValue(el), disabled: A.isDisabled(el) }));
     });
 
@@ -1695,6 +1746,17 @@
     if (!/[^\s\d.,:;!?()\[\]\-+\/%°]{2,}/.test(s)) return false;
     return !/^[\d.,\s\-]+\S{0,4}$/.test(s) && !/^[A-Z%°]{1,4}$/.test(s);
   };
+  // What a bare minus or plus steps: the words between it and its opposite, else ''.
+  A.MINUS = /^[-\u2212\u2013]$/;
+  A.stepped = function (el, sign) {
+    if (sign !== '+' && !A.MINUS.test(sign)) return '';
+    var up = sign === '+';
+    var by = up ? el.previousElementSibling : el.nextElementSibling;
+    var far = by && (up ? by.previousElementSibling : by.nextElementSibling);
+    if (!far || A.isHidden(by) || A.isHidden(far)) return '';
+    var other = A.lineText(far);
+    return (up ? A.MINUS.test(other) : other === '+') ? A.lineText(by) : '';
+  };
   // The repeats are found by the button's NAME, without the state it shows, so a selected row's
   // button stays in its group; and only its text gains the row: its key stays 'button:<name>' (the
   // shell tells repeats apart by their order), so a row whose words change, or a press that changes
@@ -1893,6 +1955,12 @@
         var label = A.buttonLabel(el);
         if (!label) {                                          // a nameless icon says nothing; skip it
           for (var bc = 0; bc < el.children.length; bc++) walk(el.children[bc]);
+          return;
+        }
+        // A bare minus or plus says what it steps: the value between the two (DominicDesignTeam's hood).
+        var step = A.stepped(el, label);
+        if (step) {
+          sink.push(A.button(el, (label === '+' ? 'Increase ' : 'Decrease ') + step, { key: 'button:' + label, announceChange: true }));
           return;
         }
         // A button that is only a value takes the label right before it ("APP" + "122.5": SayIntentions'
@@ -2353,6 +2421,15 @@
     A._pressing = true;
     try { A.pressNow(el); } finally { A._pressing = was; }
   };
+  // How many listeners wait for an up on the element's document and window: the debugger's answer, and the
+  // hook's count of those ever added. More after a down than before it: the control is being held.
+  A.upsWaiting = function (el, up) {
+    var d = el.ownerDocument, n = window.__MSFSBA_UPS_ADDED || 0;
+    if (!A._gel || !d) return n;
+    try { n += (A._gel(d)[up] || []).length; } catch (e) {}
+    try { n += (A._gel(d.defaultView)[up] || []).length; } catch (e2) {}
+    return n;
+  };
   A.pressNow = function (el) {
     window.__MSFSBA_LAST_FOCUS = null;            // only a focus this press brings is released after it
     window.__MSFSBA_PRESSED_AT = Date.now();      // and one the page takes by itself soon after (A.lateFocus)
@@ -2364,12 +2441,13 @@
       el.dispatchEvent(te);
     } else {
       var r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+      var up = A.RELEASE_OF[h], waiting = up ? A.upsWaiting(el, up) : 0;
       A.mouse(el, h, x, y);
       // A control held between a down and its up (push to talk, a step that repeats while held)
       // listens to both and to no click: its up follows, as a pilot's press ends, where the down
-      // alone would hold it for good (STAB-2).
-      var up = A.RELEASE_OF[h];
-      if (up && A.pressEventsOf(el)[up]) A.mouse(el, up, x, y);
+      // alone would hold it for good (STAB-2). So does one that starts listening for the up on the
+      // document as it goes down (AtmosphereMod's Less and More, which step on until it comes).
+      if (up && (A.pressEventsOf(el)[up] || A.upsWaiting(el, up) > waiting)) A.mouse(el, up, x, y);
     }
     A._dirty = true;
     A.releaseKeyboard();
@@ -2486,7 +2564,10 @@
   // the BAR, which is the slider's travel and sits inset in the slider's own box (AtmosphereMod:
   // slider 20 to 430 px, bar 28 to 421): measured on the slider, 10 % landed at 8.4 % and 2 % on the
   // very end.
-  A.dragSlider = function (el, pct) {
+  // `hold` keeps a value bar held from one drag to the next: down once, and up only at A.letGo.
+  A._heldBar = null;
+  A.letGo = function () { var b = A._heldBar; A._heldBar = null; if (b) A.mouse(b.ownerDocument, 'mouseup', b.__msfsbaX, b.__msfsbaY); };
+  A.dragSlider = function (el, pct, hold) {
     var bar = el.querySelector('.slider-bar') || el, r = bar.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) r = el.getBoundingClientRect();   // a bar with no box of its own
     var vertical = A.hasClass(el, 'vertical');
@@ -2494,11 +2575,12 @@
     var x = vertical ? (r.left + r.right) / 2 : r.left + r.width * p;
     var y = vertical ? r.bottom - r.height * p : (r.top + r.bottom) / 2;
     var doc = el.ownerDocument || document;
-    A.mouse(bar, 'mousedown', x, y);
+    if (A._heldBar !== el) A.mouse(bar, 'mousedown', x, y);
+    if (hold) { A._heldBar = el; el.__msfsbaX = x; el.__msfsbaY = y; }
     if (vertical) A.mouse(doc, 'mousemove', x, y > r.top + 1 ? y - 1 : y + 1);
     else A.mouse(doc, 'mousemove', x > r.left + 1 ? x - 1 : x + 1, y);
     A.mouse(doc, 'mousemove', x, y);
-    A.mouse(doc, 'mouseup', x, y);
+    if (!hold) A.mouse(doc, 'mouseup', x, y);
     A._dirty = true;
   };
   // A number the pilot typed ("0,5" in a comma-decimal language, "−5" with a Unicode minus).
@@ -2519,7 +2601,12 @@
   // slider's, it is not a number at one end), the slider goes back to where it was and the set is
   // refused (STAB-12). "+5" moves it from where it is; "-5" too, unless the read-out runs below zero,
   // where it is the number minus five.
+  // A value bar is held from the first move to the last and let go once: while the METAR sets AtmosphereMod's
+  // value, its row shows the METAR's again the moment the bar is let go, and the read-out would seem stuck.
   A.setSlider = function (el, text) {
+    try { return A.setSliderNow(el, text, !!A.valueBar(el)); } finally { A.letGo(); }
+  };
+  A.setSliderNow = function (el, text, hold) {
     var ro = A.sliderReadout(el), start = A.ratioOf(el);
     var want = A.numberIn(text);
     if (want === null) return false;
@@ -2530,31 +2617,32 @@
       return true;
     }
     function read() { return A.readoutNumber(A.lineText(ro)); }
-    function giveUp() { A.dragSlider(el, start); return false; }
+    function drag(p) { A.dragSlider(el, p, hold); }
+    function giveUp() { drag(start); return false; }
     var now = read();
     // Nothing is moved that is refused anyway or could not be put back: a read-out that is no number
     // where the slider stands, a slider whose place is not shown (no --ratio-value).
     if (now === null || start === null) return false;
     // An end that reads as a word ("Off") is measured just inside it, and its value is then set
     // there (loAt, hiAt), never on the end itself.
-    A.dragSlider(el, 0); var lo = read(), loAt = 0;
-    if (lo === null) { A.dragSlider(el, 2); lo = read(); loAt = 2; }
-    A.dragSlider(el, 100); var hi = read(), hiAt = 100;
-    if (hi === null) { A.dragSlider(el, 98); hi = read(); hiAt = 98; }
+    drag(0); var lo = read(), loAt = 0;
+    if (lo === null) { drag(2); lo = read(); loAt = 2; }
+    drag(100); var hi = read(), hiAt = 100;
+    if (hi === null) { drag(98); hi = read(); hiAt = 98; }
     if (lo === null || hi === null || lo === hi) return giveUp();
     if (signed && (/^\s*\+/.test(String(text)) || Math.min(lo, hi) >= 0)) want = now + want;
     var up = hi >= lo, a = 0, b = 100, best = hiAt, bestErr = Math.abs(hi - want);
     if (Math.abs(lo - want) < bestErr) { best = loAt; bestErr = Math.abs(lo - want); }
     for (var i = 0; i < 14 && bestErr > 0; i++) {
       var mid = (a + b) / 2;
-      A.dragSlider(el, mid);
+      drag(mid);
       var v = read();
       if (v === null) return giveUp();
       var err = Math.abs(v - want);
       if (err < bestErr) { bestErr = err; best = mid; }
       if ((v < want) === up) a = mid; else b = mid;
     }
-    A.dragSlider(el, best);
+    drag(best);
     return true;
   };
 
@@ -2611,7 +2699,7 @@
         A.press(el);
         return true;
       }
-      if (A.hasClass(el, 'slider') && el.querySelector('.slider-bar')) {
+      if ((A.hasClass(el, 'slider') && el.querySelector('.slider-bar')) || A.valueBar(el)) {
         var ok = A.setSlider(el, want);
         A.releaseKeyboard();
         return ok;

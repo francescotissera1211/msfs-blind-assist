@@ -62,7 +62,11 @@ function load(fixtureName, opts) {
     return out;
   };
 
-  window.eval(fs.readFileSync(AGENT, 'utf8'));
+  // { hook: true }: the reader's own addEventListener hook attaches to the page, as it does live (the bare
+  // EventTarget is Node's own here otherwise).
+  const nodeEventTarget = global.EventTarget;
+  if (opts.hook) global.EventTarget = window.EventTarget;
+  try { window.eval(fs.readFileSync(AGENT, 'utf8')); } finally { global.EventTarget = nodeEventTarget; }
   return { window, document: doc, A: window.__MSFSBA_SIM_TABLET };
 }
 
