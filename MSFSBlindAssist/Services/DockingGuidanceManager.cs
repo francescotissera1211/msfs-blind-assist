@@ -179,14 +179,15 @@ public sealed class DockingGuidanceManager : IDisposable
         lock (_lock)
         {
             string unknown = StopUnknownClause();
-            string what = _gate?.IsDeiceArea == true ? "deicing pad" : "stop";
+            string what = _gate?.IsDeiceArea == true ? "deicing pad"
+                : _completedGood && unknown.Length > 0 ? "parking position" : "stop";
             // A CONCLUDED good park is finished, not a position to keep holding — "Hold position."
             // would invite the pilot to keep steering to a park that is already verified square
             // and on the stop. The bad endings (overshoot / lateral miss / askew) keep the old
             // wording: they ARE unresolved, and their own callout already said what to do.
             if (_state == DockState.Stopped)
                 return _completedGood
-                    ? $"Parked at the {(unknown.Length > 0 ? "parking position" : what)}. Guidance complete."
+                    ? $"Parked at the {what}. Guidance complete."
                     : "At the stop. Hold position.";
             if (_state == DockState.Docking)
             {
@@ -213,9 +214,10 @@ public sealed class DockingGuidanceManager : IDisposable
     /// <summary>Set (or clear) the destination gate the pilot is taxiing to. Resets state + audio.</summary>
     public void SetDestinationGate(ParkingSpot? gate)
     {
+        lock (_lock) { _stopOffsetSource = null; }
         // Clear any prior gate's stop offset and engage-range override — the caller recomputes
         // + SetStopOffset / SetEngageRangeMetres for the new gate; until then defaults apply.
-        lock (_lock) { _gate = gate; _stopOffset = GsxOffset.Zero; _stopOffsetSource = null; _engageRangeOverrideMetres = null; ResetLocked(); }
+        lock (_lock) { _gate = gate; _stopOffset = GsxOffset.Zero; _engageRangeOverrideMetres = null; ResetLocked(); }
     }
 
     /// <summary>"left" / "right" / "" — the preferred passenger door side, for jetway orientation.</summary>
