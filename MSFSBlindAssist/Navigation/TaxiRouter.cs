@@ -336,7 +336,7 @@ public class TaxiRouter
 
                 if (secondTaxiway == null && !destinationIsRunway)
                 {
-                    taxiwayPath = LeaveBeforeTheParallelLane(taxiwayPath, taxiwaySequence[0], endNodeId, distFromFinalDest, "Step 1");
+                    taxiwayPath = LeaveBeforeTheParallelLane(taxiwayPath, taxiwaySequence[0], taxiwaySequence, endNodeId, distFromFinalDest, "Step 1");
                     firstTarget = taxiwayPath[^1];
                 }
 
@@ -624,7 +624,7 @@ public class TaxiRouter
 
                 if (nextTaxiway == null && !destinationIsRunway)
                 {
-                    segment = LeaveBeforeTheParallelLane(segment, currentTaxiway, endNodeId, distFromFinalDest, $"Step {i + 1}");
+                    segment = LeaveBeforeTheParallelLane(segment, currentTaxiway, taxiwaySequence, endNodeId, distFromFinalDest, $"Step {i + 1}");
                     targetNode = segment[^1];
                 }
 
@@ -1487,11 +1487,13 @@ public class TaxiRouter
     /// <see cref="OTHER_LANE_MIN_RATIO"/> times and <see cref="OTHER_LANE_MIN_SAVING_M"/> longer than the way from there. An
     /// unnamed hop is a navdata gap in the one taxiway and stays; so does a hop that leads to no lane beside the first
     /// (<see cref="RunsBesideTheLaneLeft"/>: a junction piece named after the crossing taxiway), a leg to a node of the taxiway
-    /// itself, one that would end where it began (a cleared taxiway is never dropped whole), and one that goes round a runway the
-    /// shorter way crosses or enters.
+    /// itself, one that would end where it began (a cleared taxiway is never dropped whole), one that goes round a runway the
+    /// shorter way crosses or enters, and one where the taxiway the controller named would be given up for others: the way from
+    /// the cut is over <see cref="OTHER_LANE_MAX_WAY_M"/>, so the stand is not beside the lane (KDEN "BN", two lanes that both
+    /// run 1,400 m to K: left after 170 m, for 900 m on H and CS), or it is more on taxiways not cleared.
     /// </summary>
     private List<int> LeaveBeforeTheParallelLane(
-        List<int> leg, string taxiway, int endNodeId, Dictionary<int, double> distToDestination, string who)
+        List<int> leg, string taxiway, IReadOnlyList<string> clearance, int endNodeId, Dictionary<int, double> distToDestination, string who)
     {
         if (leg.Count < 2 || leg[^1] == endNodeId || _graph.GetNodesOnTaxiway(taxiway).Contains(endNodeId)) return leg;
         if (!distToDestination.TryGetValue(leg[^1], out double fromEnd)) return leg;
@@ -1510,7 +1512,7 @@ public class TaxiRouter
         for (int i = 0; i <= change; i++)
             if (distToDestination.TryGetValue(leg[i], out double d) && d < nearest)
                 (leave, nearest) = (i, d);
-        if (leave < 1) return leg;
+        if (leave < 1 || nearest > OTHER_LANE_MAX_WAY_M) return leg;
         var along = leg.Skip(leave).ToList();
         double goingOn = PathMeters(along) + fromEnd;
         if (goingOn < nearest * OTHER_LANE_MIN_RATIO || goingOn < nearest + OTHER_LANE_MIN_SAVING_M) return leg;
@@ -1519,9 +1521,14 @@ public class TaxiRouter
         var wayFromHere = AStarSearch(leg[leave], endNodeId, null);
         var wayFromEnd = AStarSearch(leg[^1], endNodeId, null);
         if (wayFromHere == null || wayFromEnd == null) return leg;
+        var goingOnWay = along.Concat(wayFromEnd.Skip(1)).ToList();
+        if (UnclearedMeters(wayFromHere, clearance) > UnclearedMeters(goingOnWay, clearance) + OTHER_LANE_UNCLEARED_PAD_M)
+        {
+            Log($"{who}: '{taxiway}' is driven on to its other lane, the shorter way from {leg[leave]} is more on taxiways not cleared");
+            return leg;
+        }
         List<TaxiNode?> Nodes(IEnumerable<int> path) => path.Select(id => (TaxiNode?)_graph.Nodes[id]).ToList();
-        if (RunwayRouteClassifier.MeetsMoreRunways(
-                Nodes(wayFromHere), Nodes(along.Concat(wayFromEnd.Skip(1))), _graph.RunwayCenterlines))
+        if (RunwayRouteClassifier.MeetsMoreRunways(Nodes(wayFromHere), Nodes(goingOnWay), _graph.RunwayCenterlines))
         {
             Log($"{who}: '{taxiway}' is driven on to its other lane, the shorter way from {leg[leave]} meets a runway it goes round");
             return leg;
@@ -1588,6 +1595,20 @@ public class TaxiRouter
     private const double OTHER_LANE_MIN_SPACING_M = 10.0;
     private const double OTHER_LANE_MAX_SPACING_M = 120.0;
     private const double OTHER_LANE_MIN_BESIDE_M = 50.0;
+    private const double OTHER_LANE_MAX_WAY_M = 300.0;
+    private const double OTHER_LANE_UNCLEARED_PAD_M = 10.0;   // OEJN: B13's lead-in is as long as the link and the rest of it
+
+    /// <summary>Metres of the path on taxiways with a name the clearance does not have.</summary>
+    private double UnclearedMeters(IReadOnlyList<int> path, IReadOnlyList<string> clearance)
+    {
+        double sum = 0.0;
+        for (int i = 0; i + 1 < path.Count; i++)
+            if (_graph.Adjacency.TryGetValue(path[i], out var edges)
+                && edges.Where(e => e.ToNodeId == path[i + 1]).ToList() is { Count: > 0 } hop
+                && hop.All(e => !string.IsNullOrEmpty(e.TaxiwayName) && !clearance.Contains(e.TaxiwayName, StringComparer.OrdinalIgnoreCase)))
+                sum += hop.Min(e => e.DistanceMeters);
+        return sum;
+    }
 
     private double PathMeters(IReadOnlyList<int> path)
     {

@@ -395,7 +395,7 @@ When a recalc does fire, two additional safeguards keep the new route honest to 
 
 ### Last cleared taxiway left at the stand's own lead-in
 
-One name can cover two parallel apron lanes (OEJN's KA, online names). `FindNearestNodeOnTaxiwayToTarget` then picks the node on the lane nearer the stand, and the route to B13 passed B13's lead-in, crossed to the other lane over B12L and came back (flown 2026-12-24). `LeaveBeforeTheParallelLane` cuts the last taxiway's leg before such a change of lanes where that is much shorter and crosses no more runways; a junction piece named for the crossing taxiway is no change of lanes. Limits and the sweep (53 of 224,329 clearances changed, all shorter): [RTE-43]. Pinned by `TaxiRouterParallelLaneTests`.
+One name can cover two parallel apron lanes (OEJN's KA, online names). `FindNearestNodeOnTaxiwayToTarget` then picks the node on the lane nearer the stand, and the route to B13 passed B13's lead-in, crossed to the other lane over B12L and came back (flown 2026-12-24). `LeaveBeforeTheParallelLane` cuts the last taxiway's leg before such a change of lanes where the stand is within 300 m, that is much shorter, and it is neither more on taxiways not cleared nor over more runways; a junction piece named for the crossing taxiway is no change of lanes. Limits and the sweep (one of 224,329 clearances changed): [RTE-43]. Pinned by `TaxiRouterParallelLaneTests`.
 
 ### Last cleared taxiway honored as the hold-short terminus
 
