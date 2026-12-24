@@ -334,6 +334,12 @@ public class TaxiRouter
                     continue;
                 }
 
+                if (secondTaxiway == null && !destinationIsRunway)
+                {
+                    taxiwayPath = LeaveBeforeTheParallelLane(taxiwayPath, taxiwaySequence[0], endNodeId, distFromFinalDest, "Step 1");
+                    firstTarget = taxiwayPath[^1];
+                }
+
                 if (approachPath != null)
                     fullPath.AddRange(approachPath);
 
@@ -614,6 +620,12 @@ public class TaxiRouter
                     string reason = $"Step {i + 1}: No path on '{currentTaxiway}' from {currentNode} to {targetNode}";
                     Log($"FALLBACK: {reason}");
                     return FallbackShortest(startNodeId, endNodeId, reason);
+                }
+
+                if (nextTaxiway == null && !destinationIsRunway)
+                {
+                    segment = LeaveBeforeTheParallelLane(segment, currentTaxiway, endNodeId, distFromFinalDest, $"Step {i + 1}");
+                    targetNode = segment[^1];
                 }
 
                 Log($"Step {i + 1} OK: '{currentTaxiway}' {currentNode}->{targetNode} ({segment.Count} nodes)");
@@ -1465,6 +1477,44 @@ public class TaxiRouter
         }
         return false;
     }
+
+    /// <summary>
+    /// The last cleared taxiway's leg to a stand, cut where the stand is really reached from. One name can cover two parallel
+    /// apron lanes, and <see cref="FindNearestNodeOnTaxiwayToTarget"/> then picks the node on the lane nearer the stand: the leg
+    /// ran past the stand's own lead-in, crossed to the other lane over the NEXT stand's, and came back (OEJN "K5, KA" to B13,
+    /// flown 2026-12-24: 230 m and two turns an A350 cannot make, for 106 m straight in). So where the leg changes lanes over an
+    /// edge carrying another taxiway's name, it ends at the node before that change nearest the destination, when going on is both
+    /// <see cref="OTHER_LANE_MIN_RATIO"/> times and <see cref="OTHER_LANE_MIN_SAVING_M"/> longer than the way from there. An
+    /// unnamed hop is a navdata gap in the one taxiway and stays; so does a leg to a node of the taxiway itself, and one that
+    /// would end where it began (a cleared taxiway is never dropped whole).
+    /// </summary>
+    private List<int> LeaveBeforeTheParallelLane(
+        List<int> leg, string taxiway, int endNodeId, Dictionary<int, double> distToDestination, string who)
+    {
+        if (leg.Count < 2 || leg[^1] == endNodeId || _graph.GetNodesOnTaxiway(taxiway).Contains(endNodeId)) return leg;
+        int change = -1;
+        for (int i = 0; i + 1 < leg.Count && change == -1; i++)
+            if (_graph.Adjacency.TryGetValue(leg[i], out var edges)
+                && edges.Where(e => e.ToNodeId == leg[i + 1]).ToList() is { Count: > 0 } hop
+                && hop.All(e => !string.IsNullOrEmpty(e.TaxiwayName)
+                    && !e.TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase)))
+                change = i;
+        if (change == -1 || !distToDestination.TryGetValue(leg[^1], out double fromEnd)) return leg;
+
+        int leave = -1;
+        double nearest = double.MaxValue;
+        for (int i = 0; i <= change; i++)
+            if (distToDestination.TryGetValue(leg[i], out double d) && d < nearest)
+                (leave, nearest) = (i, d);
+        if (leave < 1) return leg;
+        double goingOn = PathMeters(leg.Skip(leave).ToList()) + fromEnd;
+        if (goingOn < nearest * OTHER_LANE_MIN_RATIO || goingOn < nearest + OTHER_LANE_MIN_SAVING_M) return leg;
+        Log($"{who}: '{taxiway}' is left at {leg[leave]}, {nearest:F0} m from the destination, not at {leg[^1]} on its other lane ({goingOn:F0} m)");
+        return leg.Take(leave + 1).ToList();
+    }
+
+    private const double OTHER_LANE_MIN_RATIO = 1.5;
+    private const double OTHER_LANE_MIN_SAVING_M = 50.0;
 
     private double PathMeters(IReadOnlyList<int> path)
     {
