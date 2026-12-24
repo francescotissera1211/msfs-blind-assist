@@ -239,12 +239,37 @@ public class A350MfdWindowRunTests
     {
         using var rig = new Rig();
         await rig.SelectField();
-        var entering = typeof(A350MfdWindow).GetField("_entering", Hidden)!;
+        var entering = typeof(A350MfdWindow).GetProperty("Entering", Hidden)!;
         var held = new List<bool>();
         rig.AtWait = _ => held.Add((bool)entering.GetValue(rig.Window)!);
         rig.Window.Controls.OfType<TextBox>().First(t => !t.ReadOnly).Text = "27";
         await rig.Run("ActivateAsync");
         Assert.Equal(new[] { true, true }, held);
+        Assert.False((bool)entering.GetValue(rig.Window)!);
+    }
+
+    // Enter on another line while an entry's reads go on let the timer read the page half typed.
+    [Fact]
+    public async Task A_second_enter_during_an_entrys_reads_does_not_end_its_hold_on_the_timer()
+    {
+        using var rig = new Rig();
+        await rig.SelectField();
+        var entering = typeof(A350MfdWindow).GetProperty("Entering", Hidden)!;
+        var held = new List<bool>();
+        bool pressed = false;
+        rig.AtWait = _ =>
+        {
+            held.Add((bool)entering.GetValue(rig.Window)!);
+            if (pressed) return;
+            pressed = true;
+            var listed = A350MfdWindow.PageLines(rig.Draw(0), false).Listed.ToList();
+            rig.Window.DisplayList.SelectedIndex = listed.FindIndex(l => l.Kind == "button" && A350MfdWindow.Acts(l));
+            rig.Press(Keys.Enter);
+        };
+        rig.Window.Controls.OfType<TextBox>().First(t => !t.ReadOnly).Text = "27";
+        await rig.Run("ActivateAsync");
+        Assert.Equal(2, rig.Clicks.Count);
+        Assert.All(held, Assert.True);
         Assert.False((bool)entering.GetValue(rig.Window)!);
     }
 }

@@ -185,7 +185,7 @@ public sealed class A350MfdWindow : Form
         {
             await RefreshAsync(false);
             _timer = new System.Windows.Forms.Timer { Interval = 1000 };
-            _timer.Tick += async (s2, e2) => { if (!_entering) await RefreshAsync(false); };
+            _timer.Tick += async (s2, e2) => { if (!Entering) await RefreshAsync(false); };
             _timer.Start();
         };
     }
@@ -462,8 +462,10 @@ public sealed class A350MfdWindow : Form
         await RefreshAsync(true);
     }
 
-    /// <summary>An entry is being typed into its field: the timer's reads wait, for they would read it half typed.</summary>
-    private bool _entering;
+    /// <summary>An entry is being typed into its field: the timer's reads wait, for they would read it half typed. Counted, as Enter on
+    /// another line during one entry's reads begins an action of its own, whose end is not the entry's.</summary>
+    private bool Entering => _entries > 0;
+    private int _entries;
 
     /// <summary>The read after an entry: the A350 types it a key a frame, so at a busy airport's frame rate a read 600 ms on still
     /// found it half typed ("OAT: 2", then "OAT: +27"; "BARO: 21", then "216"; flown 2026-12-23). The page is shown once two reads
@@ -478,8 +480,6 @@ public sealed class A350MfdWindow : Form
             if (now == before && read > 0) break;
             before = now;
         }
-        _entering = false;
-        if (!IsDisposed) await RefreshAsync(true);
     }
 
     /// <summary>Whether Enter on a row clicks the MFD at its click point: never a line with no place on the screen (the not-readable
@@ -622,7 +622,7 @@ public sealed class A350MfdWindow : Form
         }
         bool types = line.Kind is "field" or "scratchpad" && typed.Length > 0;
         int side = Side;
-        _entering = types;
+        if (types) _entries++;
         try
         {
             if (!Went(await _input.ActAsync(side, line.ClickX, line.ClickY, types ? typed : null), typed)) return;
@@ -631,11 +631,11 @@ public sealed class A350MfdWindow : Form
                 _scratchpad.Clear();
                 _announcer.Announce(typed);   // the entry said back as it is sent, as the A380 window says it
                 await AfterEntryAsync(side, line);
-                return;
             }
         }
-        finally { _entering = false; }
-        await AfterActionAsync();
+        finally { if (types) _entries--; }
+        if (!types) await AfterActionAsync();
+        else if (!IsDisposed) await RefreshAsync(true);
     }
 
     /// <summary>Backspace and Delete on the list, as the A380's MFD window has them (<see cref="A350MfdClear.Decide"/>): the box's text,
