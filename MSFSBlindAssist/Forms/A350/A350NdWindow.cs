@@ -297,9 +297,13 @@ public sealed class A350NdWindow : Form
     /// <summary>Where the pilot stood when the menu or dialog shown came up (<see cref="A350NdPage.OpenedFrom"/>).</summary>
     private A350LinePlace? _openedFrom;
 
+    /// <summary>Set while <see cref="A350NdPage.CloseMenu"/>'s clicks run: the list stands still, so the map's own menu that can come and go
+    /// meanwhile is never landed on.</summary>
+    private bool _closingMenu;
+
     internal async Task RefreshAsync(bool now)
     {
-        if (IsDisposed) return;
+        if (IsDisposed || _closingMenu) return;
         if (_busy)
         {
             // A fresh read asked for while one runs follows it fresh, never as a plain read the older draw would then hold back.
@@ -860,15 +864,47 @@ public sealed class A350NdWindow : Form
         return false;
     }
 
-    /// <summary>Closes a menu open on the map with a click beside it, on the map with the function panel closed (a click on the open
-    /// panel leaves the menu open, live 2026-11-21); with a panel tab shown it clicks nothing, as 300,860 can then be one of its text
-    /// boxes [A350-20].</summary>
-    private async Task CloseMenuAsync(int side)
+    internal const string MenuStillOpen = "The menu is still open";
+
+    /// <summary>How many clicks a menu is given to go: a point's menu takes two on the airport map [A350-64].</summary>
+    private const int CloseMenuClicks = 4;
+
+    /// <summary>Closes a menu open on the map with a click beside it (<see cref="A350NdPage.PointsBesideMenu"/>), read afresh after each
+    /// and clicked again, at another point, while one is shown [A350-64]. Null once none is; else why not.</summary>
+    private async Task<string?> CloseMenuAsync(int side)
     {
-        if (await FindAsync(side, l => l.Kind == "menu", 0) is not { } open) return;
-        if (await FindAsync(side, l => l.Kind == "tab", 0) != null) return;
-        await ClickAsync(side, open with { ClickX = 300, ClickY = 860 });
-        await Wait(600);
+        var clicked = new HashSet<(float X, float Y)>();
+        while (await FindAsync(side, l => l.Kind == "menu", 0) != null)
+        {
+            var (cap, lines) = await ReadNowAsync(side, freshOnly: true);
+            if (cap == null || !A350NdPage.MenuOnMap(lines)) return null;
+            var free = A350NdPage.PointsBesideMenu(cap).Where(p => !clicked.Contains(p)).Take(1).ToList();
+            if (clicked.Count == CloseMenuClicks || free.Count == 0) return MenuStillOpen;
+            clicked.Add(free[0]);
+            if (!await ClickAsync(side, new MfdLine("map", "", free[0].X, free[0].Y))) return _input.Said ?? CannotBeReached;
+            await Wait(600);
+        }
+        return null;
+    }
+
+    /// <summary>The <see cref="A350NdPage.CloseMenu"/> row: leaves a menu without choosing, as the sighted pilot's click elsewhere does.</summary>
+    private async Task CloseMenuPressedAsync()
+    {
+        if (!Begin(kccu: true)) return;
+        string? why;
+        try
+        {
+            _closingMenu = true;
+            why = await CloseMenuAsync(Side);
+        }
+        finally
+        {
+            _closingMenu = false;
+            End();
+        }
+        if (Gone || IsDisposed) return;
+        if (why != null) _announcer.AnnounceImmediate(why);
+        await RefreshAsync(true);
     }
 
     private static string? TabOf(IReadOnlyList<MfdLine> lines) =>
@@ -888,7 +924,7 @@ public sealed class A350NdWindow : Form
             return (Array.Empty<MfdLine>(), A350DisplayRows.Headed(crash, new[] { Aircraft.IniBuildsA350Definition.DarkScreen }));
         if (cap == null)
             return (Array.Empty<MfdLine>(), A350DisplayRows.Headed(crash, new[] { said ?? refused ?? Aircraft.IniBuildsA350Definition.NotAvailableYet }));
-        var lines = A350NdPage.Read(cap, mode, range, trackSelected);
+        var lines = A350NdPage.WithClose(A350NdPage.Read(cap, mode, range, trackSelected));
         if (said != null) lines = new[] { new MfdLine("text", said, -1, -1) }.Concat(lines).ToList();
         return A350DisplayRows.Headed(crash, lines, lines.Count == 0 ? new[] { "The ND shows nothing." } : lines.Select(l => l.Spoken).ToList());
     }
@@ -919,6 +955,11 @@ public sealed class A350NdWindow : Form
             return;
         }
         var line = _lines[i];
+        if (line.Kind == A350NdPage.CloseKind)
+        {
+            await CloseMenuPressedAsync();
+            return;
+        }
         if (line.ClickX < 0)
         {
             _announcer.AnnounceImmediate("Nothing to press on this line");

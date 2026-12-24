@@ -173,3 +173,27 @@ Tests: `A350NdWindowStepsTests` (`Closing_the_window_ends_a_run_that_waits_for_t
 `Closing_the_window_just_after_a_brk_went_off_says_the_autobrake_is_off`,
 `A_refused_button_after_the_last_a_brk_press_leaves_the_run_to_its_end`,
 `Another_aircraft_loaded_while_an_entry_is_typed_gets_none_of_its_keys`).
+
+## A350-64
+
+Found at OMDB B1 on 2.0.0, 2026-12-25, on the airport map at 0.2 NM. The ND has two kinds of menu, which the aircraft keeps apart:
+
+- **A point's menu** (a waypoint of the flight plan, a navaid, an airport, P.POS): a button of the point (`NDButton`), its name over its
+  items. A press on the ND that hits no control, no point and no aircraft symbol drops it (`ND::DrawNDInstance`).
+- **The map's own menu** (SET LDG RWY, ADD CROSS and the rest), which has no name. With it open, a click outside it hides it and does nothing
+  else; with none open, a click on the airport map opens one there (`OANSDisplayRenderer::handleContextMenuClick`).
+
+One mouse click is both a press and a click to the ND, so on the airport map the click that drops a point's menu opens the map's own
+at the same place: read in the module, and seen live when Enter on Taxiway Y, with OMDB30R's menu open, brought the map's menu. The
+KCCU's ESC closes neither (1.2.8, 2026-10-30). A click on the open function panel leaves a menu open (2026-11-21).
+
+So `A350NdWindow.CloseMenuAsync` clicks beside the menu, reads the ND afresh and clicks again, at another point, while one is shown,
+four times at most; then "The menu is still open". `A350NdPage.PointsBesideMenu` gives the points: outside the menu and its point's button,
+farthest from every name drawn and from the aircraft symbol, whose clicks open menus of their own, and above the panel. With the panel closed
+300,860 comes first, below the airport map, where no menu opens. BTV's steps close a menu the same way before they click a runway.
+
+The window's "Close menu" row, last of a menu on the map, runs it. The list stands still meanwhile (`_closingMenu`), so the pilot never lands on
+the menu that comes and goes. A list of the function panel gets no such row: its list button toggles it (`DropdownTextBox::CheckClicked`).
+
+Tests: `A350NdWindowStepsTests` (`Close_menu_clicks_beside_it_until_none_is_left`, `A_menu_that_stays_open_is_said`,
+`Only_a_menu_on_the_map_has_a_close_row`). **Not yet run in the sim:** the row itself.
