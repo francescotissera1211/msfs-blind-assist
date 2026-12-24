@@ -81,11 +81,11 @@ Split from WX-11 on 2026-10-09: one mechanism per ID.
 
 ## WX-16
 
-- `ActiveSkyWeatherMonitor` says a refreshed report only in a flight and only when its words differ from those last said (`WorthSaying`).
+- `ActiveSkyWeatherMonitor` says a refreshed report only in a flight and only when its words differ from those last said for that station (`Take`; the last few stations). The refresh is found by the METAR of the aircraft's own position, the sentence reads the nearest station's. While no flight runs `RefreshDue` keeps the OLD baseline.
 
-Measured on 2026-12-23 and 24 (UAE8MK out of Dubai, ActiveSky live): "Decoded weather at OMAB" five times in eight minutes and "OMAH" four times in seven, word for word the same. `DetectRefresh` compares the METAR at the aircraft's position, which ActiveSky computes anew as the aircraft moves, while `BuildAnnouncement` reads the closest station's. The baseline still advances on an unsaid refresh, and the pilot's announcement interval counts only what was said.
+Measured on 2026-12-23 and 24 (UAE8MK out of Dubai, ActiveSky live): "Decoded weather at OMAB" five times in eight minutes and "OMAH" four times in seven, word for word the same. `DetectRefresh` compares the METAR at the aircraft's position, which ActiveSky computes anew as the aircraft moves, while `BuildAnnouncement` reads the closest station's. In a flight the baseline advances on a refresh that is not said, and the pilot's announcement interval counts only what was said. The words are remembered station by station (`StationsRemembered`, eight): with only the last sentence, a nearest station that alternates between two airports was read at every change.
 
-At the main menu and while a flight loads (`FlightRuns`, `SimConnectManager.FlightRunning`) the position is the menu's own, and stations nobody flies to were read (DGTK, KNGZ). The ActiveSky mode change still speaks there. MSFS 2024 keeps "Sim" at 1 at its main menu, so a report may still be read there; while a flight loads it is 0.
+At the main menu and while a flight loads (`FlightRuns`, `SimConnectManager.FlightRunning`) the position is the menu's own, and stations nobody flies to were read (DGTK, KNGZ). A refresh found there does not move the baseline: a poll late in the load already sees the departure's weather, and taking it in there lost that report. Only the very first poll sets the baseline wherever it falls. The ActiveSky mode change still speaks there. MSFS 2024 keeps "Sim" at 1 at its main menu, so a report may still be read there; while a flight loads it is 0.
 
 ## WX-17
 
