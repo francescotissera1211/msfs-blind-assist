@@ -57,6 +57,20 @@ public class A350MailboxTests
         Assert.Contains(Own("v2_mailbox_empty").Texts, t => t.Y > 270 && !string.IsNullOrWhiteSpace(t.Text));
     }
 
+    // A WILCO sent at OMDB (2026-12-24): ready to send, SENDING, SENT 2 s later. "Sent" is said at SENT, not while it is sending;
+    // a request of the pilot's own goes off the mailbox at once.
+    [Fact]
+    public void Sent_is_said_once_the_message_has_left()
+    {
+        var ready = A350Mailbox.Read(Own("v2_mailbox_wilco_ready"));
+        Assert.Contains(ready, l => l.Spoken == A350MailboxWindow.SendButton);
+        Assert.False(A350MailboxWindow.HasLeft(ready, ready));
+        Assert.Null(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_wilco_sending"))));
+        Assert.True(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_wilco_sent"))));
+        Assert.True(A350MailboxWindow.HasLeft(A350Mailbox.Read(Own("v2_mailbox_request")), A350Mailbox.Read(Own("v2_mailbox_recall"))));
+        Assert.True(A350MailboxWindow.HasLeft(ready, A350Mailbox.Read(Own("v2_mailbox_empty"))));
+    }
+
     // The owner's mailbox at the stand at KJFK (2026-12-21, 17:18), after he answered his departure clearance: empty again, and
     // now with the aircraft's own RECALL key, which it draws once a message has been through the mailbox (v2_mailbox_empty, a
     // session with no message yet, draws none), and the two lines of the datalink connection the clearance came over. The window

@@ -220,13 +220,31 @@ public sealed class A350MailboxWindow : Form
         }
         var listed = LinesOf(_listed);
         bool pressed = await PressAsync(now => A350Mailbox.ButtonNow(listed, line, LinesOf(now)) is { } button ? (button.ClickX, button.ClickY) : null, null);
-        // SEND takes the message off the mailbox and draws nothing in its place: gone, it was sent (OMDB, 2026-12-24).
-        if (pressed && line.Spoken == SendButton && !IsDisposed && LinesOf(_listed) is var left && !left.Any(l => l.Spoken == SendButton))
-            _announcer.Announce(Sent);
+        if (!pressed || line.Spoken != SendButton) return;
+        for (int look = 0; look < 20 && !IsDisposed; look++)
+        {
+            if (HasLeft(listed, LinesOf(_listed)) is { } left)
+            {
+                if (left) _announcer.Announce(Sent);
+                return;
+            }
+            await Wait(500);
+            await RefreshAsync(true);
+        }
     }
 
-    /// <summary>The key that sends the pilot's own message, and what is said once the mailbox no longer holds it.</summary>
+    /// <summary>The key that sends the pilot's own message, and what is said once it has left.</summary>
     internal const string SendButton = "SEND button", Sent = "Sent";
+
+    /// <summary>Whether a message SEND was pressed on has left, as the mailbox shows it (OMDB, 2026-12-24): an answer reads SENDING,
+    /// then SENT 2 s later, and goes; a request goes at once. Null while it reads SENDING, false when it still stands there unsent
+    /// (the aircraft's own words on it are in the list).</summary>
+    internal static bool? HasLeft(IReadOnlyList<MfdLine> sent, IReadOnlyList<MfdLine> now)
+    {
+        if (now.Any(l => A350Mailbox.Said(l) == "SENT")) return true;
+        if (now.Any(l => A350Mailbox.Said(l) == "SENDING")) return null;
+        return sent.Count > 0 && now.All(l => A350Mailbox.Said(l) != A350Mailbox.Said(sent[0]));
+    }
 
     /// <summary>The mailbox's lines as a reading has them; none without a mailbox to read.</summary>
     private static IReadOnlyList<MfdLine> LinesOf(A350ScreenReading? reading) =>
