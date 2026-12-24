@@ -59,8 +59,8 @@ public static class A350SdPage
 
     private static string UnitWord(string drawn) => drawn is "dC" or "dc" ? "°C" : drawn;
 
-    /// <summary>The page's lines as read: its values named by its table, the rest as drawn. A page with no table (C/B: no 2.0.0
-    /// capture yet, so nothing measured) is refused in words, as the MFD reader refuses a page it cannot read.</summary>
+    /// <summary>The page's lines as read: its values named by its table, the rest as drawn. A page with no table (one never
+    /// seen, so nothing measured) is refused in words, as the MFD reader refuses a page it cannot read.</summary>
     public static IReadOnlyList<string> Read(IReadOnlyList<IReadOnlyList<DrawnCell>> rows, int page) => Read(rows, page, null);
 
     /// <summary><see cref="Read(IReadOnlyList{IReadOnlyList{DrawnCell}}, int)"/> without the texts the page's symbols say
@@ -178,7 +178,7 @@ public static class A350SdPage
     private static readonly IReadOnlyDictionary<string, int> Titles = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         ["ENG"] = 1, ["HYD"] = 2, ["ELEC DC"] = 3, ["ELEC AC"] = 4, ["BLEED"] = 5, ["COND"] = 6, ["CAB PRESS"] = 7, ["FUEL"] = 8,
-        ["APU"] = 9, ["F/CTL"] = 10, ["DOOR"] = 11, ["WHEEL"] = 12, ["CRUISE"] = 13, ["STATUS"] = 14, ["VIDEO"] = 16,
+        ["APU"] = 9, ["F/CTL"] = 10, ["DOOR"] = 11, ["WHEEL"] = 12, ["CRUISE"] = 13, ["STATUS"] = 14, ["CB"] = 15, ["VIDEO"] = 16,
     };
 
     private const float TitleY = 307, TitleRight = 120;
@@ -197,7 +197,7 @@ public static class A350SdPage
     public static int? PageOf(IReadOnlyList<IReadOnlyList<DrawnCell>> rows) =>
         rows.SelectMany(r => r).Select(TitleOf).FirstOrDefault(p => p != null);
 
-    /// <summary>The title as drawn when the draw's title place holds a text that names no page MSFSBA has a table for (C/B, a
+    /// <summary>The title as drawn when the draw's title place holds a text that names no page MSFSBA has a table for (a
     /// page never seen): such a draw is refused in words whatever the page variable says, never read by another page's table (fix
     /// round 1, review finding 2). Null when the title is known or none is drawn.</summary>
     public static string? UnknownTitle(IReadOnlyList<IReadOnlyList<DrawnCell>> rows) =>
@@ -632,7 +632,7 @@ public static class A350SdPage
     /// <summary>The system pages by INI_ECAM_ACTIVE_PAGE's numbers (<see cref="A350Levers"/>'s SdPages), each measured on the 2.0.0
     /// captures of plan v2-05 Task 1 (v2_sd_*: the APU, switched and engines states, GEN 1A failed), in the left display's own
     /// coordinates. A value with no capture (EXT power, a pack 1 controller, an engine start, the spoilers' X) has no place here: its
-    /// text reads as drawn. CRUISE (13) from its capture in the air (2026-12-20). No table for C/B: no capture, refused in words
+    /// text reads as drawn. CRUISE (13) from its capture in the air (2026-12-20). A page without a table is refused in words
     /// (<see cref="Read"/>).</summary>
     private static readonly IReadOnlyDictionary<int, SdTable> Tables = new Dictionary<int, SdTable>
     {
@@ -806,6 +806,8 @@ public static class A350SdPage
                 ("CAB ALT", 337, 588), ("CAB V/S", 615, 588))),
         // STATUS: read as drawn, its INOP SYS columns each item with its column (PhaseColumns).
         [14] = Table(Array.Empty<SdValue>()),
+        // C/B, reached by the ALL key alone (live 2026-12-24): iniBuilds draws no breaker, only an amber "CB" at 404, 512, read as drawn.
+        [15] = Table(Array.Empty<SdValue>()),
         // VIDEO: its texts as drawn.
         [16] = Table(Array.Empty<SdValue>()),
     };

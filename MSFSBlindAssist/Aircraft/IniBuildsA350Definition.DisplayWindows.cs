@@ -91,7 +91,7 @@ public partial class IniBuildsA350Definition
     }
 
     /// <summary>The page to read a draw's SD by: the page the draw shows, else the variable (<c>A350SdText.PageToRead</c>). A draw whose
-    /// title names no page MSFSBA reads (<c>A350SdPage.UnknownTitle</c>: CRUISE, C/B) is read as the unreadable page even while the variable
+    /// title names no page MSFSBA reads (<c>A350SdPage.UnknownTitle</c>) is read as the unreadable page even while the variable
     /// is unread, so the window refuses it in words with its title as drawn, never "not read yet" (plan v2-05 Task 4's review).</summary>
     private double? SdPageToRead(A350.Display.A350DrawCapture capture)
     {
