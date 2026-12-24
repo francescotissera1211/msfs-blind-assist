@@ -122,6 +122,9 @@ public static class A350MfdPage
 
     /// <summary>A text as the page reads it; <see cref="Index"/> is its place in the screen's texts (-1 for a text made from a
     /// shape, before every element).</summary>
+    /// <summary>Where a leg's own note (LEG RNP, its ditto) starts, right of the airway's column (live 2.0.0).</summary>
+    private const float LegNoteX = 235;
+
     private sealed record Cell(string Text, string Colour, float X, float Y, int Index);
 
     public static IReadOnlyList<MfdLine> Read(MfdScreen screen)
@@ -155,6 +158,17 @@ public static class A350MfdPage
                 onBox.Add(c);
             }
             if (InTitleBar(c)) titleRow.Add(c);
+        }
+        // The F-PLN's LEG RNP stands on a line of its own between two waypoints, and a ditto mark there means the same again:
+        // alone on its line it says nothing by ear, so it takes the words (OTHH's TOSN2V, live 2026-12-24). A ditto in the grid's own columns stays as drawn.
+        if (titleRow.Any(c => c.Text.EndsWith("F-PLN", StringComparison.Ordinal)))
+        {
+            var notes = cells.Where(c => Math.Abs(c.X - LegNoteX) <= 3 && c.Y is > 190 and < 816).ToList();
+            foreach (var c in notes.Where(c => c.Text.Trim() == "\""))
+            {
+                string? above = notes.Where(n => n.Y < c.Y && n.Text.StartsWith("LEG RNP", StringComparison.Ordinal)).MaxBy(n => n.Y)?.Text;
+                cells[cells.IndexOf(c)] = c with { Text = above ?? "LEG RNP as above" };   // its value scrolled off the page
+            }
         }
         // The green dot speed's label is no text but a drawn green circle (PERF T.O, live): the screen's text made from a shape,
         // a cell before every element (place -1), never hidden by a pop-up.
@@ -313,6 +327,8 @@ public static class A350MfdPage
             // The F-PLN's row boxes are the F-PLN reader's (hidden rows' boxes reach under the bottom keys).
             if (flightPlan && e.Class == "BaseFlightPlanButton") continue;
             float x0 = e.X, y0 = e.Y, x1 = x0 + e.W, y1 = y0 + e.H + 4;
+            // A long message's second line stands under the box ("COMPANY WIND DATA RECEIVED" / "WAITING FOR INSERTION IN ACTIVE", y 1009).
+            if (e.Class == "NotepadTextbox" && notepadBox == null) y1 = Math.Max(y1, MessageY1);
             // A control holds only what was drawn after it began: an open menu covers list rows drawn before it.
             // The scratchpad's message is drawn before its box (live): it holds every text drawn, the one made from a shape aside.
             bool After(Cell c) => e.Class == "NotepadTextbox" ? c.Index >= 0 : OwnerOf(c) >= e.At;
@@ -1073,7 +1089,8 @@ public static class A350MfdPage
     private const float ScrollPairGapPixels = 12;
 
     /// <summary>Where the FMS message shows: the scratchpad box's place on the pages that have one (x 129, y 960, 597 x 39).</summary>
-    private const float MessageX0 = 129, MessageX1 = 726, MessageY0 = 960, MessageY1 = 1003;
+    /// <remarks>Its second line stands at y 1009, under the box.</remarks>
+    private const float MessageX0 = 129, MessageX1 = 726, MessageY0 = 960, MessageY1 = 1015;
 
     /// <summary>The page's title line, from its title bar ("ACTIVE/F-PLN", y 137; "ACTIVE/F-PLN; TMPY, yellow"), or null.</summary>
     public static string? PageTitle(IReadOnlyList<MfdLine> lines) => lines.FirstOrDefault(l => l.Kind == "title")?.Spoken;
@@ -1225,6 +1242,33 @@ public static class A350MfdPage
     /// "¨÷é\x13…" and an empty one; announced as a new page they told the pilot nothing (review 2026-10-29).</summary>
     private static bool Readable(string title) => !string.IsNullOrWhiteSpace(title) && !title.Any(char.IsControl)
         && !title.Contains(Unreadable, StringComparison.Ordinal);
+
+    /// <summary>Where the MFD window moves when the list the pilot was in has just closed with its page still up (a runway or a SID
+    /// picked): the control that had opened it, now showing the pick; null otherwise. <paramref name="on"/> is the pilot's line in
+    /// <paramref name="before"/>. The picked row is gone, and the list box alone would keep its number, another line's.</summary>
+    public static int? MenuJustClosed(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on)
+    {
+        if (on is not int i || i < 0 || i >= before.Count || before[i].Kind != "menuitem" || now.Any(l => l.Kind == "menuitem" || l.Popup))
+            return null;
+        // A list's own control stands right above its first row and says it is open; a list hanging off none (the F-PLN's
+        // revisions) has no place to go back to.
+        int first = before.ToList().FindIndex(l => l.Kind == "menuitem");
+        if (first < 1 || !before[first - 1].Spoken.EndsWith("menu open", StringComparison.Ordinal) || Page(before) != Page(now)) return null;
+        var opener = before[first - 1];
+        // A key whose choice opens a form (ATC COM's CLEARANCE, DEPARTURE: its fields come up beside the keys): the form's first
+        // line, where a sighted pilot looks. Three rows or more where none stood; a combo box's pick only fills what is there.
+        if (opener.Kind == "button")
+        {
+            var stood = before.Where(l => l.Kind != "menuitem").Select(l => (l.ClickX, l.ClickY)).ToHashSet();
+            var came = now.Select((l, i) => (l, i)).Where(p => p.l.Kind != "title" && !stood.Contains((p.l.ClickX, p.l.ClickY))).ToList();
+            if (came.Count >= 3) return came[0].i;
+        }
+        int at = now.ToList().FindIndex(l => l.Kind == opener.Kind && Math.Abs(l.ClickX - opener.ClickX) < 2 && Math.Abs(l.ClickY - opener.ClickY) < 2);
+        return at < 0 ? null : at;
+
+        // The page's own name: a pick makes the plan temporary, and "; TMPY" joins the title.
+        static string? Page(IReadOnlyList<MfdLine> lines) => PageTitle(lines)?.Split(';', ',')[0];
+    }
 
     /// <summary>Where the MFD window moves when a menu has just opened: its first item, as a sighted pilot's eyes go to
     /// it; null while none opened since the last read (an open menu keeps the pilot's own place). A pop-up likewise: a

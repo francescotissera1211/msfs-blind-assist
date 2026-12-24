@@ -630,6 +630,38 @@ public class A350MfdPageTests
         Assert.Null(A350MfdPage.MenuJustOpened(asked, page));    // answered
     }
 
+    // Live at Dubai, 2026-12-24: NABI3F picked in DEPARTURE's SID list, the cursor was on the page's last line.
+    [Fact]
+    public void Picking_from_a_list_goes_back_to_the_control_that_opened_it()
+    {
+        MfdLine Title(string t) => new("title", t, 300, 90);
+        MfdLine Rwy(string state) => new("menu", "RWY combo box, " + state, 100, 300);
+        MfdLine Sid(string state) => new("menu", "SID combo box, " + state, 200, 300);
+        var item = new MfdLine("menuitem", "NABI3F button", 200, 400);
+        var done = new MfdLine("button", "RETURN button", 60, 900);
+        IReadOnlyList<MfdLine> open = new[] { Title("ACTIVE/F-PLN/DEPARTURE"), Rwy("menu closed"), Sid("menu open"), item with { ClickY = 330 }, item, done };
+        IReadOnlyList<MfdLine> picked = new[] { Title("ACTIVE/F-PLN/DEPARTURE; TMPY, yellow"), Rwy("menu closed"), Sid("menu closed"), done };
+        Assert.Equal(2, A350MfdPage.MenuJustClosed(open, picked, 4));
+        Assert.Null(A350MfdPage.MenuJustClosed(open, picked, 5));      // the pilot had left the list
+        Assert.Null(A350MfdPage.MenuJustClosed(open, open, 4));        // still open
+        Assert.Null(A350MfdPage.MenuJustClosed(open, picked, null));
+        Assert.Null(A350MfdPage.MenuJustClosed(open, new[] { Title("ACTIVE/F-PLN"), Sid("menu closed") }, 4));   // another page came
+        var hanging = open.Where(l => l.Kind != "menu").ToList();
+        Assert.Null(A350MfdPage.MenuJustClosed(hanging, picked, 2));   // a list no control opened
+    }
+
+    // CLEARANCE's list on ATC COM REQUEST, DEPARTURE picked: its form comes up above the keys, and the pilot goes to its first line.
+    [Fact]
+    public void Picking_a_form_from_a_keys_list_goes_to_the_form()
+    {
+        var open = PageLines("v2_mfd_atc_request_list_open").ToList();
+        var form = PageLines("v2_mfd_atc_departure_request");
+        int picked = open.FindIndex(l => l.Kind == "menuitem");
+        Assert.True(picked > 0);
+        Assert.StartsWith("DEPARTURE REQUEST", form[A350MfdPage.MenuJustClosed(open, form, picked)!.Value].Spoken);
+        Assert.Equal(open[picked - 1].ClickX, PageLines("v2_mfd_atc_request")[A350MfdPage.MenuJustClosed(open, PageLines("v2_mfd_atc_request"), picked)!.Value].ClickX);   // closed with nothing picked
+    }
+
     // A question that takes another's place is a new one: the TCAS's drawn over the transponder's, and the transponder's shown
     // again once the TCAS's is answered.
     [Fact]

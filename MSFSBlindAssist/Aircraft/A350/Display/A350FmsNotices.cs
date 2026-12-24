@@ -21,8 +21,12 @@ public sealed class A350FmsNotices
         if (notice != previous || notice == _agreed) return null;
         var before = _agreed;
         _agreed = notice;
-        return before == null || notice.Length == 0 ? null : notice;
+        return before == null || notice.Length == 0 || OnScratchpad(lines, notice) ? null : notice;
     }
+
+    // The scratchpad brings the same words (D-ATIS RECEIVED): the message call-out, or the open MFD window, says them.
+    private static bool OnScratchpad(IReadOnlyList<MfdLine> lines, string notice) =>
+        A350MfdPage.Scratchpad(lines) is { } pad && A350MfdWording.Message(pad) == notice;
 
     public void Reset() { _agreed = null; _pending = null; }
 

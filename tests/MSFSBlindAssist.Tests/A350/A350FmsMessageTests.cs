@@ -48,6 +48,16 @@ public class A350FmsMessageAnnouncerTests
         Assert.Null(a.Observe(Page(null)));
     }
 
+    // Live at Dubai, 2026-12-24: the second line, drawn under the scratchpad's box, read as a line of the page's own and went unsaid.
+    [Fact]
+    public void A_message_of_two_lines_is_one_message()
+    {
+        var lines = A350MfdFixtures.Lines("v2_mfd_departure_wind_message");
+        Assert.StartsWith("Scratchpad: COMPANY WIND DATA RECEIVED WAITING FOR INSERTION IN ACTIVE", A350MfdPage.Scratchpad(lines));
+        Assert.DoesNotContain(lines, l => l.Kind != "scratchpad" && l.Spoken.Contains("WAITING FOR INSERTION", StringComparison.Ordinal));
+        Assert.StartsWith("Scratchpad: D-ATIS RECEIVED", A350MfdPage.Scratchpad(A350MfdFixtures.Lines("v2_mfd_departure_wind_message", 1)));
+    }
+
     // Review 2026-10-30: a torn read reads "unreadable" since 2318eb76b, and two torn reads agree: "Scratchpad: unreadable"
     // was said, then the message again once whole reads came back. A torn read is no read.
     [Fact]

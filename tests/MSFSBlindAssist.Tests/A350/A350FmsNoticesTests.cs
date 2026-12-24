@@ -27,6 +27,23 @@ public class A350FmsNoticesTests
         Assert.Null(n.Observe(Page("FMS 1", "CPNY F-PLN RECEIVED")));
     }
 
+    // Heard twice at Dubai on 2026-12-24: the page's top line and the scratchpad both brought D-ATIS RECEIVED.
+    [Fact]
+    public void A_notice_the_scratchpad_shows_too_is_left_to_the_message_call_out()
+    {
+        IReadOnlyList<MfdLine> Both(string pad) => Page("FMS 1", "D-ATIS RECEIVED").Append(new MfdLine("scratchpad", pad, 400, 980)).ToList();
+        var n = new A350FmsNotices();
+        n.Observe(Page("FMS 1", null));
+        n.Observe(Page("FMS 1", null));
+        for (int i = 0; i < 3; i++) Assert.Null(n.Observe(Both("Scratchpad: D-ATIS RECEIVED, white")));
+        for (int i = 0; i < 3; i++) Assert.Null(n.Observe(Page("FMS 1", "D-ATIS RECEIVED")));   // the message cleared: already said
+        n.Reset();
+        n.Observe(Page("FMS 1", null));
+        n.Observe(Page("FMS 1", null));
+        n.Observe(Both("Scratchpad: ALIGN IRS, amber"));
+        Assert.Equal("D-ATIS RECEIVED", n.Observe(Both("Scratchpad: ALIGN IRS, amber")));
+    }
+
     [Fact]
     public void Another_systems_page_decides_nothing()
     {

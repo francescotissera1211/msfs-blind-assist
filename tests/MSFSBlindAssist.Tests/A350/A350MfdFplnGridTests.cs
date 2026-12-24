@@ -79,6 +79,17 @@ public class A350MfdFplnGridTests
     {
     }
 
+    // OTHH's TOSN2V into the ILS 34R, live 2026-12-24: the leg's RNP and the ditto marks under it, each on a line of its own,
+    // where a screen reader said "quote" or nothing.
+    [Fact]
+    public void A_ditto_under_LEG_RNP_says_what_it_repeats()
+    {
+        var lines = Lines("v2_mfd_fpln_arrival_rnp").Select(l => l.Spoken).ToList();
+        Assert.DoesNotContain(lines, l => l.TrimStart().StartsWith('"'));
+        Assert.Equal(new[] { "LEG RNP as above, white", "LEG RNP as above, white", "LEG RNP 1.00, white", "LEG RNP 1.00, white" },
+            lines.Where(l => l.StartsWith("LEG RNP", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void A_discontinuity_reads_as_one_short_line()
     {

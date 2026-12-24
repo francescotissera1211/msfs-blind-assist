@@ -348,6 +348,8 @@ public sealed class A350MfdWindow : Form
             }
             if (IsDisposed) return;
             var before = _lines;
+            // The pilot's own line, named before the list changes under it.
+            int? on = _list.SelectedIndex >= 0 && _list.SelectedIndex < _listed.Count ? before.ToList().IndexOf(_listed[_list.SelectedIndex]) : null;
             (_lines, _listed, var shown) = PageLines(cap, _isDark(side), _linesSide == side ? before : null, _noDisplay(side), _where(side), _crash(),
                 cap == null ? _refused() : null);
             _linesSide = side;
@@ -366,6 +368,9 @@ public sealed class A350MfdWindow : Form
             // A menu that has just opened takes the selection to its first item, where a sighted pilot looks.
             if (ListedIndex(_lines, A350MfdPage.MenuJustOpened(before, _lines)) is int first && first < _list.Items.Count)
                 _list.SelectedIndex = first;
+            // A list the pilot picked from has closed: back on the control that opened it, which shows the pick.
+            else if (ListedIndex(_lines, A350MfdPage.MenuJustClosed(before, _lines, on)) is int opener && opener < _list.Items.Count)
+                _list.SelectedIndex = opener;
             // The FMS message, in the scratchpad or, on the checklists, in its place: said as it appears.
             if (_messages.Observe(_lines, _linesSide) is { } message)
                 _announcer.Announce(message);

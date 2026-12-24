@@ -219,8 +219,14 @@ public sealed class A350MailboxWindow : Form
             return;
         }
         var listed = LinesOf(_listed);
-        await PressAsync(now => A350Mailbox.ButtonNow(listed, line, LinesOf(now)) is { } button ? (button.ClickX, button.ClickY) : null, null);
+        bool pressed = await PressAsync(now => A350Mailbox.ButtonNow(listed, line, LinesOf(now)) is { } button ? (button.ClickX, button.ClickY) : null, null);
+        // SEND takes the message off the mailbox and draws nothing in its place: gone, it was sent (OMDB, 2026-12-24).
+        if (pressed && line.Spoken == SendButton && !IsDisposed && LinesOf(_listed) is var left && !left.Any(l => l.Spoken == SendButton))
+            _announcer.Announce(Sent);
     }
+
+    /// <summary>The key that sends the pilot's own message, and what is said once the mailbox no longer holds it.</summary>
+    internal const string SendButton = "SEND button", Sent = "Sent";
 
     /// <summary>The mailbox's lines as a reading has them; none without a mailbox to read.</summary>
     private static IReadOnlyList<MfdLine> LinesOf(A350ScreenReading? reading) =>
@@ -267,23 +273,25 @@ public sealed class A350MailboxWindow : Form
     /// <summary>Clicks a point of the mailbox with the KCCU cursor brought to it, then reads the mailbox again. A press while one
     /// runs does nothing; a click that cannot be made says why, another message shown (<paramref name="place"/> finds nothing) and
     /// another window at the KCCU [A350-54] too. <paramref name="said"/> is spoken once the click is made.</summary>
-    private async Task PressAsync(Func<A350ScreenReading, (float X, float Y)?> place, string? said)
+    /// <returns>Whether the click was made.</returns>
+    private async Task<bool> PressAsync(Func<A350ScreenReading, (float X, float Y)?> place, string? said)
     {
         switch (await _input.PressAsync(place))
         {
             case MfdAction.Busy:
-                return;
+                return false;
             case MfdAction.Changed:
                 _announcer.AnnounceImmediate(MessageChanged);
                 await RefreshAsync(true);
-                return;
+                return false;
             case MfdAction.Unreachable or MfdAction.Dark or MfdAction.NotShown or MfdAction.HeldElsewhere:
                 _announcer.AnnounceImmediate(_input.LastRefusal ?? A350DisplayClicker.UnreachableSaid);
-                return;
+                return false;
         }
         if (said != null) _announcer.Announce(said);
         await Wait(600);
         await RefreshAsync(true);
+        return true;
     }
 
     /// <summary>The wait between a press and the read after it; tests replace it.</summary>
