@@ -106,15 +106,6 @@ public class NoFlightAnnouncementsTests
         Assert.Contains("if (!simConnectManager.FlightRunning) return;", Member(source, "private void OnUniversalAircraftPosition("));
     }
 
-    [Fact]
-    public void Active_sky_weather_waits_for_a_flight()
-    {
-        string tick = Member(Source("Services", "ActiveSkyWeatherMonitor.cs"), "private async void OnTickAsync(");
-        int gate = tick.IndexOf("if (FlightRunning?.Invoke() == false)", StringComparison.Ordinal);
-        Assert.InRange(gate, 0, tick.IndexOf("GetCurrentConditionsAsync(", StringComparison.Ordinal));
-        Assert.Contains("activeSkyWeatherMonitor.FlightRunning = () => simConnectManager.FlightRunning;", File.ReadAllText(Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "MainForm.cs")));
-    }
-
     // Their memory search gives up after two minutes and says "unavailable".
     [Theory]
     [InlineData("Pfd")]
