@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace MSFSBlindAssist.Services.Gsx.Remote;
@@ -108,7 +109,8 @@ internal static class GsxStatusNarration
 
     /// <summary>
     /// The lines in <paramref name="current"/> worth speaking given <paramref name="lastSpoken"/>
-    /// — anything neither already said nor a digit-run variant of something already said.
+    /// — anything neither already said nor a digit-run variant of something already said, unless a count in it
+    /// started over (<see cref="CountStartedOver"/>).
     /// </summary>
     public static IReadOnlyList<string> NewSince(IReadOnlyList<string> current, IReadOnlyList<string> lastSpoken)
     {
@@ -118,10 +120,32 @@ internal static class GsxStatusNarration
             bool known = false;
             foreach (string old in lastSpoken)
             {
-                if (GsxPhraseGate.IsDigitRunOnlyChange(old, line)) { known = true; break; }
+                if (GsxPhraseGate.IsDigitRunOnlyChange(old, line) && !CountStartedOver(old, line)) { known = true; break; }
             }
             if (!known) fresh.Add(line);
         }
         return fresh;
+    }
+
+    // "6/6 ULDs", "124/10969 kg": how many of how many.
+    private static readonly Regex Count =
+        new(@"(?<![\d/.,:])(?<done>\d+)/\d+(?![\d/])", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Whether a count out of a total stands lower in <paramref name="line"/> than in <paramref name="old"/>, which reads the
+    /// same but for its numbers: GSX's counts only rise in a run, a defuel's too, so a lower one is a new run ("front hold 6/6
+    /// ULDs", then "0/6"), and news. A time still to go ("ETA 33 secs") falls all the time and is no count.
+    /// </summary>
+    internal static bool CountStartedOver(string old, string line)
+    {
+        MatchCollection before = Count.Matches(old), after = Count.Matches(line);
+        for (int i = 0; i < Math.Min(before.Count, after.Count); i++)
+        {
+            if (long.TryParse(before[i].Groups["done"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long was)
+                && long.TryParse(after[i].Groups["done"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long now)
+                && now < was)
+                return true;
+        }
+        return false;
     }
 }

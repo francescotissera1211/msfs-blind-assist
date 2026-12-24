@@ -131,6 +131,34 @@ public class GsxServiceAnnouncerTests
         Assert.Equal(new[] { "Board complete.", "Board waiting for your action: close L1." }, said);
     }
 
+    // The block of the last run still stands as the next begins: its hold differs only in digits, but the count started over.
+    [Theory]
+    [InlineData("performing")]
+    [InlineData("completed")]
+    public void A_count_that_started_over_is_a_new_run_and_read(string before)
+    {
+        var a = new GsxServiceAnnouncer();
+        GsxServiceState Hold(string state, string text) => Row("Boarding", "Board", state, "", text);
+        a.Update(new[] { Hold("performing", "front hold 0/6 ULDs (leaving)") });   // the silent baseline
+        a.Update(new[] { Hold("performing", "front hold 0/6 ULDs (leaving)") });
+        Assert.Empty(a.Update(new[] { Hold("performing", "front hold 3/6 ULDs (leaving)") }));   // counting up: a tick
+        a.Update(new[] { Hold(before, "front hold 6/6 ULDs (leaving)") });
+
+        Assert.Contains("Board front hold 0/6 ULDs (leaving).", a.Update(new[] { Hold("performing", "front hold 0/6 ULDs (leaving)") }));
+        Assert.Empty(a.Update(new[] { Hold("performing", "front hold 0/6 ULDs (leaving)") }));
+        Assert.Empty(a.Update(new[] { Hold("performing", "front hold 1/6 ULDs (leaving)") }));
+    }
+
+    [Theory]
+    [InlineData("front hold 6/6 ULDs", "front hold 0/6 ULDs", true)]
+    [InlineData("front hold 6/6 ULDs", "front hold 1/8 ULDs", true)]
+    [InlineData("front hold 5/6 ULDs", "front hold 6/6 ULDs", false)]
+    [InlineData("defuel 124/10969 kg, aircraft 17769 kg", "defuel 300/10969 kg, aircraft 17500 kg", false)]   // the aircraft's fuel falls
+    [InlineData("rear train on the way, ETA 33 secs", "rear train on the way, ETA 12 secs", false)]
+    [InlineData("0:43:58 paused $173", "0:12:01 paused $40", false)]
+    public void Only_a_count_out_of_a_total_starts_over(string old, string line, bool startedOver) =>
+        Assert.Equal(startedOver, GsxStatusNarration.CountStartedOver(old, line));
+
     private static readonly (string Id, string Display, string Said)[] BypassedByPushback =
     {
         ("Deboarding", "Deboard", "Deboarding"), ("Catering", "Catering", "Catering"), ("Refueling", "Refuel", "Refueling"),

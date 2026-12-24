@@ -145,7 +145,7 @@ public sealed class GsxServiceAnnouncer
                     FlushSummary(s.Id, now.State);
                     // The crew lines stay known: one still standing is no news because the
                     // state moved ("Jetway 0:43:58 paused $173." was read again as pushback
-                    // ended, seven minutes on). A new run's differ, or come after a blank.
+                    // ended, seven minutes on). A new run's differ, come after a blank, or count from the start again.
                     _spoken[s.Id] = new Spoken(null, null, null, null,
                         _spoken.TryGetValue(s.Id, out var run) ? run.StatusSpoken : null);
                 }
