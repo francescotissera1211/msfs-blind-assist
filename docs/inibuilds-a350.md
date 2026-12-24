@@ -484,6 +484,7 @@ own rows, hotkeys and readers.
   engaged with no SRS, followed that stale guidance into the ground beyond the runway. The second had a control loop that
   paused 3 s at a time to read a display while holding a pull: 37 degrees of pitch, A.FLOOR, a departure from controlled
   flight, recovered only by a placement.
+- **A discontinuity** on F-PLN is a button (`MfdLine` kind "discontinuity"): Enter opens its menu, DELETE then INSERT TMPY clear it.
 - **On the MFD**, confirm a typed field with the KCCU's ENTER key, and never click into a revision menu while a temporary
   flight plan is pending (the stop above).
 

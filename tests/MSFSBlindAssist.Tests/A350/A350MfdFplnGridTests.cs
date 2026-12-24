@@ -85,6 +85,7 @@ public class A350MfdFplnGridTests
         var lines = Lines("v2_mfd_active_fpln");
         var marker = Assert.Single(lines, l => l.Spoken.Contains("DISCONTINUITY", StringComparison.Ordinal));
         Assert.Equal("DISCONTINUITY, white", marker.Spoken);
+        Assert.Equal("DISCONTINUITY, button", A350MfdPage.Shown(marker));   // (Enter opens its menu: DELETE clears it)
     }
 
     [Theory]

@@ -1115,7 +1115,7 @@ public static class A350MfdPage
 
     /// <summary>A line as the MFD window shows it, as the A380's MFD window shows its own (plan 25; `FBWA380MCDUForm.RoleWord`):
     /// "&lt;text&gt;, &lt;role&gt;[, state][, dimmed]", its colours in the owner's words (<see cref="A350MfdWording.Speak"/>). A field and the
-    /// scratchpad are an "edit"; a key, a menu's item and an F-PLN row (it opens its waypoint's revision menu) a "button"; a list
+    /// scratchpad are an "edit"; a key, a menu's item and an F-PLN row (it opens its waypoint's or discontinuity's revision menu) a "button"; a list
     /// opener a "combo box", collapsed or expanded; a tab a "tab"; a check box a "check box"; a selector's option a "radio button".
     /// A grey control, or one read unavailable, ends "dimmed"; the list row under the KCCU's box "highlighted". Texts, the title
     /// and a message have no role.</summary>
@@ -1145,7 +1145,7 @@ public static class A350MfdPage
             "checkbox" => Ends(WithRole(s, "check box")),
             "option" => Ends(s.IndexOf(", selected", StringComparison.Ordinal) is int at and >= 0
                 ? s[..at] + ", radio button" + s[at..] : s + ", radio button"),
-            "waypoint" => Ends(s + ", button"),
+            "waypoint" or "discontinuity" => Ends(s + ", button"),
             _ => Ends(s),
         };
     }
@@ -1374,10 +1374,11 @@ public static class A350MfdPage
             var inBox = cells.Where(c => !used.Contains(c) && InList(c) && c.X >= b.X && c.X <= b.X + b.W && c.Y >= b.Y && c.Y <= b.Y + b.H).ToList();
             if (b.W > 600)
             {
-                // DISCONTINUITY, END OF F-PLN: the marker without its dashes.
+                // DISCONTINUITY, END OF F-PLN: the marker without its dashes. A discontinuity opens its revision menu as a
+                // waypoint does (DELETE clears it, live 2026-11-02), so it reads as the button it is.
                 used.UnionWith(inBox);
                 if (inBox.Count > 0)
-                    lines.Add((b.Y, 0, new MfdLine("text", $"{inBox[0].Text}, {inBox[0].Colour}", b.X + b.W / 2, b.Y + b.H / 2)));
+                    lines.Add((b.Y, 0, new MfdLine(inBox[0].Text.Contains("DISCONTINUITY", StringComparison.Ordinal) ? "discontinuity" : "text", $"{inBox[0].Text}, {inBox[0].Colour}", b.X + b.W / 2, b.Y + b.H / 2)));
                 prevBottom = b.Y + b.H;
                 continue;
             }
