@@ -23,16 +23,16 @@ test('the saves read with their time, then the custom saves', () => {
   const none = [['h2', 'CUSTOM SAVES'], ['button', 'CREATE SAVE NOW'], ['line', 'NO CUSTOM SAVES FOUND']];
   assert.deepStrictEqual(open('efb_autosave').els.map(e => [shape(e), e.text]), HEAD.concat(saves(FOUR), none));
   assert.deepStrictEqual(open('efb_autosave_plan').els.map(e => [shape(e), e.text]), HEAD.concat(saves(FIVE), none));
-  // One custom save: its name, then its own EDIT and DELETE, as the tablet prints them.
+  // One custom save: its name, then its own EDIT and DELETE with that name (alone, "DELETE" does not say which save goes).
   assert.deepStrictEqual(open('efb_autosave_saved').els.map(e => [shape(e), e.text]), HEAD.concat(saves(FIVE),
-    [['h2', 'CUSTOM SAVES'], ['button', 'CREATE SAVE NOW'], ['button', 'V2 CHECK'], ['button', 'EDIT'], ['button', 'DELETE']]));
+    [['h2', 'CUSTOM SAVES'], ['button', 'CREATE SAVE NOW'], ['button', 'V2 CHECK'], ['button', 'EDIT V2 CHECK'], ['button', 'DELETE V2 CHECK']]));
 });
 
 test('a save\'s buttons are told apart by their save', () => {
   const { els } = open('efb_autosave_saved');
   assert.strictEqual(byKey(els, 'save:CUSTOM SAVES:V2 CHECK').text, 'V2 CHECK');
-  assert.strictEqual(byKey(els, 'save:CUSTOM SAVES:V2 CHECK:edit').text, 'EDIT');
-  assert.strictEqual(byKey(els, 'save:CUSTOM SAVES:V2 CHECK:delete').text, 'DELETE');
+  assert.strictEqual(byKey(els, 'save:CUSTOM SAVES:V2 CHECK:edit').text, 'EDIT V2 CHECK');
+  assert.strictEqual(byKey(els, 'save:CUSTOM SAVES:V2 CHECK:delete').text, 'DELETE V2 CHECK');
   assert.strictEqual(byKey(els, 'save:AUTOSAVES:2026-12-19 01:18:02Z').text, '2026-12-19 01:18:02Z');
   assert.ok(els.filter(e => e.kind === 'button').every(e => e.clickable && e.idx > 0));
 });

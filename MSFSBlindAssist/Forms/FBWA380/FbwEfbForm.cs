@@ -2133,7 +2133,10 @@ public class FbwEfbForm : Form
       var opened = heldNode && heldWasCollapsed && heldNode.parentNode === list && /\(expanded\)$/.test(heldNode.textContent);
       var from = dialog && justPressed ? dialog : opened ? heldNode : null;
       if (from) {
-        if (heldNode && heldNode.parentNode === list) opener = heldNode.getAttribute('data-key');
+        // The tablet takes the whole page away while it asks, the button pressed with it: it is back when the dialog closes.
+        // A dialog that follows another keeps the first one's opener.
+        if (dialog && !Object.keys(alertsBefore).length) opener = pressedKey;
+        else if (heldNode && heldNode.parentNode === list) opener = heldNode.getAttribute('data-key');
         for (var nx = from.nextSibling; nx; nx = nx.nextSibling) {
           var fc = ctrlOf(nx);
           if (fc && /^(BUTTON|A|INPUT|SELECT)$/.test(fc.tagName)) { fc.focus(); return; }

@@ -398,6 +398,24 @@ test('with focus following, a dialog takes focus on its first button and gives i
   assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('TURNAROUND'), 'focus did not come back to the opener');
 });
 
+// The A350's tablet shows its question alone, so the button pressed leaves with the page (Autosave's CREATE SAVE NOW, 2026-12-24:
+// the focus came back on "Quick menu", whose number the dialog's own button had). A second question keeps the first one's opener.
+test('with focus following, a dialog that replaces the page still gives focus back to its opener', (t) => {
+  const s = loadShell(t);
+  const page = [btn(1, 'Back'), btn(2, 'Notifications'), btn(3, 'Quick menu'), btn(4, 'CREATE SAVE NOW')];
+  follow(s, 'Autosave', page);
+  const create = s.buttonByLabel('CREATE SAVE NOW');
+  create.focus(); create.click();
+  follow(s, 'Autosave', [dialogItem(1, 'Create New Save'), btn(2, 'Cancel'), btn(3, 'Create Save')]);
+  const save = s.buttonByLabel('Create Save');
+  save.focus(); save.click();
+  follow(s, 'Autosave', [dialogItem(1, 'A save of that name exists. Replace it?'), btn(2, 'No'), btn(3, 'Yes')]);
+  const yes = s.buttonByLabel('Yes');
+  yes.focus(); yes.click();
+  follow(s, 'Autosave', page.concat([btn(5, 'JEDDAH')]));
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('CREATE SAVE NOW'), 'focus did not come back to the opener');
+});
+
 // Plan 27 Task 11 (D11, D6, D4): only the OIS agent emits the 'ois-' keys and 'jump', so the FAP's windows are unchanged.
 const popup = (text, key) => ({ idx: 0, kind: 'alert', controlType: '', text, clickable: false, level: 0, live: 'assertive', disabled: false, key });
 const nodeByIdx = (s, idx) => s.window.document.querySelector('#list [data-idx="' + idx + '"]');

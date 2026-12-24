@@ -1188,7 +1188,7 @@
   };
 
   // Autosave: each column its title (level 2), its create button, its "none" line, each save a button named by its time or its
-  // name, and a custom save's own EDIT and DELETE, told apart by the save.
+  // name, and a custom save's own EDIT and DELETE, said with the save they act on.
   A.readAutosave = function (page, heading, line, button) {
     var cols = page.querySelectorAll('.autosave-column');
     for (var c = 0; c < cols.length; c++) {
@@ -1208,7 +1208,7 @@
             t = A.shownText(bs[b]);
             if (!t) continue;
             if (A.hasCls(bs[b], 'autosave-save-row__button--load')) { save = t; button(bs[b], t, 'save:' + col + ':' + t); }
-            else button(bs[b], t, 'save:' + col + ':' + save + ':' + (A.hasCls(bs[b], 'autosave-save-row__button--rename') ? 'edit' :
+            else button(bs[b], save ? t + ' ' + save : t, 'save:' + col + ':' + save + ':' + (A.hasCls(bs[b], 'autosave-save-row__button--rename') ? 'edit' :
               A.hasCls(bs[b], 'autosave-save-row__button--delete') ? 'delete' : t));
           }
         }
