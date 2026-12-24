@@ -225,8 +225,15 @@ public class TaxiFormFullLengthEntranceCallOutTests
     {
         rig.LoadForImport();
         rig.Form.ApplyExternalRoute(true, "Runway 30", new[] { "M", "N9" }, Array.Empty<TaxiAssistForm.ExternalHoldShort>());
-        rig.Control<CheckBox>("chkCatIiiHold").Checked = true;
-        Assert.Empty(rig.CallOuts);
+        var lowVisibility = rig.Control<CheckBox>("chkCatIiiHold");
+        lowVisibility.Checked = true;   // names no line on N9: the tick is answered all the same, without M15A's
+        Assert.Equal(new[] { "CAT three hold on N9 not named in online data." }, rig.CallOuts);
+        lowVisibility.Checked = false;
+        rig.Pick("Runway 12");
+        rig.Pick("Runway 30");
+        Assert.Single(rig.CallOuts);
+        lowVisibility.Checked = true;   // asked again, answered again
+        Assert.Equal(2, rig.CallOuts.Length);
     }, PaintedOnM15A);
 
     // A painted holding point is the cleared entrance's by its own name (N9) or by a taxiway meeting the runway there (M for M1).

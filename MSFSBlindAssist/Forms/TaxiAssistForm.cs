@@ -3575,7 +3575,8 @@ public class TaxiAssistForm : Form
     ///
     /// Never against the clearance [ENT-5]: with a taxiway in the step list, imported or
     /// entered by hand, only an entrance on the LAST one is named (IsClearedEntrance);
-    /// another is left unsaid, and the answer is not counted as spoken.
+    /// another is left unsaid, and the answer is not counted as spoken. A ticked CAT III box is
+    /// always answered, then without naming the other entrance.
     /// </summary>
     /// <param name="statusPrefix">When given, the status line keeps this text and the
     /// holding point is appended to it — used by the airport-load path, whose own
@@ -3640,7 +3641,7 @@ public class TaxiAssistForm : Form
                 .Select(r => r.Entry.NodeId)
                 .ToHashSet();
             fullLength.RemoveAll(r => !clearedNodes.Contains(r.Entry.NodeId));
-            if (fullLength.Count == 0)
+            if (fullLength.Count == 0 && !lvp)
             {
                 _lastHoldingPointAnnounceKey = "";
                 return;
@@ -3651,10 +3652,16 @@ public class TaxiAssistForm : Form
         // the one OSM tags holding_position:type=runway (EGKK M1 of the M1/M3 pair).
         var normal = fullLength.FirstOrDefault(
             r => string.Equals(r.Kind.Trim(), "runway", StringComparison.OrdinalIgnoreCase));
-        if (normal.Entry == null) normal = fullLength[0];
+        if (normal.Entry == null && fullLength.Count > 0) normal = fullLength[0];
 
         string message;
-        if (!lvp)
+        if (normal.Entry == null)
+        {
+            // Only with the CAT III box ticked: the painted names are another entrance's, which is not named, but a
+            // tick nothing answers would read as one that found its line.
+            message = $"CAT three hold on {cleared} not named in online data.";
+        }
+        else if (!lvp)
         {
             message = $"Full length holding point {normal.Entry.TaxiwayName}.";
         }

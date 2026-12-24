@@ -166,7 +166,7 @@ Runway only. A checkbox (Alt+3); your screen reader calls it "CAT three, low vis
 
 What you hear:
 
-- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."* With a clearance entered that ends on another taxiway, the entry is left out.
+- When you choose a runway with this box ticked, or tick it while the Runway entry list is on Full length, BA names the CAT II/III line if online data names it: *"CAT three hold A3."* If it does not, you hear *"CAT three hold not named in online data. Full length holding point A1."*, or, at an airport with no painted holding point names online, *"CAT three hold not named in online data. Full length entry via N9."* With a clearance entered that ends on another taxiway, the entry is left out; where the painted names belong to other entries than the one you are cleared to, you hear *"CAT three hold on N9 not named in online data."*, with the taxiway your clearance ends on.
 - With another entry chosen in the Runway entry list, BA says nothing, because that entry is where you are going.
 - After you calculate, the route summary tells you what it actually found: *"Holding at the CAT three ILS hold."*, *"No CAT three ILS hold found at this holding point. Holding at the full-length line."*, or *"No CAT three ILS hold found before the runway."*
 
