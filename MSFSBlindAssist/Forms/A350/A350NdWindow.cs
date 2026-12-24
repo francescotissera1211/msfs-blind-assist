@@ -36,7 +36,7 @@ public sealed class A350NdWindow : Form
     private readonly Func<int, Task<A350DrawCapture?>>? _pfdNow;
     private readonly Func<int, string?>? _said;
     private readonly Func<string?>? _crash, _refused;
-    private readonly Func<bool>? _trackSelected;
+    private readonly Func<bool>? _trackSelected, _aircraftGone;
     private readonly DisplayListBox _list;
     private readonly TextBox _scratchpad, _btvStatus;
     private readonly ComboBox _side, _mode, _range, _exits, _runways;
@@ -77,13 +77,15 @@ public sealed class A350NdWindow : Form
     /// unread), asked at each read: the ND's selected mark then reads "Selected track" (the owner, 2026-12-20, check 25).</param>
     /// <param name="aircraftRunways">The runways of the flight plan's arrival airport as the aircraft itself has them, read
     /// afresh, or null when it holds none: the Landing runway box's list (<see cref="FillRunwaysAsync"/>).</param>
+    /// <param name="aircraftGone">Whether another aircraft has taken this one's place: a run of the window's then presses nothing more.</param>
     public A350NdWindow(Func<int, A350DrawCapture?> latest, Func<int, Task<A350DrawCapture?>> drawNow, Func<int, bool> isDark,
         A350NdInput input, ScreenReaderAnnouncer announcer, Action<int, bool, double> setKnob, Func<int, bool, double?> knob,
         Action? pressAutobrake = null, IA350WindowRows? rows = null, Func<Task<A350LandingExits?>>? aircraftExits = null,
         Func<int, A350DrawCapture?>? pfdLatest = null, Func<int, Task<A350DrawCapture?>>? pfdNow = null, Func<int, string?>? said = null,
         Func<string?>? crash = null, Func<string?>? refused = null, Func<bool>? trackSelected = null,
-        Func<Task<A350ArrivalRunways?>>? aircraftRunways = null)
+        Func<Task<A350ArrivalRunways?>>? aircraftRunways = null, Func<bool>? aircraftGone = null)
     {
+        _aircraftGone = aircraftGone;
         _aircraftRunways = aircraftRunways;
         _trackSelected = trackSelected;
         _crash = crash;
@@ -394,6 +396,7 @@ public sealed class A350NdWindow : Form
     /// they cannot begin.</summary>
     private bool Begin(bool kccu)
     {
+        _finishing = false;
         if (_arming || _input.Busy)
         {
             _announcer.AnnounceImmediate(StillBusy);
@@ -425,6 +428,15 @@ public sealed class A350NdWindow : Form
         return true;
     }
 
+    /// <summary>Whether another aircraft has taken this one's place: no knob or key is turned in it.</summary>
+    private bool Gone => _aircraftGone?.Invoke() == true;
+
+    /// <summary>Whether a run under way ends here [A350-59]: the window closed (Escape does it), which is the pilot's way out of a wait of
+    /// a minute, or the aircraft gone. From its last A/BRK press on a run goes to its end, a few seconds, as BTV is then armed or off.</summary>
+    private bool Stopped => Gone || IsDisposed && !_finishing;
+
+    private bool _finishing;
+
     private int KnobNow(int side, bool mode) => _knob(side, mode) is double v ? (int)v : -1;
 
     /// <summary>A fresh read of <paramref name="side"/>'s ND as lines, with the knobs as they stand; a draw that fails gives the monitor's
@@ -448,6 +460,7 @@ public sealed class A350NdWindow : Form
     {
         for (int waited = 0; ; waited += 500)
         {
+            if (Stopped) return null;
             var (cap, lines) = await ReadNowAsync(side, freshOnly: true);
             if (lines.FirstOrDefault(test) is { } found) return found;
             if (waited >= (cap == null ? Math.Max(ms, FailedDrawRetryMs) : ms)) return null;
@@ -469,7 +482,7 @@ public sealed class A350NdWindow : Form
     }
 
     private async Task<bool> ClickAsync(int side, MfdLine line, string? typed = null) =>
-        await _input.ActAsync(side, line.ClickX, line.ClickY, typed) == MfdAction.Done;
+        !Stopped && await _input.ActAsync(side, line.ClickX, line.ClickY, typed) == MfdAction.Done;
 
     /// <summary>Read exits: <see cref="ReadExitsBegunAsync"/> as a step of its own, which presses nothing on the KCCU. Null when the ND
     /// was busy.</summary>
@@ -498,11 +511,16 @@ public sealed class A350NdWindow : Form
             _announcer.AnnounceImmediate(A350BtvArming.ReadingSentence(mode, range));
             if (move) await SetEfisAsync(side, A350BtvArming.PlanMode, A350BtvArming.ZoomRange);
             // The airport's name comes before the exits are placed along the runway (its scale): wait for them a while.
-            for (int waited = 0; waited <= 6000; waited += 500)
+            for (int waited = 0; waited <= 6000 && !Stopped; waited += 500)
             {
                 (cap, lines) = await ReadNowAsync(side);
                 if ((own = await OwnExitsAsync()) != null || (cap != null && A350BtvArming.ExitsOf(cap).Exits.Count > 0)) break;
                 await Wait(500);
+            }
+            if (Stopped)
+            {
+                if (move && !stayZoomed) await SetEfisAsync(side, mode, range);
+                return new A350BtvArming.ExitsRead(null, Array.Empty<A350BtvArming.Exit>());
             }
             own ??= await OwnExitsAsync();
         }
@@ -573,11 +591,12 @@ public sealed class A350NdWindow : Form
             End();
             _ = AfterActionAsync();
         }
-        if (armed is not { } exit) return;
+        if (armed is not { } exit || Gone) return;
         // Read back what the aircraft shows: BTV on the FMA, and what the ND's exit row showed beside the distance (TOO SHORT),
         // read by the run's last step while the map was still up (the owner, 2026-12-22: "Yes, say it").
         await Wait(1500);
         var after = await PfdNowAsync(side);
+        if (Gone) return;
         if (!AutobrakeReadable(after))
         {
             _announcer.AnnounceImmediate(AutobrakeUnread + A350BtvArming.Back(mode, range));
@@ -594,6 +613,11 @@ public sealed class A350NdWindow : Form
     {
         // Read again first, on the zoom the arming uses: the list may be from another airport or runway (review 2026-11-04).
         var fresh = await ReadExitsBegunAsync(side, stayZoomed: true);
+        if (Stopped)
+        {
+            await StopAsync(side, mode, range);
+            return null;
+        }
         var (exit, refusal) = A350BtvArming.Recheck(chosen, runway, fresh);
         if (exit == null)
         {
@@ -628,6 +652,7 @@ public sealed class A350NdWindow : Form
         if (!await RunAsync(side, A350BtvArming.ClearSteps(mode, range, brake), null)) return;
         await Wait(1500);
         var after = await PfdNowAsync(side);
+        if (Gone) return;
         if (!AutobrakeReadable(after))
         {
             _announcer.AnnounceImmediate(AutobrakeUnread + A350BtvArming.Back(mode, range));
@@ -637,12 +662,20 @@ public sealed class A350NdWindow : Form
         _announcer.AnnounceImmediate((now == "BTV" ? "BTV still armed." : "BTV off.") + A350BtvArming.Back(mode, range));
     }
 
+    /// <summary>Ends a run the window's closing stopped: the ND put back and the pilot told, who hears nothing else of it. With the
+    /// aircraft gone nothing is turned or said.</summary>
+    private async Task StopAsync(int side, int mode, int range, bool autobrakeOff = false)
+    {
+        if (mode >= 0) await SetEfisAsync(side, mode, range);
+        if (!Gone) _announcer.AnnounceImmediate(A350BtvArming.StoppedSentence(mode, range, autobrakeOff));
+    }
+
     private async Task SetKnobAsync(int side, bool isMode, int target)
     {
-        if (KnobNow(side, isMode) == target)
+        if (Gone || KnobNow(side, isMode) == target)
             return;
         _setKnob(side, isMode, target);
-        for (int wait = 0; wait < 12 && KnobNow(side, isMode) != target; wait++)
+        for (int wait = 0; wait < 12 && !Gone && KnobNow(side, isMode) != target; wait++)
             await Wait(700);
     }
 
@@ -653,17 +686,19 @@ public sealed class A350NdWindow : Form
         // One knob at a time, each read back: written together, the range stopped a step short (live 2026-11-03).
         // The aircraft steps a knob in a run of its own (read again until the knob shows the pick): pressed once, then waited for, never
         // pressed again (a repeat of the pick while its run goes is ignored, and one after it would start a second run).
+        bool zoom = (mode, range) == (A350BtvArming.PlanMode, A350BtvArming.ZoomRange);
         await SetKnobAsync(side, true, mode);
+        if (zoom && Stopped) return false;
         await SetKnobAsync(side, false, range);
         // On the zoom the airport map loads ("ARPT MAP LOADING") before its names are drawn.
-        return (mode, range) == (A350BtvArming.PlanMode, A350BtvArming.ZoomRange) && await MapStillLoadingAsync(side, A350BtvArming.MapNameMs);
+        return zoom && await MapStillLoadingAsync(side, A350BtvArming.MapNameMs);
     }
 
     private Task<bool> MapStillLoadingAsync(int side, int nameMs) => A350BtvArming.MapStillLoadingAsync(async () =>
     {
         var (cap, lines) = await ReadNowAsync(side, freshOnly: true);
         return cap == null ? null : lines;
-    }, Wait, () => _announcer.Announce(A350BtvArming.LoadingSentence), nameMs);
+    }, Wait, () => _announcer.Announce(A350BtvArming.LoadingSentence), nameMs, () => Stopped);
 
     /// <summary>Runs the steps as one run (<see cref="Begin"/>): <see cref="StepsAsync"/>. False too when it could not begin.</summary>
     private async Task<bool> RunAsync(int side, IReadOnlyList<A350BtvArming.Step> steps, string? done)
@@ -678,7 +713,7 @@ public sealed class A350NdWindow : Form
     }
 
     /// <summary>Runs the steps against fresh reads, saying a step that fails and putting the ND back even then; says
-    /// <paramref name="done"/> at the end when given. False when a step failed.</summary>
+    /// <paramref name="done"/> at the end when given. False when a step failed or the run was <see cref="Stopped"/>.</summary>
     private async Task<bool> StepsAsync(int side, IReadOnlyList<A350BtvArming.Step> steps, string? done)
     {
         var back = steps.OfType<A350BtvArming.SetEfis>().Skip(1).FirstOrDefault();
@@ -688,9 +723,20 @@ public sealed class A350NdWindow : Form
             _announcer.AnnounceImmediate(A350BtvArming.StillLoadingSentence);
             return false;
         }
-        foreach (var step in steps)
+        int lastBrake = steps.ToList().FindLastIndex(s => s is A350BtvArming.PressAutobrake);
+        bool brakeOff = false;   // A/BRK went off for the exit and is not on again [A350-51]
+        for (int i = 0; i < steps.Count; i++)
         {
-            if (await DoAsync(side, step) is { } failed)
+            var step = steps[i];
+            if (i == lastBrake && !Stopped) _finishing = true;
+            string? failed = Stopped ? null : await DoAsync(side, step);
+            if (step is A350BtvArming.PressAutobrake && failed == null && !Stopped) brakeOff = i < lastBrake;
+            if (Stopped)
+            {
+                await StopAsync(side, back?.Mode ?? -1, back?.Range ?? -1, brakeOff);
+                return false;
+            }
+            if (failed != null)
             {
                 if (back != null) await SetEfisAsync(side, back.Mode, back.Range);
                 _announcer.AnnounceImmediate(failed + A350BtvArming.Back(back?.Mode ?? -1, back?.Range ?? -1));
@@ -762,6 +808,7 @@ public sealed class A350NdWindow : Form
                 if (!await ClickAsync(side, box)) return "The ND cannot be reached.";
                 _input.Press(side, "CLR");
                 await Wait(300);
+                if (Gone) return null;
                 _input.Press(side, "ENTER");
                 await _input.ReleaseEntryAsync(side);   // the box keeps the focus after ENTER, as after an entry [A350-18]
                 return null;
@@ -773,7 +820,7 @@ public sealed class A350NdWindow : Form
                 return null;
             case A350BtvArming.PressAutobrake p:
                 if (_pressAutobrake == null) return "The A/BRK pushbutton cannot be reached from here.";
-                for (int i = 0; i < p.Times; i++)
+                for (int i = 0; i < p.Times && !Gone; i++)
                 {
                     _pressAutobrake();
                     await Wait(1500);

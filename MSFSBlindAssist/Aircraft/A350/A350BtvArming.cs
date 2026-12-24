@@ -158,14 +158,18 @@ public static class A350BtvArming
 
     /// <summary>Waits for the airport map on the zoomed ND, true when it is still loading at the end. A draw that fails
     /// (<paramref name="read"/> gives null) says nothing of the map: what the last one showed stands. <paramref name="nameMs"/>: how
-    /// long the airport's name is waited for while the ND does not say loading.</summary>
+    /// long the airport's name is waited for while the ND does not say loading. <paramref name="stopped"/> ends the wait (the window
+    /// closed, the aircraft gone), with false.</summary>
     public static async Task<bool> MapStillLoadingAsync(Func<Task<IReadOnlyList<MfdLine>?>> read, Func<int, Task> wait, Action sayLoading,
-        int nameMs = MapNameMs)
+        int nameMs = MapNameMs, Func<bool>? stopped = null)
     {
         bool loading = false, said = false;
         for (int waited = 0; ; waited += ReadEveryMs)
         {
-            if (await read() is { } lines)
+            if (stopped?.Invoke() == true) return false;
+            var shown = await read();
+            if (stopped?.Invoke() == true) return false;
+            if (shown is { } lines)
             {
                 if (lines.Any(l => IsAirportLine(l.Spoken))) return false;
                 loading = IsMapLoading(lines);
@@ -279,6 +283,11 @@ public static class A350BtvArming
         + (entry.AutobrakeOff ? AutobrakeOffNow : "A/BRK not pressed.") + MfdOnFlightPlan;
 
     private const string AutobrakeOffNow = "The autobrake is off now.";
+
+    /// <summary>Said when the ND window was closed before its run was done: what the run leaves behind, <paramref name="autobrakeOff"/>
+    /// when A/BRK went off for an exit that was then not armed ([A350-51]).</summary>
+    public static string StoppedSentence(int mode, int range, bool autobrakeOff) =>
+        "Stopped: the ND window was closed." + (autobrakeOff ? " " + AutobrakeOffNow : "") + Back(mode, range);
 
     /// <summary>Why the entry could not be made at all (<paramref name="why"/>), with the autobrake's state when A/BRK went off
     /// for it (<see cref="TypeExit.AutobrakeOff"/>).</summary>

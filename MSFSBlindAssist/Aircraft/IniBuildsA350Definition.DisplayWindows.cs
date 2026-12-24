@@ -467,7 +467,8 @@ public partial class IniBuildsA350Definition
                         // The same test as the Displays panels' ND (TrackSelected), so the mark never reads two ways.
                         trackSelected: () => TrackSelected(simConnect),
                         // The Landing runway box's list: the arrival airport's runways as the aircraft's own airport map has them.
-                        aircraftRunways: () => Displays?.ArrivalRunwaysAsync() ?? Task.FromResult<A350.Display.A350ArrivalRunways?>(null)),
+                        aircraftRunways: () => Displays?.ArrivalRunwaysAsync() ?? Task.FromResult<A350.Display.A350ArrivalRunways?>(null),
+                        aircraftGone: () => _disposed),
                     w => w.ShowForm());
                 break;
         }

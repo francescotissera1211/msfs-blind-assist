@@ -44,6 +44,9 @@ public class A350NdWindowStepsTests
         public Func<A350DrawCapture?> Pfd = () => GroundPfd(0);
         public Func<Rig, A350DrawCapture> Draw = _ => Nd("v2_nd_cpt_arc_20");
 
+        /// <summary>Another aircraft was loaded.</summary>
+        public bool Gone;
+
         public Rig()
         {
             var turn = new A350KccuTurn();
@@ -56,7 +59,7 @@ public class A350NdWindowStepsTests
             Window = new A350NdWindow(_ => Draw(this), _ => Task.FromResult<A350DrawCapture?>(Draw(this)), _ => false, input, Speech,
                 (_, mode, position) => { Turned.Add((mode, (int)position)); Knobs[mode] = (int)position; }, (_, mode) => Knobs[mode], () => { }, null,
                 aircraftExits: () => Task.FromResult(Own(_asked++)),
-                pfdNow: _ => { AtPfd?.Invoke(); return Task.FromResult(Pfd()); })
+                pfdNow: _ => { AtPfd?.Invoke(); return Task.FromResult(Pfd()); }, aircraftGone: () => Gone)
             {
                 Wait = _ => { AtWait?.Invoke(); return Task.CompletedTask; },
             };
@@ -149,6 +152,57 @@ public class A350NdWindowStepsTests
         rig.Own = _ => null;
         await rig.ReadExits();
         Assert.Equal("The airport map is still loading: try again in a moment.", rig.Speech.All[^1]);
+    }
+
+    // Closed while the map loaded, the run held the KCCU up to a minute and then typed the exit all the same.
+    [Theory]
+    [InlineData("ArmExitAsync")]
+    [InlineData("ClearBtvAsync")]
+    public async Task Closing_the_window_ends_a_run_that_waits_for_the_map(string run)
+    {
+        var rig = new Rig { Draw = _ => Nd("v2_nd_cpt_plan_zoom_loading") };
+        await rig.ReadExits();
+        int zoomed = 0;
+        rig.AtWait = () => { if (rig.Knobs[true] == A350BtvArming.PlanMode && ++zoomed == 10) rig.Window.Dispose(); };
+        await rig.Run(run);
+        Assert.InRange(zoomed, 10, 12);
+        Assert.Empty(rig.Clicks);
+        Assert.Equal((Arc, Range), (rig.Knobs[true], rig.Knobs[false]));
+        Assert.Null(rig.Mfd.HeldElsewhere);
+        Assert.Equal("Stopped: the ND window was closed. ND back to Arc, 10 NM.", rig.Speech.Interrupts[^1]);
+    }
+
+    // The aircraft switched: the window is closed with it, and nothing more is turned, pressed or said in the one that follows.
+    [Theory]
+    [InlineData("ArmExitAsync")]
+    [InlineData("ClearBtvAsync")]
+    public async Task Another_aircraft_ends_a_run_with_nothing_more_turned_or_said(string run)
+    {
+        var rig = new Rig { Draw = _ => Nd("v2_nd_cpt_plan_zoom_loading") };
+        await rig.ReadExits();
+        int zoomed = 0, turned = 0, said = 0, sent = 0;
+        rig.AtWait = () =>
+        {
+            if (rig.Knobs[true] != A350BtvArming.PlanMode || ++zoomed != 10) return;
+            rig.Gone = true;
+            rig.Window.Dispose();
+            (turned, said, sent) = (rig.Turned.Count, rig.Speech.All.Count(), rig.Sent.Count);
+        };
+        await rig.Run(run);
+        Assert.InRange(zoomed, 10, 12);
+        Assert.Equal((turned, said, sent), (rig.Turned.Count, rig.Speech.All.Count(), rig.Sent.Count));
+        Assert.Empty(rig.Clicks);
+        Assert.Null(rig.Mfd.HeldElsewhere);
+    }
+
+    [Fact]
+    public async Task Closing_the_window_while_the_exits_are_read_puts_the_nd_back_and_says_nothing_more()
+    {
+        var rig = new Rig { Own = _ => null, Draw = _ => Nd("v2_nd_cpt_plan_zoom_loading") };
+        rig.AtWait = () => { if (rig.Knobs[true] == A350BtvArming.PlanMode) rig.Window.Dispose(); };
+        await rig.ReadExits();
+        Assert.Equal((Arc, Range), (rig.Knobs[true], rig.Knobs[false]));
+        Assert.DoesNotContain(rig.Speech.All, s => s.Contains("still loading", StringComparison.Ordinal) || s.Contains("no exits", StringComparison.Ordinal));
     }
 
     // The exit is found again as Arm exit finds it: by its name, at its distance now; gone, the first one is selected.

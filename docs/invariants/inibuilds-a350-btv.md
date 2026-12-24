@@ -149,3 +149,20 @@ loading: try again in a moment."; Read exits says the same where it needed the m
 changes nothing: what the last good one showed stands. With the ND on the zoomed Plan already, no step turns the knobs, so the
 wait comes before the first step (`A350NdWindow.StepsAsync`) and gives the names no extra time. Tests: `A350NdWindowStepsTests`
 (`Arm_exit_waits_while_the_airport_map_loads`, `A_map_that_never_loads_is_said_and_the_nd_goes_back`).
+
+## A350-59
+
+The wait of [A350-57] made a run last up to a minute, and nothing ended it (review of 2026-12-24): with the ND window closed, or
+another aircraft loaded, it went on to type the exit and press A/BRK, holding the KCCU turn all the while. Two cases end it:
+
+- **The window closed** (Escape, the pilot's own way out). `A350NdWindow.Stopped` is asked at every half second of a wait and before
+  every step, click and look. No key is typed any more, the ND goes back to the mode and range it had, the turn is let go, and the
+  window says "Stopped: the ND window was closed. ND back to Arc, 10 NM.", with "The autobrake is off now." when A/BRK had gone off
+  for the new exit ([A350-51]). From the run's last A/BRK press on it goes to its end, a few seconds: BTV is then armed or off, and
+  the pilot needs to hear which. The sentence is the run's own result, as each run has one; closing the window with no run says
+  nothing ([A350-17]), and neither does Read exits, which changed nothing.
+- **The aircraft gone** (`Gone`, the definition disposed). Nothing is turned, pressed or said: the knobs would be the next aircraft's.
+
+Tests: `A350NdWindowStepsTests` (`Closing_the_window_ends_a_run_that_waits_for_the_map`,
+`Another_aircraft_ends_a_run_with_nothing_more_turned_or_said`,
+`Closing_the_window_while_the_exits_are_read_puts_the_nd_back_and_says_nothing_more`).
