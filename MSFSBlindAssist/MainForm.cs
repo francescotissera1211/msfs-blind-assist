@@ -934,6 +934,8 @@ public partial class MainForm : Form
         // guidance so the whole flow ends cleanly instead of taxi sitting in LiningUp forever.
         // Raised on the SimConnect position thread; StopGuidance is thread-safe + silent (docking
         // already announced the stop), so no marshalling and no contradictory second callout.
+        // After a BAD ending docking still needs frames for the second approach, so the state
+        // change this causes must not stop the position stream (DockingPositionFeed).
         dockingGuidanceManager.DockingCompleted += () => taxiGuidanceManager.StopGuidance();
 
         // Subscribe to taxi guidance state changes ONCE, here at construction time.

@@ -1,0 +1,207 @@
+using MSFSBlindAssist.Database.Models;
+using MSFSBlindAssist.Services;
+using MSFSBlindAssist.Settings;
+
+namespace MSFSBlindAssist.Tests;
+
+/// <summary>
+/// What docking does after a bad ending ([DCK-46]), flown along a stand's axis. OTHH A7 on 2026-12-24: "Back up and try again."
+/// stopped taxi guidance, that stopped the position stream, and the second roll-in was silent.
+/// </summary>
+[Collection("SettingsManagerGlobalState")]
+public sealed class DockingRetryTests : IDisposable
+{
+    private const string Done = "Stop. Aligned with gate. Parking brake.";
+    private readonly bool _enabled = SettingsManager.Current.DockingGuidanceEnabled;
+    private readonly double _tone = SettingsManager.Current.TaxiGuidanceToneVolume, _beep = SettingsManager.Current.DockingBeepVolume;
+    private readonly SpeechCapture _speech = new();
+    private readonly DockingGuidanceManager _docking;
+    // Without a GSX stop position the aircraft stops on the parking position itself.
+    private readonly ParkingSpot _gate = new() { Name = "A", Number = 7, Latitude = 25.26, Longitude = 51.61, Heading = 90 };
+    private DateTime _now = new(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc);
+    private int _completed;
+
+    public DockingRetryTests()
+    {
+        SettingsManager.Current.DockingGuidanceEnabled = true;
+        SettingsManager.Current.TaxiGuidanceToneVolume = 0;
+        SettingsManager.Current.DockingBeepVolume = 0;
+        _docking = new DockingGuidanceManager(_speech) { UtcNow = () => _now };
+        _docking.DockingCompleted += () => _completed++;
+        _docking.SetDestinationGate(_gate);
+        _docking.SetEngageRangeMetres(25);
+    }
+
+    public void Dispose()
+    {
+        _docking.Dispose();
+        SettingsManager.Current.DockingGuidanceEnabled = _enabled;
+        SettingsManager.Current.TaxiGuidanceToneVolume = _tone;
+        SettingsManager.Current.DockingBeepVolume = _beep;
+    }
+
+    /// <summary>One frame with <paramref name="toGo"/> metres to the stop, <paramref name="right"/> of the axis.</summary>
+    private void Frame(double toGo, double right = 0, double headingOff = 0, double speed = 1.0)
+    {
+        DockingGeometry.ShiftStopMetres(_gate.Latitude, _gate.Longitude, _gate.Heading, -toGo, right, out double lat, out double lon);
+        _docking.UpdatePosition(lat, lon, _gate.Heading + headingOff, 0, speed);
+    }
+
+    private void Roll(double from, double to, double right = 0, double headingOff = 0)
+    {
+        double step = to > from ? 0.25 : -0.25;
+        for (double at = from; step > 0 ? at <= to : at >= to; at += step) Frame(at, right, headingOff);
+    }
+
+    private void Miss() { Roll(20, 7); Frame(5.8, right: 18); Assert.Contains("Too far right", _speech.All[^1]); }
+
+    private List<string> SaidAfter(int count) => _speech.All.Skip(count).ToList();
+
+    // Docking engaged 3 m into the back-up: opening call, tone and beeps in reverse, every distance marked as said, and
+    // the roll-in that needed them had none.
+    [Fact]
+    public void Backing_up_is_silent_and_the_way_in_has_its_opening_call_and_its_distances()
+    {
+        // Past the stop on the line, with the good-park band skipped as a fast roll does.
+        Roll(20, 0.5); Frame(-1.25);
+        Assert.Equal("Stop. You have passed the stop position.", _speech.All[^1]);
+        int said = _speech.All.Count;
+
+        Roll(-1.25, 15);
+        Assert.Empty(SaidAfter(said));
+        Assert.False(_docking.IsActive);
+
+        Roll(15, 0);
+        var way = SaidAfter(said);
+        Assert.Equal(4, way.Count);
+        Assert.StartsWith("Docking guidance.", way[0]);
+        Assert.Equal(["10 metres to stop.", "5 metres to stop.", Done], way.Skip(1));
+        Assert.Equal(2, _completed);
+        Assert.False(_docking.NeedsPositionFeed);
+    }
+
+    [Fact]
+    public void A_jerk_forward_during_the_back_up_does_not_use_up_the_way_in()
+    {
+        Miss();
+        Roll(5.8, 12); Roll(12, 11);                // the tug eases forward a metre
+        Assert.True(_docking.IsActive);
+        Roll(11, 30);
+        Assert.False(_docking.IsActive);
+        int said = _speech.All.Count;
+        Roll(30, 0);
+        var way = SaidAfter(said);
+        Assert.StartsWith("Docking guidance.", way[0]);
+        Assert.Contains("10 metres to stop.", way);
+        Assert.Equal(Done, way[^1]);
+    }
+
+    [Fact]
+    public void A_miss_from_beside_the_line_is_guided_again_from_further_out()
+    {
+        Miss();
+        Assert.True(_docking.NeedsPositionFeed);
+        Roll(5.8, 90);                              // backed up onto the lead-in line, past the 75 m that disengage
+        Assert.True(_docking.NeedsPositionFeed);
+        int said = _speech.All.Count;
+        Roll(60, 0);
+        Assert.StartsWith("Docking guidance.", _speech.All[said]);
+        Assert.Contains("50 metres", _speech.All[said]);    // the standard range, not the stand's 25 m
+        Assert.Equal(Done, _speech.All[^1]);
+    }
+
+    [Theory]
+    [InlineData(-1.25, 0)]   // rolled through the stop
+    [InlineData(0, 12)]      // crooked at the stop
+    public void Every_bad_ending_asks_for_the_feed(double toGo, double headingOff)
+    {
+        Roll(20, 1.5, headingOff: headingOff);
+        Frame(toGo, headingOff: headingOff);
+        Assert.StartsWith("Stop.", _speech.All[^1]);
+        Assert.True(_docking.NeedsPositionFeed);
+    }
+
+    [Fact]
+    public void A_good_park_ends_the_feed()
+    {
+        Roll(20, 0);
+        Assert.Equal(Done, _speech.All[^1]);
+        Assert.False(_docking.NeedsPositionFeed);
+    }
+
+    [Fact]
+    public void A_miss_called_early_waits_for_the_pilot_to_back_up()
+    {
+        // The miss is called up to 6 m out, already more than the 3 m that re-arms docking.
+        Miss();
+        Frame(5.7, right: 18, speed: 3);
+        Assert.True(_docking.IsActive);
+        Roll(5.8, 10, right: 18);
+        Assert.False(_docking.IsActive);
+    }
+
+    // The pilot accepted the park: the stream must not run through the turnaround, and the next pushback, which moves
+    // back and then forward near the stand, must not start docking.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Ten_minutes_standing_still_give_the_stand_up(bool backedUp)
+    {
+        Miss();
+        if (backedUp) Roll(5.8, 12);
+        Frame(12, speed: 0);
+        _now += TimeSpan.FromMinutes(9);
+        Frame(12, speed: 0);
+        Assert.True(_docking.NeedsPositionFeed);
+        _now += TimeSpan.FromMinutes(1.1);
+        int said = _speech.All.Count;
+        Frame(12, speed: 0);
+        Assert.False(_docking.NeedsPositionFeed);
+        Assert.False(_docking.IsActive);
+        Assert.Equal("", _docking.GetStatusAnnouncement());
+
+        Roll(12, 40); Roll(40, 10);
+        Assert.Empty(SaidAfter(said));
+    }
+
+    [Fact]
+    public void Moving_starts_the_ten_minutes_again()
+    {
+        Miss();
+        for (int i = 0; i < 3; i++)
+        {
+            Frame(12, speed: 0);
+            _now += TimeSpan.FromMinutes(6);
+            Frame(12, speed: 1);
+        }
+        Assert.True(_docking.NeedsPositionFeed);
+    }
+
+    [Fact]
+    public void Leaving_the_stand_a_new_destination_or_switching_docking_off_ends_the_retry()
+    {
+        Miss();
+        Frame(400);
+        Assert.False(_docking.NeedsPositionFeed);
+
+        _docking.SetDestinationGate(_gate);
+        Miss();
+        _docking.SetDestinationGate(null);
+        Assert.False(_docking.NeedsPositionFeed);
+
+        _docking.SetDestinationGate(_gate);
+        Miss();
+        SettingsManager.Current.DockingGuidanceEnabled = false;
+        Frame(5);
+        Assert.False(_docking.NeedsPositionFeed);
+    }
+
+    [Fact]
+    public void The_status_names_the_distance_left_while_the_pilot_lines_up_again()
+    {
+        Miss();
+        Frame(80);
+        Assert.False(_docking.IsActive);
+        Assert.Equal("Docking not finished. 80 metres to stop.", _docking.GetStatusAnnouncement());
+    }
+}

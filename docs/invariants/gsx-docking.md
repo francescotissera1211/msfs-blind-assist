@@ -98,3 +98,11 @@ Moved 2026-10-10 from gsx-stands-docking.md (split for the rule budget).
 - `DistanceFormatter` is a DISPLAY layer only — never use it for guidance thresholds; those must stay unit-native (metric) internally. `GroundTrafficUseMetres` is a separate, independent toggle from `GroundDistanceUnit` — never fold them together. → [gsx.md](../gsx.md)
 
 Moved 2026-10-10 from gsx-stands-docking.md (split for the rule budget).
+
+## DCK-46
+
+- A BAD ending (overshoot, lateral miss, askew) must keep docking fed until the second approach ends well. `DockingGuidanceManager.NeedsPositionFeed` is true from the bad ending until a good park, more than 300 m from the stop, 10 minutes standing still, a new destination or docking switched off. The position stream taxi guidance and docking share is stopped only when `DockingPositionFeed` says so, never straight from a taxi state change; on a position frame it lets go only of a stream docking itself had kept, because taxi guidance keeps one running in Arrived (`PositionStreamRequired`). While the second approach is awaited the engage range is at least the standard 50 m, the back-up is counted from where the bad ending was called, and docking engages only once the aircraft has rolled 0.5 m forward from its furthest point: never while it backs up.
+
+Added 2026-12-24 after a live failure at OTHH A7: "Stop. Too far right of the gate centerline. Back up and try again.", then the aircraft was backed up 88 m and rolled in again in total silence. `DockingCompleted` stops taxi guidance (DCK-20), its state change stopped the stream, and docking never got the frame that re-arms it. A GOOD park still ends the stream, so DCK-25 stands.
+
+The direction test is what makes the way in worth hearing: engaging 3 m into the back-up spoke the opening call in reverse and marked every distance as said, so the roll-in had neither. A short roll forward that engages and is followed by more backing up (3 m) starts it over. The 10 minutes are for the pilot who accepts the park: docking then forgets the stand, so the stream does not run through the turnaround and the next pushback, back and then forward beside the stand, starts nothing. Standing still is used, not the engines, because no engine reading covers every aircraft.
