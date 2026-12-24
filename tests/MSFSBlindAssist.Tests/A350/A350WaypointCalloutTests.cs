@@ -186,7 +186,7 @@ public class A350WaypointCalloutTests
     private static A350DrawCapture WithRadioAltitude(string feet)
     {
         var pfd = Pfd("v2_pfd_cpt_flight_level_10000");
-        var ra = new DrawnText(feet, 359, 580, 359, 580, 0, A350Rgba.Of("green")) { Display = pfd.Texts[0].Display };
+        var ra = new DrawnText(feet, 359, 574, 359, 574, 0, A350Rgba.Of("green")) { Display = pfd.Texts[0].Display };
         return pfd with { Texts = pfd.Texts.Append(ra).ToList() };
     }
 

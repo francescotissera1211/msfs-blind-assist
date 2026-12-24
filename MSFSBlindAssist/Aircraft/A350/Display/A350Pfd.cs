@@ -313,17 +313,18 @@ public static class A350Pfd
     /// selected altitude, beyond the tape's clip, were read in the FMA's fourth column on final).</summary>
     private static List<DrawnCell> OnScreenCells(A350DrawCapture capture) => CellsOf(capture.Texts.Where(t => !t.Clipped).ToList());
 
-    /// <summary>The radio altitude, drawn under the aircraft symbol below 2500 ft (green, amber near the ground). In a turn the
-    /// pitch ladder's white labels pass through its place: never a radio altitude (a "20" read as one held the ND's waypoint
-    /// call-outs as below 400 ft).</summary>
-    private static bool IsRadioAltitude(DrawnCell c) =>
-        Math.Abs(c.X - HeadingIndexX) <= 40 && c.Y is >= 540 and < 620 && c.Colour != "white" && c.Text.Length > 0
-        && c.Text.All(ch => char.IsDigit(ch) || ch == '-');
+    /// <summary>The radio altitude, drawn under the aircraft symbol below 2500 ft (green, amber near the ground), known by its own
+    /// coordinates: it is drawn turned with the bank, so in a turn its place on the screen is another (55 px aside at 16 degrees of
+    /// bank, 2026-12-24, where it read as a bare "2500, green" and as no radio altitude). The pitch ladder's white labels pass through
+    /// that place: never a radio altitude (a "20" read as one held the ND's waypoint call-outs as below 400 ft).</summary>
+    private static bool IsRadioAltitude(DrawnText t) =>
+        !t.Clipped && Math.Abs(t.LocalX - 359) < 1 && Math.Abs(t.LocalY - 574) < 1 && t.ColourName != "white" && t.Text.Trim().Length > 0
+        && t.Text.Trim().All(ch => char.IsDigit(ch) || ch == '-');
 
     /// <summary>The radio altitude in feet as the PFD draws it, or null when it draws none (above 2500 ft).</summary>
     public static int? RadioAltitude(A350DrawCapture capture) =>
-        OnScreenCells(capture).FirstOrDefault(IsRadioAltitude) is { } c
-        && int.TryParse(c.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int feet) ? feet : null;
+        capture.Texts.FirstOrDefault(IsRadioAltitude) is { } t
+        && int.TryParse(t.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int feet) ? feet : null;
 
     private static bool IsTapeLabel(DrawnCell c) =>
         c.X is >= 585 and < 610 && c.Colour == "white" && c.Text.Length == 3 && c.Text.All(char.IsDigit);
@@ -569,10 +570,10 @@ public static class A350Pfd
         o.AddRange(ls);
 
         // The radio altitude, under the aircraft symbol.
-        foreach (var c in cells.Where(IsRadioAltitude))
+        foreach (var t in capture.Texts.Where(IsRadioAltitude))
         {
-            used.Add(c);
-            o.Add($"Radio altitude: {c.Text}, {c.Colour}");
+            used.UnionWith(cells.Where(c => c.X == t.X && c.Y == t.Y));
+            o.Add($"Radio altitude: {t.Text.Trim()}, {t.ColourName}");
         }
 
         // The heading scale: labels every 10 degrees, 7.2 px a degree, the index at x 356.
