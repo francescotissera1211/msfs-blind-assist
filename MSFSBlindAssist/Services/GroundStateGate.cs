@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.Services;
 /// aircraft page stands somewhere too: "Airborne" was heard as an aircraft was chosen there (2026-12-24), and a take-off or a
 /// landing was seen by everything that follows the ground state. So nothing is taken without a flight, nor for
 /// <see cref="SettleMs"/> after one begins, as the first delivery can still be the menu's; then the state the flight begins
-/// with is taken once, as a state and not as a change. UI thread; the caller supplies the clock.
+/// with is taken once, as a state and not as a landing (<see cref="GroundStateChange"/>). UI thread; the caller supplies the clock.
 /// </summary>
 internal sealed class GroundStateGate
 {
@@ -13,7 +13,10 @@ internal sealed class GroundStateGate
     internal const long SettleMs = 3000;
 
     /// <summary>On the ground at this speed in that time is a landing (a simulator that stops "Sim" in its pause menu, left
-    /// just before touchdown): the landing exit planner's own gate. A flight that begins on the ground stands still.</summary>
+    /// just before touchdown): the landing exit planner's own gate. A flight that begins on the ground stands still. A lift-off
+    /// has no such mark: a flight that begins in the air is as fast, and an airborne value left from the menu's aircraft looks
+    /// the same. So one in that time waits for its end and is then taken as the flight's first state: "Airborne", takeoff
+    /// assist's hand-over and the go-around check come up to <see cref="SettleMs"/> late, not lost.</summary>
     internal const double LandingKnots = 40;
 
     private bool _noFlight;
