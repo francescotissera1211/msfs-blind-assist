@@ -2013,7 +2013,7 @@ public class FbwEfbForm : Form
   // A toast, a result or a warning line the OIS shows (ois-toast:, ois-result:, ois-warning:) is read where it stands and never takes the
   // focus; nor does the line saying a value was refused (set-not-taken:).
   function passive(node) { return /\|k:(ois-(toast|result|warning)|set-not-taken):/.test(node.getAttribute('data-key') || ''); }
-  // A panel the OIS opens over its page (ois-panel:, its title: AIRPORT / RUNWAY, AIRPORT MANAGEMENT, CLIPS MANAGER): read first, so
+  // A panel the OIS opens over its page (ois-panel:, its title: AIRPORT / RUNWAY, AIRPORT MANAGEMENT, CLIPS MANAGER, CHARTS): read first, so
   // it stood above the button pressed and nothing said it had opened; closed, the focus fell on any control (flown 2026-12-23).
   function panel(node) { return /\|k:ois-panel:/.test(node.getAttribute('data-key') || ''); }
   window.__render = function (payload) {
@@ -2126,7 +2126,8 @@ public class FbwEfbForm : Form
       if (!dialog && justPressed) for (var np = 0; np < list.children.length; np++) {
         var pn = list.children[np];
         if (!panel(pn) || panelsBefore[pn.getAttribute('data-key')]) continue;
-        opener = pressedKey;
+        // A panel that follows another (the airport list's title opens AIRPORT MANAGEMENT) keeps the first one's opener.
+        if (!opener || !Object.keys(panelsBefore).length) opener = pressedKey;
         announce(pn.textContent || '');
         for (var px = pn.nextSibling; px; px = px.nextSibling) { var pc = focusableIn(px); if (pc) { pc.focus(); return; } }
       }

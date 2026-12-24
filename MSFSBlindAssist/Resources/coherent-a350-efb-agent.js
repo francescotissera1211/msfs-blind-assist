@@ -310,6 +310,19 @@
 
     var page = A.shownPage(), pageName = page ? A.pageName(page) : '';
 
+    // The pause overlay lies over everything the tablet shows: why the aircraft paused, and RESUME FLIGHT. (The pause itself is a call-out.)
+    var paused = document.querySelector('.paused-overlay');
+    if (paused && A.shown(paused)) {
+      var pw = paused.querySelectorAll('h2, p, button');
+      for (i = 0; i < pw.length; i++) {
+        var pt = A.shown(pw[i]) ? A.shownText(pw[i]) : '';
+        if (!pt) continue;
+        if (pw[i].tagName === 'BUTTON') button(pw[i], pt, 'paused:' + pt);
+        else if (pw[i].tagName === 'H2') heading(2, pt, 'paused:title');
+        else line(pt, 'paused:' + i);
+      }
+    }
+
     // The tablet's own questions: read first and alone, each with its own buttons (D4: the window adds none).
     var questions = document.body.querySelectorAll('.popup-overlay, .popup, .efb-position-adjusment-popup'), modal = [], q2;
     for (i = 0; i < questions.length; i++) if (A.shown(questions[i])) modal.push(questions[i]);
@@ -1433,6 +1446,17 @@
         if (!A.shown(r)) continue;
         t = A.shownText(r);
         if (t) button(r, t + (A.hasCls(r, 'active') ? ' (selected)' : ''), 'charts-chart:' + t);
+      }
+    }
+    // The box the Pins key opens over the chart (no capture shows it open: its rows are read as the chart list's, unproven live).
+    var pins = body.querySelector('.charts-pins-box');
+    if (pins && A.shown(pins)) {
+      t = A.childText(pins, '.charts-pins-box__header');
+      if (t) heading(2, t, 'charts:pins');
+      var pinRows = pins.querySelector('.charts-pins-box__rows');
+      for (var pr = pinRows ? pinRows.firstElementChild : null; pr; pr = pr.nextElementSibling) {
+        t = A.shown(pr) ? A.shownText(pr) : '';
+        if (t) button(pr, t + (A.hasCls(pr, 'active') ? ' (selected)' : ''), 'charts-pin:' + t);
       }
     }
   };

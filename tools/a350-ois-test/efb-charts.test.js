@@ -115,3 +115,15 @@ test('a viewer key is pressed as the tablet\'s own', () => {
 
 test('the chart list of an airport', { skip: 'needs a capture: the tablet\'s Terminal Charts with an airport\'s chart list loaded' }, () => {});
 test('a multi-page chart reads page n of m', { skip: 'needs a capture: a multi-page chart open on the tablet' }, () => {});
+
+test('the pins box reads its title and its rows while it is open', () => {
+  // By hand: no capture shows the box open, and its rows are made as the chart list's.
+  const { A } = load('efb_charts_terminal', { agent: 'efb', before: w => {
+    const box = w.document.querySelector('.charts-pins-box');
+    box.querySelector('.charts-pins-box__rows').innerHTML = '<div class="x">EDHI AGC</div><div class="x active">LFBO AGC</div>';
+    for (const n of [box, ...box.querySelectorAll('*')]) n.removeAttribute('data-vis');
+    box.classList.remove('hidden');
+  } });
+  const els = JSON.parse(A.scrape()).elements, at = els.findIndex(e => e.text === 'PINS');
+  assert.deepStrictEqual(els.slice(at, at + 3).map(e => [e.kind, e.text]), [['heading', 'PINS'], ['button', 'EDHI AGC'], ['button', 'LFBO AGC (selected)']]);
+});

@@ -603,6 +603,28 @@ test('with focus following, a panel the press opened is said and takes the focus
   assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('AIRPORT'), 'focus did not come back to the button that opened it');
 });
 
+// Terml Chart's airport list: its title opens the whole-page panel in its place.
+test('with focus following, a panel that follows another gives the focus back to the button that opened the first', async (t) => {
+  const s = loadShell(t);
+  const title = (key, kind, idx) => ({ idx, kind, controlType: '', text: 'AIRPORT MANAGEMENT', clickable: kind === 'button', level: kind === 'button' ? 0 : 2, key });
+  const page = [btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'CHARTS')];
+  follow(s, 'Terml Chart', page);
+  s.buttonByLabel('AIRPORT').focus();
+  s.buttonByLabel('AIRPORT').click();
+  follow(s, 'Terml Chart', [title('ois-panel:AIRPORT MANAGEMENT', 'button', 4), btn(5, 'FROM OMDB'), ...page]);
+  assert.strictEqual(await s.spoken(), 'AIRPORT MANAGEMENT');
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('FROM OMDB'));
+  s.buttonByLabel('AIRPORT MANAGEMENT').focus();
+  s.buttonByLabel('AIRPORT MANAGEMENT').click();
+  follow(s, 'Terml Chart', [title('ois-panel:airports', 'heading', 0), btn(6, 'FROM: use planned OMDB'), btn(7, 'ACCEPT')]);
+  assert.strictEqual(await s.spoken(), 'AIRPORT MANAGEMENT');
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('FROM: use planned OMDB'));
+  s.buttonByLabel('ACCEPT').focus();
+  s.buttonByLabel('ACCEPT').click();
+  follow(s, 'Terml Chart', page);
+  assert.strictEqual(s.window.document.activeElement.textContent, 'AIRPORT', 'focus did not come back to the button that opened the first');
+});
+
 test('with focus following, a panel already open when the page is first read leaves focus alone', (t) => {
   const s = loadShell(t);
   const head = { idx: 0, kind: 'heading', controlType: '', text: 'CLIPS MANAGER', clickable: false, level: 2, key: 'ois-panel:CLIPS MANAGER' };
