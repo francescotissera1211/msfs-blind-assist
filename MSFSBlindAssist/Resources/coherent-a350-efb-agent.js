@@ -1569,13 +1569,15 @@
     if (A.norm(cur).toUpperCase() === A.norm(w).toUpperCase()) return '';
     return p.label + ' was not set to ' + w + ': the tablet shows ' + (cur || 'nothing');
   };
+  A.isEmptied = function (e) { return (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && A.norm(String(e.value)) === ''; };
   A.settledNotices = function () {
     var now = Date.now(), keep = [], i;
     for (i = 0; i < A.pending.length; i++) {
       var p = A.pending[i];
       if (now - p.at < A.SET_WAIT_MS) { keep.push(p); continue; }
-      // (a dialog closed since: its box is emptied and hidden, never refused; flown 2026-12-23, "Create Save" pressed at once)
-      if (!document.body.contains(p.el) || !A.shown(p.el)) continue;
+      // (a dialog closed since: its box is hidden and EMPTIED, never refused; flown 2026-12-23, "Create Save" pressed at once. A
+      // control only hidden, its page left within the wait, still holds its value and is judged as any other.)
+      if (!document.body.contains(p.el) || !A.shown(p.el) && A.isEmptied(p.el)) continue;
       var said = A.differs(p);
       if (said) {
         var rest = [];   // one notice a label: a second failed set replaces the first
