@@ -311,6 +311,9 @@ public sealed class GsxService : IDisposable
     private bool _receiptsBaselined;
     // The GSX "message" slot text last SPOKEN (not last seen) — see AnnounceMessageIfChanged.
     private string _lastAnnouncedMessage = string.Empty;
+    /// <summary>The banner last said and when, kept over a blank: <see cref="GsxMessageAnnounceGate.IsFlicker"/>.</summary>
+    private string _spokenMessage = string.Empty;
+    private DateTime _spokenMessageUtc;
     // False until the first snapshot has seeded _lastAnnouncedMessage — see AnnounceMessageIfChanged.
     private bool _messageBaselined;
     // Longer than one phrase: what separates GSX's rotating progress ticker from its
@@ -1123,6 +1126,9 @@ public sealed class GsxService : IDisposable
             return;
 
         _lastAnnouncedMessage = text;
+        if (GsxMessageAnnounceGate.IsFlicker(_spokenMessage, _spokenMessageUtc, text, nowUtc)) return;
+        _spokenMessage = text;
+        _spokenMessageUtc = nowUtc;
         if (!_messageBaselined)
         {
             // Recorded, not spoken — see summary. Low-rate (once per session), so unlike a
@@ -1483,4 +1489,13 @@ internal static class GsxMessageAnnounceGate
     // standalone-digit-run change is a tick, not news.
     public static bool ShouldAnnounce(string lastSpoken, string current) =>
         GsxPhraseGate.ShouldAnnounce(lastSpoken, current);
+
+    /// <summary>How soon the same banner, back after a blank, is still the one just said and no reminder. GSX showed its
+    /// SimBrief error five times in five seconds as a flight loaded, 0.2 to 3.7 s apart (2026-12-24).</summary>
+    internal static readonly TimeSpan FlickerWindow = TimeSpan.FromSeconds(5);
+
+    /// <summary>Whether a banner is the one just said, only gone for a moment. Counted from when it was SAID, so a banner that
+    /// keeps flickering is still said again once the window is over ([GSX-26]).</summary>
+    public static bool IsFlicker(string lastSaid, DateTime saidUtc, string current, DateTime nowUtc) =>
+        current == lastSaid && nowUtc >= saidUtc && nowUtc - saidUtc < FlickerWindow;
 }

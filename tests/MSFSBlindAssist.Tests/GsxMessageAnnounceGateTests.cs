@@ -55,4 +55,16 @@ public class GsxMessageAnnounceGateTests
         Assert.False(GsxMessageAnnounceGate.ShouldAnnounce("Set parking brake.", "Set parking brake."));
         Assert.True(GsxMessageAnnounceGate.ShouldAnnounce("", "Set parking brake."));
     }
+
+    // GSX showed one error five times as a flight loaded, 0.2 to 3.7 s apart, a blank between each (2026-12-24).
+    [Theory]
+    [InlineData("SimBrief Error", 0.3, true)]
+    [InlineData("SimBrief Error", 4.9, true)]
+    [InlineData("SimBrief Error", 5.0, false)]    // a reminder
+    [InlineData("Release parking brake", 0.3, false)]
+    public void A_banner_back_at_once_is_a_flicker_and_later_a_reminder(string text, double seconds, bool flicker)
+    {
+        var said = new DateTime(2026, 12, 24, 6, 4, 0, DateTimeKind.Utc);
+        Assert.Equal(flicker, GsxMessageAnnounceGate.IsFlicker("SimBrief Error", said, text, said.AddSeconds(seconds)));
+    }
 }

@@ -108,3 +108,9 @@ Split out on 2026-10-09: GSX-25 (which resets the receipt digests, the baselines
 - Every GSX announcer is baseline-first (GSX-19). The receipt digests and `_receiptsBaselined` are reset ONLY together, in `Stop()` (`ResetSessionModels(clearReceiptDigests: true)`): a plain socket drop keeps both, and the digests, payload hashes, are no longer cleared on the Couatl 1→0 edge either. That edge, an in-place engine restart that keeps the socket so `ResetSessionModels` never runs, clears `_lastAnnouncedMessage`, the slot rotation and the tooltip, so the restarted engine's re-shown banner is not swallowed as a repeat of the dead session's; it deliberately does NOT reset `_messageBaselined`: the session continues, and re-baselining would record, not speak, the restarted engine's first message. A blank slot resets `_lastAnnouncedMessage`, so a reminder shown again after a gap ("release parking brake") is spoken in full, but never clears the rotation history: a blank clearing it is how the single-predecessor rule once let the ticker through. → [gsx.md](../gsx.md)
 
 Split from GSX-19 on 2026-10-09: one mechanism per ID.
+
+## GSX-26
+
+- A GSX banner back within `FlickerWindow` (5 s) of being said is the same banner, not a reminder, and stays silent (`GsxMessageAnnounceGate.IsFlicker`); after that a repeat following a blank speaks again.
+
+Measured on 2026-12-24 as a flight loaded: "SimBrief Error The loaded flight plan ... doesn't match the one on SimBrief" was shown at 07:04:00.459, .770, .938, 04.620 and 04.966, a blank between each, and read out five times. A blank resets the last-spoken text on purpose ([GSX-25]): GSX shows a real reminder again after a gap. The window counts from when the banner was SAID, not from its last showing, so one that keeps flickering is still repeated every 5 s and an instruction is never lost.
