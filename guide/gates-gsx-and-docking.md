@@ -317,7 +317,7 @@ To try again:
 2. Back the aircraft up, straight back along the stand line — for example with GSX pushback, or the aircraft's reverse if it supports it.
 3. Roll forward onto the stand again. Docking is silent while you back up and waits for you to come in: once you have rolled about half a metre forward, within about 50 metres of the stop, it engages again with the opening call, the tone, the beeps and the distances. Back up at least 10 metres, or more on a big aircraft, so that you have room to line up.
 
-Taxi guidance has ended by then, so until docking engages again there is no tone. Output Y tells you how far it is: *"Docking not finished. 30 metres to stop."* If you go more than about 300 metres away, or stand still for ten minutes, docking gives up; calculate the route to the stand again in the taxi planner (Input Shift+Y). To end it yourself, use **Input Ctrl+Y**.
+Taxi guidance has ended by then, so until docking engages again there is no tone. Output Y tells you how far it is: *"Docking not finished. 30 metres to stop."* If you go more than about 300 metres away, or stand still for ten minutes (time with the simulator paused does not count), docking gives up and says *"Docking guidance ended. To try again, calculate the route to the stand again."* You do that in the taxi planner (Input Shift+Y). It also ends, without a message of its own, when the connection to the simulator is lost. To end it yourself, use **Input Ctrl+Y**.
 
 ### Stopped short {#stopped-short}
 

@@ -271,6 +271,7 @@ public partial class MainForm
         }
         currentAircraft?.OnSimContextReset();
         currentAircraft?.OnVariableCacheCleared();
+        dockingGuidanceManager?.OnConnectionLost();
     }
 
     private void OnConnectionStatusChanged(object? sender, string status)

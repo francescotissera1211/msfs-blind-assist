@@ -114,13 +114,16 @@ public sealed class DockingGuidanceManager : IDisposable
     private double _failedAlongM;      // distance still to run when the bad ending was called
     private double _retryFarthestM;    // the furthest from the stop (along) since the bad ending or the last back-up
     private double _retryNearestM;     // the nearest to it since the second approach engaged
-    private DateTime _retryMovedUtc;   // last moment the aircraft moved while a second approach is awaited
+    private TimeSpan _retryStill;      // how long the aircraft has stood still while a second approach is awaited
+    private DateTime _retryFrameUtc;   // the last frame counted into it
     /// <summary>The clock of the standstill; a test sets its own.</summary>
     internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
     /// <summary>Further than this (m) from the stop after a bad ending, the pilot has left the stand and no retry is awaited.</summary>
     private const double RetryAbandonMetres = 300.0;
     /// <summary>Standing still this long after a bad ending, the pilot has accepted the park and no retry is awaited.</summary>
     private static readonly TimeSpan RetryStandstill = TimeSpan.FromMinutes(10);
+    /// <summary>A longer gap between two frames is a pause of the simulator, not time spent standing still.</summary>
+    private static readonly TimeSpan RetryFrameGap = TimeSpan.FromSeconds(5);
     /// <summary>A second approach starts once the aircraft has rolled this far forward from its furthest point: not while it backs up.</summary>
     private const double RetryRollInMetres = 0.5;
     /// <summary>Far-field telemetry/lineup math is skipped beyond this raw distance (m) unless engaged.</summary>
@@ -174,7 +177,7 @@ public sealed class DockingGuidanceManager : IDisposable
     /// <summary>
     /// True from a bad ending (overshoot, lateral miss, askew) until the second approach ends well, the
     /// pilot leaves the stand (<see cref="RetryAbandonMetres"/>) or stands still on it for
-    /// <see cref="RetryStandstill"/>, the destination changes or docking is
+    /// <see cref="RetryStandstill"/>, the destination changes, the connection is lost or docking is
     /// switched off. The host must keep the position stream running while this is true, although taxi
     /// guidance has stopped ([DCK-46]). Lock-free volatile read.
     /// </summary>
@@ -232,6 +235,13 @@ public sealed class DockingGuidanceManager : IDisposable
         // + SetStopOffset / SetEngageRangeMetres for the new gate; until then defaults apply.
         lock (_lock) { _gate = gate; _retryPending = false; _stopOffset = GsxOffset.Zero; _engageRangeOverrideMetres = null; ResetLocked(); }
     }
+
+    /// <summary>
+    /// The position stream died with the connection, and after a reconnect only taxi guidance starts it
+    /// again: a second approach still awaited is over, or Output Y would go on telling its old distance
+    /// ([DCK-46]). A first approach keeps its stand.
+    /// </summary>
+    public void OnConnectionLost() { lock (_lock) { if (_retryPending) EndRetryLocked(); } }
 
     /// <summary>"left" / "right" / "" — the preferred passenger door side, for jetway orientation.</summary>
     public void SetDoorSide(string side) { lock (_lock) { _doorSide = side ?? ""; } }
@@ -350,8 +360,9 @@ public sealed class DockingGuidanceManager : IDisposable
                 _lastAlongM = alongM;
                 if (_retryPending && RetryGivenUpLocked(distM, groundSpeedKts))
                 {
-                    // Forget the stand too: the next pushback moves back and then forward beside it.
-                    _gate = null; _retryPending = false; ResetLocked();
+                    EndRetryLocked();
+                    // Queued: nothing the pilot has to act on at once.
+                    _announcer.Announce("Docking guidance ended. To try again, calculate the route to the stand again.");
                     return;
                 }
 
@@ -623,15 +634,28 @@ public sealed class DockingGuidanceManager : IDisposable
         _overshootStop = true;
         _retryPending = true;
         _failedAlongM = _retryFarthestM = alongM;
-        _retryMovedUtc = UtcNow();
+        _retryStill = TimeSpan.Zero;
+        _retryFrameUtc = UtcNow();
         _state = DockState.Stopped;
         _isActiveSnap = true;
     }
 
     private bool RetryGivenUpLocked(double distM, double groundSpeedKts)
     {
-        if (groundSpeedKts >= 0.5) _retryMovedUtc = UtcNow();
-        return distM > RetryAbandonMetres || UtcNow() - _retryMovedUtc >= RetryStandstill;
+        DateTime now = UtcNow();
+        TimeSpan gap = now - _retryFrameUtc;
+        _retryFrameUtc = now;
+        if (groundSpeedKts >= 0.5) _retryStill = TimeSpan.Zero;
+        else if (gap > TimeSpan.Zero && gap <= RetryFrameGap) _retryStill += gap;
+        return distM > RetryAbandonMetres || _retryStill >= RetryStandstill;
+    }
+
+    /// <summary>Forgets the stand too: the next pushback moves back and then forward beside it.</summary>
+    private void EndRetryLocked()
+    {
+        _gate = null;
+        _retryPending = false;
+        ResetLocked();
     }
 
     /// <summary>

@@ -53,6 +53,10 @@ public class DockingPositionFeedTests
     public void Output_y_asks_docking_while_a_second_approach_is_awaited()
         => Assert.Contains("if (dockingGuidanceManager.IsActive || dockingGuidanceManager.NeedsPositionFeed)", Read("MainForm.Hotkeys.cs"));
 
+    [Fact]
+    public void A_lost_connection_reaches_docking()
+        => Assert.Matches(@"private void OnConnectionLost\([^}]*\}[^}]*dockingGuidanceManager\?\.OnConnectionLost\(\);", Read("MainForm.AircraftSwitch.cs"));
+
     private static string Read(string file)
         => File.ReadAllText(Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", file)).Replace("\r\n", "\n");
 }

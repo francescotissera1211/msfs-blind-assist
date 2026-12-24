@@ -12,6 +12,7 @@ namespace MSFSBlindAssist.Tests;
 public sealed class DockingRetryTests : IDisposable
 {
     private const string Done = "Stop. Aligned with gate. Parking brake.";
+    private const string GivenUp = "Docking guidance ended. To try again, calculate the route to the stand again.";
     private readonly bool _enabled = SettingsManager.Current.DockingGuidanceEnabled;
     private readonly double _tone = SettingsManager.Current.TaxiGuidanceToneVolume, _beep = SettingsManager.Current.DockingBeepVolume;
     private readonly SpeechCapture _speech = new();
@@ -51,6 +52,12 @@ public sealed class DockingRetryTests : IDisposable
     {
         double step = to > from ? 0.25 : -0.25;
         for (double at = from; step > 0 ? at <= to : at >= to; at += step) Frame(at, right, headingOff);
+    }
+
+    /// <summary>Standing still <paramref name="toGo"/> metres out, a frame a second as the simulator sends them.</summary>
+    private void Stand(double minutes, double toGo = 12)
+    {
+        for (int second = 0; second < minutes * 60; second++) { _now += TimeSpan.FromSeconds(1); Frame(toGo, speed: 0); }
     }
 
     private void Miss() { Roll(20, 7); Frame(5.8, right: 18); Assert.Contains("Too far right", _speech.All[^1]); }
@@ -149,14 +156,13 @@ public sealed class DockingRetryTests : IDisposable
     {
         Miss();
         if (backedUp) Roll(5.8, 12);
-        Frame(12, speed: 0);
-        _now += TimeSpan.FromMinutes(9);
-        Frame(12, speed: 0);
+        Stand(9);
         Assert.True(_docking.NeedsPositionFeed);
-        _now += TimeSpan.FromMinutes(1.1);
         int said = _speech.All.Count;
-        Frame(12, speed: 0);
+        Stand(1.1);
         Assert.False(_docking.NeedsPositionFeed);
+        Assert.Equal([GivenUp], SaidAfter(said));   // said once: the pilot may still mean to back up
+        said = _speech.All.Count;
         Assert.False(_docking.IsActive);
         Assert.Equal("", _docking.GetStatusAnnouncement());
 
@@ -170,11 +176,43 @@ public sealed class DockingRetryTests : IDisposable
         Miss();
         for (int i = 0; i < 3; i++)
         {
-            Frame(12, speed: 0);
-            _now += TimeSpan.FromMinutes(6);
+            Stand(6);
             Frame(12, speed: 1);
         }
         Assert.True(_docking.NeedsPositionFeed);
+    }
+
+    // A paused simulator sends no frames: the pause is not time the pilot stood there.
+    [Fact]
+    public void A_pause_does_not_count_as_standing_still()
+    {
+        Miss();
+        Stand(5);
+        _now += TimeSpan.FromHours(2);
+        Stand(4.5);
+        Assert.True(_docking.NeedsPositionFeed);
+        Stand(1);
+        Assert.False(_docking.NeedsPositionFeed);
+    }
+
+    // The stream dies with the connection and nothing restarts it for docking: Output Y must not go on
+    // telling the old distance. A first approach keeps its stand, taxi guidance goes on with it.
+    [Fact]
+    public void A_lost_connection_ends_the_retry_and_nothing_else()
+    {
+        Miss();
+        Roll(5.8, 12);
+        int said = _speech.All.Count;
+        _docking.OnConnectionLost();
+        Assert.False(_docking.NeedsPositionFeed);
+        Assert.False(_docking.IsActive);
+        Assert.Equal("", _docking.GetStatusAnnouncement());
+        Assert.Empty(SaidAfter(said));
+
+        _docking.SetDestinationGate(_gate);
+        _docking.OnConnectionLost();
+        Roll(20, 0);
+        Assert.Equal(Done, _speech.All[^1]);
     }
 
     [Fact]
@@ -183,6 +221,7 @@ public sealed class DockingRetryTests : IDisposable
         Miss();
         Frame(400);
         Assert.False(_docking.NeedsPositionFeed);
+        Assert.Equal(GivenUp, _speech.All[^1]);
 
         _docking.SetDestinationGate(_gate);
         Miss();
