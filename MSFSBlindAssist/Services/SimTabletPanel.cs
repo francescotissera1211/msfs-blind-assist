@@ -13,11 +13,11 @@ namespace MSFSBlindAssist.Services;
 /// frame) until the sim's tablet panel was opened from the toolbar, when it listed all 135 flights.
 /// The reader then offers <see cref="ActionIdx"/>, which the tablet window hands to MainForm.
 ///
-/// The toolbar is its own Coherent view ("Toolbar"), which no MSFSBA client holds, so a one-shot
-/// eval (<see cref="CoherentEvalClient"/>, one at a time here) never competes with another (DBG-9).
-/// Its tablet button is the element around the toolbar's "EFB" icon that listens to clicks, and a
-/// click only TOGGLES: the button marks no open or closed state (measured), so whether the panel
-/// shows is read from the tablet's view itself: frames arrive while it shows. What MSFSBA showed is
+/// The button is pressed on the toolbar's own page through <see cref="CoherentSimToolbar"/>, the one
+/// the in-sim toolbar window uses too, by its panel ID: one lock for both windows, so the page never
+/// sees two sockets of ours (DBG-9, TBAR-4), and no title the sim translates (TBAR-3). A press only
+/// TOGGLES, so whether the panel shows is read from the tablet's view itself: frames arrive while the
+/// sim draws it, which the toolbar's own state does not say (paused, in a menu). What MSFSBA showed is
 /// remembered in that page (window.__MSFSBA_TABLET_SHOWN), so a new flight, which reloads it, forgets.
 /// </summary>
 public static class SimTabletPanel
@@ -25,7 +25,8 @@ public static class SimTabletPanel
     /// <summary>The idx of the reader's synthetic Show / Hide the tablet button (A.SHOW_TABLET_IDX).</summary>
     public const int ActionIdx = 990002;
 
-    internal const string ToolbarTitle = "Toolbar";
+    /// <summary>The tablet's panel ID on the sim's toolbar.</summary>
+    internal const string PanelId = "PANEL_EFB";
 
     /// <summary>
     /// What a Show or Hide did. Unknown and Failed press nothing (the reader did not answer; the
@@ -35,15 +36,6 @@ public static class SimTabletPanel
     /// sim shows it without drawing it (paused, in a menu); the mark is kept.
     /// </summary>
     public enum Outcome { Shown, NotShown, Hidden, AlreadyHidden, Unknown, Failed, Unverified, StillShown, NotDrawn }
-
-    /// <summary>
-    /// Clicks the toolbar's tablet button, the nearest ancestor of its "EFB" icon that has a click
-    /// listener (getEventListeners needs the command line API). "clicked" when it was pressed.
-    /// </summary>
-    internal const string ToggleScript =
-        "(function(){var g=document.getElementById('EFB');if(!g)return 'no-icon';" +
-        "for(var n=g,i=0;n&&i<12;n=n.parentElement,i++){var l=getEventListeners(n);" +
-        "if(l&&l.click&&l.click.length){n.click();return 'clicked';}}return 'no-button';})()";
 
     // In the tablet's view, through the reader (A.watchFrames): ask for a frame now, then whether one came.
     internal const string FrameProbeStart =
@@ -64,32 +56,34 @@ public static class SimTabletPanel
     internal const string ClearFocusRecord = "(function(){window.__MSFSBA_LAST_FOCUS=null;return 'ok';})()";
 
     private static readonly SemaphoreSlim OnePress = new(1, 1);
-    private static volatile bool _shutDown;
+    private static readonly CancellationTokenSource ShutDownToken = new();
 
     /// <summary>
-    /// MSFSBA is exiting: no press after this one, so a Show or Hide still running when the exit's
-    /// own Hide is done cannot press the button again behind it.
+    /// MSFSBA is exiting: no press after this one, one still waiting for the toolbar page included, so
+    /// a Show or Hide still running when the exit's own Hide is done cannot press the button again
+    /// behind it.
     /// </summary>
-    public static void ShutDown() => _shutDown = true;
+    public static void ShutDown() => ShutDownToken.Cancel();
 
     /// <summary>True once MSFSBA is exiting: nothing more is said about the panel.</summary>
-    public static bool IsShutDown => _shutDown;
+    public static bool IsShutDown => ShutDownToken.IsCancellationRequested;
 
     /// <summary>
     /// Presses the toolbar's tablet button. True when it was pressed; false when the debugger, the
-    /// toolbar view or its tablet button could not be reached (logged), a press is still running
-    /// (one at a time, so never two sockets on the view), or MSFSBA is exiting.
+    /// toolbar page or its tablet button could not be reached (logged), a press is still running
+    /// (one at a time: a second toggle would undo it), or MSFSBA is exiting.
+    /// <paramref name="heldPageId"/> is the page the in-sim toolbar window's link holds, never evaluated on.
     /// </summary>
-    public static async Task<bool> ToggleAsync()
+    internal static async Task<bool> ToggleAsync(ISimToolbar toolbar, int? heldPageId)
     {
-        if (_shutDown || !await OnePress.WaitAsync(0)) return false;
+        if (IsShutDown || !await OnePress.WaitAsync(0)) return false;
         try
         {
-            // The close is bounded here alone: exit waits for this press (HideSimTabletPanelOnExit).
-            string r = await CoherentEvalClient.EvalAsync(ToolbarTitle, ToggleScript, exactTitle: true, commandLineApi: true, closeTimeoutMs: 500);
-            if (r != "clicked") Log.Warn("SimTablet", $"toolbar: tablet button not pressed ({(r.Length == 0 ? "no answer" : r)})");
-            return r == "clicked";
+            bool pressed = await toolbar.ToggleAsync(PanelId, heldPageId, ShutDownToken.Token);
+            if (!pressed) Log.Warn("SimTablet", "toolbar: tablet button not pressed");
+            return pressed;
         }
+        catch (OperationCanceledException) { return false; }   // MSFSBA is exiting
         finally { OnePress.Release(); }
     }
 

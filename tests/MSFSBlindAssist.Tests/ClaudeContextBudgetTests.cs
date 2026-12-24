@@ -748,6 +748,7 @@ public class ClaudeContextBudgetTests
         ["retired-install cleanup that no rule names"] = new[]
         {
             "MSFSBlindAssist/Patching/StaleRuntimesCleanup.cs",
+            "MSFSBlindAssist/Patching/RetiredScreenReaderLibrariesCleanup.cs",
         },
     };
 
@@ -773,7 +774,7 @@ public class ClaudeContextBudgetTests
             "DCK-19 UpdateHeadingErrorWithThresholds", "RTE-32 StartGuidance", "EXG-8 RefineForPlanner",
             "FOA-1 FlyByWireA320Definition.ApplyUIVariable", "B757-38 HotkeyAction.ReadNDWaypoint",
             "FOA-8 ChecklistItem.LiveValue", "FOA-9 LiveValue", "FOB-1 IsReady", "FOB-2 PmdgSpeedBrakeLever.B777",
-            "FOB-6 MOUSE_FLAG_LEFTSINGLE", "FOB-17 IFly737MAXDefinition.ApplyUIVariable",
+            "FOB-6 MOUSE_FLAG_LEFTSINGLE", "FOB-17 IFly737MAXDefinition.ApplyUIVariable", "STAB-16 CoherentSimToolbar",
         },
         ["named as what never to use: the rule guards the code that must avoid it"] = new[]
         {
@@ -822,7 +823,7 @@ public class ClaudeContextBudgetTests
         ["the same name, other code: the rule means a framework method, an enum value, a record parameter or a folder "
             + "the declaration index does not see"] = new[]
         {
-            "A380C-3 SendAsync", "TRF-3 IdentityKey", "HLD-11 HoldShort", "SUR-22 HoldShort",
+            "TRF-3 IdentityKey",
             "FOA-1 FirstOfficer", "FOA-3 FirstOfficer",
         },
     };

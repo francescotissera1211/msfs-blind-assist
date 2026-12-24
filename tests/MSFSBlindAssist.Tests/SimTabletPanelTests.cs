@@ -245,23 +245,42 @@ public class SimTabletPanelTests
         Assert.Equal("true", reopened.Mark);
     }
 
-    [Fact]
-    public void ToolbarView_IsMatchedByItsExactTitle_NeverAViewThatOnlyHoldsTheWord()
+    private sealed class FakeToolbar : ISimToolbar
     {
-        const string list = """
-            [{"id":40,"title":"VCockpit01 - Toolbar thing"},{"id":8,"title":"Electronic Flight Bag"},{"id":"10","title":"Toolbar"}]
-            """;
-        Assert.Equal(10, CoherentEvalClient.ResolvePageId(list, "Toolbar", exact: true));
-        Assert.Equal(40, CoherentEvalClient.ResolvePageId(list, "Toolbar"));
+        public bool Answer = true;
+        public TaskCompletionSource? Hold;      // a press that has not answered yet
+        public readonly List<(string Id, int? Held)> Presses = new();
+
+        public Task<IReadOnlyList<SimPanelInfo>?> ListAsync(int? heldPageId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<int?> FindPanelPageAsync(string shownName, int? ignorePageId, CancellationToken ct) => throw new NotSupportedException();
+        public async Task<bool> ToggleAsync(string panelId, int? heldPageId, CancellationToken ct)
+        {
+            Presses.Add((panelId, heldPageId));
+            if (Hold != null) await Hold.Task;
+            return Answer;
+        }
     }
 
-    [Theory]
-    [InlineData("""{"id":10,"title":"Toolbar"}""")]
-    [InlineData("""[{"id":10,"title":7},{"id":1.5,"title":"Toolbar"},"Toolbar"]""")]
-    [InlineData("[]")]
-    public void APageListOfAnotherShape_FindsNothing_AndNeverThrows(string list)
+    [Fact]
+    public async Task ThePress_GoesByTheTabletsPanelId_AndNamesThePageTheToolbarWindowHolds()
     {
-        Assert.Equal(-1, CoherentEvalClient.ResolvePageId(list, "Toolbar", exact: true));
+        var toolbar = new FakeToolbar();
+        Assert.True(await SimTabletPanel.ToggleAsync(toolbar, 42));
+        Assert.Equal(("PANEL_EFB", (int?)42), Assert.Single(toolbar.Presses));
+
+        toolbar.Answer = false;
+        Assert.False(await SimTabletPanel.ToggleAsync(toolbar, null));
+    }
+
+    [Fact]
+    public async Task ASecondPressWhileOneRuns_IsNotSent_AsItWouldUndoTheFirst()
+    {
+        var toolbar = new FakeToolbar { Hold = new TaskCompletionSource() };
+        var first = SimTabletPanel.ToggleAsync(toolbar, null);
+        Assert.False(await SimTabletPanel.ToggleAsync(toolbar, null));
+        toolbar.Hold.SetResult();
+        Assert.True(await first);
+        Assert.Single(toolbar.Presses);
     }
 
     [Fact]

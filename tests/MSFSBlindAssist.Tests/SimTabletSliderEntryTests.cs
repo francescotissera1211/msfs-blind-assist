@@ -5,8 +5,8 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// The tablet window's list mode shows a slider as a box to type a number into (FbwEfbForm): its
-/// caption says the bounds as the pilot writes numbers, and what is typed goes to the page in the
-/// page's own form. Every case runs under a comma-decimal culture too: CI's en-US cannot catch a
+/// caption says the bounds with a point, as every number the pilot reads (CORE-21), and what is typed
+/// goes to the page in the page's own form. Every case runs under a comma-decimal culture too: CI's en-US cannot catch a
 /// culture leak (CORE-17).
 /// </summary>
 public class SimTabletSliderEntryTests
@@ -44,11 +44,11 @@ public class SimTabletSliderEntryTests
         });
 
     [Theory]
-    [InlineData("sv-SE", " (slider, 0 to 0,5)")]
-    [InlineData("de-DE", " (slider, 0 to 0,5)")]
-    [InlineData("en-US", " (slider, 0 to 0.5)")]
-    public void TheSliderCaption_SaysItsBoundsAsThePilotWritesNumbers(string culture, string expected) =>
-        Under(culture, () => Assert.Equal(expected, FbwEfbForm.SliderCaption(0, 0.5)));
+    [InlineData("sv-SE")]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public void TheSliderCaption_SaysItsBoundsTheSameInEveryCulture(string culture) =>
+        Under(culture, () => Assert.Equal(" (slider, 0 to 0.5)", FbwEfbForm.SliderCaption(0, 0.5)));
 
     [Fact]
     public void ASliderWithNoBounds_IsCaptioned0To100() =>
