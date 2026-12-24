@@ -242,6 +242,17 @@ public class A350FoStructureTests
         Assert.True(ids.IndexOf("AL_FLAPS_UP") < ids.IndexOf("AL_LANDING_OFF"), "the Captain hears the flaps first");
     }
 
+    // The flaps come in one step at a time as the speed builds, on the Captain's lever: five seconds timed out on every departure
+    // flown by the speeds. Five minutes, as on the 757; the gear check stays last (FO-13).
+    [Fact]
+    public void After_takeoff_waits_through_the_flap_retraction()
+    {
+        var steps = A350FlowDefinitions.Build().Single(f => f.Id == "AFTER_TAKEOFF").Steps;
+        var check = steps.Single(s => s.Id == "AT_FLAPS_CHECK");
+        Assert.True(check.TimeoutSeconds >= 300, $"waits {check.TimeoutSeconds} s");
+        Assert.Equal("AT_GEAR_UP_CHECK", steps[^1].Id);
+    }
+
     // OTHH 2026-12-24: "Captain action required: Flaps: up", and at the end five seconds' wait, "Timed out waiting for: Flaps: 0".
     // The Captain's own action gets two minutes, as on the 757.
     [Fact]

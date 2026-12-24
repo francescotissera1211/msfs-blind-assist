@@ -46,6 +46,10 @@ public static class A350FlowDefinitions
     /// who followed the prompt a little late heard it timed out and skipped (OTHH, 2026-12-24).</summary>
     internal const int CaptainFlapsSeconds = 120;
 
+    /// <summary>How long After Takeoff waits for flaps 0, as the 757's does: the Captain brings them in a step at a time as the speed
+    /// builds, over the first minutes of the climb.</summary>
+    internal const int FlapsUpInClimbSeconds = 300;
+
     private static Flow BuildCockpitPrep() => new()
     {
         Id = "COCKPIT_PREP", Name = "Cockpit Preparation",
@@ -253,7 +257,7 @@ public static class A350FlowDefinitions
             Done(Skip(SW("AT_AUTOBRAKE", "Autobrake: OFF", "A350_LDG_AUTO_BRK", 0), s => s.IsPosition(A350StateEvaluator.AutoBrakeArmedField, 0)), "AT_AUTOBRAKE"),
             Done(Skip(SW("AT_NOSE_OFF", "Nose light: OFF", "A350_LIGHTS_EXT_NOSE", 2), s => s.IsPosition("A350_LIGHTS_EXT_NOSE", 2)), "AT_NOSE_OFF"),
             Also(Done(Skip(Multi("AT_PACKS", "Packs: ON", ("A350_AIR_PACK_1", 1), ("A350_AIR_PACK_2", 1)), s => s.IsOn(A350StateEvaluator.PacksOnField)), "AT_PACKS"), "ATC_PACKS"),
-            Done(Skip(WaitForField("AT_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, 5), s => s.IsPosition("A350_FLAPS", 0)), "ATC_FLAPS"),
+            Done(Skip(WaitForField("AT_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, FlapsUpInClimbSeconds), s => s.IsPosition("A350_FLAPS", 0)), "ATC_FLAPS"),
             // LAST (FO-13): the gear confirmed up from the legs, read only.
             Done(Skip(WaitForField("AT_GEAR_UP_CHECK", "Landing gear: UP", A350StateEvaluator.GearUpField, v => v > 0.5, 20),
                 s => s.IsOn(A350StateEvaluator.GearUpField)), "ATC_GEAR"),
@@ -319,7 +323,7 @@ public static class A350FlowDefinitions
             Skip(SW("AL_APU_START", "APU start", "A350_APU_START", 1), s => s.IsOn(A350StateEvaluator.ApuAvailField)),
             Done(WaitForField("AL_APU_AVAIL", "Waiting for APU available", A350StateEvaluator.ApuAvailField, v => v > 0.5, 180), "ALC_APU"),
             // LAST: the Captain has had the lights and the APU's start to bring the flaps up, and two minutes more.
-            Done(Skip(WaitForField("AL_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, CaptainFlapsSeconds),s => s.IsPosition("A350_FLAPS", 0)), "ALC_FLAPS"),
+            Done(Skip(WaitForField("AL_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, CaptainFlapsSeconds), s => s.IsPosition("A350_FLAPS", 0)), "ALC_FLAPS"),
         }
     };
 
