@@ -2,7 +2,7 @@
 
 Each section is the complete text of one rule. Its one-line form, under the same ID, is in `.claude/rules/inibuilds-a350-ois.md`, which Claude Code loads when it reads the OIS agent, the window's shell or their tests. Background: [inibuilds-a350.md](../inibuilds-a350.md) ("The OIS").
 
-## A350-61
+## A350-65
 
 - A dialog or panel the OIS opens over a page is titled by an item whose key starts `ois-panel:`, one of its own even where two share a title: the window (`FbwEfbForm`) takes the focus into it, and back, by that key alone. One that covers its page is in `A.isModal` and read alone; `.paused-overlay` (RESUME FLIGHT) is always read, first.
 

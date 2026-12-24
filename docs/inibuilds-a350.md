@@ -362,7 +362,7 @@ Input Alt+T opens the captain's OIS window, Alt+Shift+T the first officer's. Two
 apart by page, never by VCockpit number (`A350OisSideProbe`, [A350-8]); the OIS agent reads and presses them. Pages: FLT OPS
 MENU, T.O PERF, LDG PERF, LOADSHEET, TERML CHART, ENROUTE, FLT FOLDER, FLT OPS STS, the turnaround question, OPTIONS and
 AOC; eight picture-only shortcut keys named by the page they open. The OIS's own messages and its question are read in its
-words. A dialog or panel it opens over a page takes the focus in and gives it back ([A350-61]). What 2.0.0 moved from the OIS to the tablet (ground services, doors, failures, saves, settings) is in the tablet.
+words. A dialog or panel it opens over a page takes the focus in and gives it back ([A350-65]). What 2.0.0 moved from the OIS to the tablet (ground services, doors, failures, saves, settings) is in the tablet.
 
 Where it is shown: `INI_DU_OIS_x_POS` 0 at home, 3 on center; `INI_DU_OUTER_x_VIS`; VIEW OFFSIDE shows the other side's
 OIS; switching the center lower unit off sends the OIS home. When no screen shows a side's OIS, its window says why with the
