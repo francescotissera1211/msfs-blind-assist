@@ -6,7 +6,7 @@ Access GSX is the screen-reader-friendly interface for GSX Ground Services Pro. 
 
 - Open the Access GSX window with Input mode > `Alt+G`.
 - Press `F5` inside the Access GSX window to open or reopen the GSX menu.
-- Choose GSX menu options with `1` through `9` and `0` (the in-sim GSX numpad layout).
+- Choose GSX menu options with `1` through `9` and `0` (the in-sim GSX numpad layout), or arrow to a row and press `Enter`, which does what that row's own key does (`GsxMenuEntryRenderer.RowAt`; the title row does nothing, and a held Enter chooses once).
 - `A`, `B`, `D` and `E` run GSX's own system commands — Customize Airport positions, Customize Airplane, Restart GSX, and Reload SimBrief. They are listed at the end of the menu options, and they work whether or not a menu is open: `D` (Restart GSX) is the standard recovery when GSX stops responding.
 - Press `Esc` to hide the Access GSX window. The GSX service keeps running in the background.
 - Press Output mode > `Ctrl+G` to read the latest cached GSX tooltip without opening the Access GSX window.

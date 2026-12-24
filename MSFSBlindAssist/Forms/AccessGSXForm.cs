@@ -273,6 +273,15 @@ public sealed class AccessGSXForm : Form
         bool alt = (keyData & Keys.Alt) == Keys.Alt;
         bool shift = (keyData & Keys.Shift) == Keys.Shift;
 
+        // Enter on a row of the menu list presses that row's own key. Here rather than in KeyDown for the repeat
+        // bit: a key held down must not choose again in the menu its first press opened.
+        if (keyCode == Keys.Enter && !control && !alt && !shift && _menuList.Focused)
+        {
+            const long HeldDown = 1L << 30;
+            if ((msg.LParam.ToInt64() & HeldDown) == 0) ChooseMenuRow(_menuList.SelectedIndex);
+            return true;
+        }
+
         if (keyCode == Keys.C && !control && !alt && !shift)
         {
             // Same shape as HandleF5, and checked AHEAD of the menu gate below:
@@ -293,33 +302,7 @@ public sealed class AccessGSXForm : Form
             if (_gsxService.MenuOptions.Count == 0)
                 return base.ProcessCmdKey(ref msg, keyData);
 
-            // Stamp the request BEFORE anything else: OnSettingsChangedUi opens a
-            // window only while this stamp is fresh — see the _settingsRequestedUtc
-            // field comment.
-            _settingsRequestedUtc = DateTime.UtcNow;
-
-            // Ask GSX for a fresh schema. GsxService.OpenSettings awaits the reply
-            // and feeds payload.settings through the frame path, so SettingsChanged
-            // WILL follow — refreshing an open window in place, or (if the schema
-            // was empty until now) opening one via the stamp above.
-            _gsxService.OpenSettings();
-
-            if (_settingsForm is { IsDisposed: false })
-            {
-                // Already open from an earlier press: just refocus it. The
-                // refresh-in-place path never steals focus on its own.
-                _settingsForm.ShowForm();
-                return true;
-            }
-
-            // Not open, and GSX has already published a schema (every snapshot
-            // carries one): open it NOW, from what is held, rather than making the
-            // pilot wait on the reply. This is a direct answer to a keypress, so
-            // no announcement — the screen reader reads the new window itself.
-            // The reply then lands as an in-place refresh. Only when nothing has
-            // been published yet does the window wait for the reply, on the stamp.
-            if (_gsxService.Settings.AllFields().Any())
-                OnSettingsChangedUi();
+            RequestSettings();
             return true;
         }
 
@@ -345,6 +328,49 @@ public sealed class AccessGSXForm : Form
         }
 
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    /// <summary>'C': GSX's settings, with the Remote API up and a menu open.</summary>
+    private void RequestSettings()
+    {
+        // Stamp the request BEFORE anything else: OnSettingsChangedUi opens a
+        // window only while this stamp is fresh — see the _settingsRequestedUtc
+        // field comment.
+        _settingsRequestedUtc = DateTime.UtcNow;
+
+        // Ask GSX for a fresh schema. GsxService.OpenSettings awaits the reply
+        // and feeds payload.settings through the frame path, so SettingsChanged
+        // WILL follow — refreshing an open window in place, or (if the schema
+        // was empty until now) opening one via the stamp above.
+        _gsxService.OpenSettings();
+
+        if (_settingsForm is { IsDisposed: false })
+        {
+            // Already open from an earlier press: just refocus it. The
+            // refresh-in-place path never steals focus on its own.
+            _settingsForm.ShowForm();
+            return;
+        }
+
+        // Not open, and GSX has already published a schema (every snapshot
+        // carries one): open it NOW, from what is held, rather than making the
+        // pilot wait on the reply. This is a direct answer to a keypress, so
+        // no announcement — the screen reader reads the new window itself.
+        // The reply then lands as an in-place refresh. Only when nothing has
+        // been published yet does the window wait for the reply, on the stamp.
+        if (_gsxService.Settings.AllFields().Any())
+            OnSettingsChangedUi();
+    }
+
+    /// <summary>Enter on a row of the menu list: what the key the row names does. The title and the
+    /// "menu hidden" prompt name none.</summary>
+    private void ChooseMenuRow(int row)
+    {
+        if (GsxMenuEntryRenderer.RowAt(_renderedMenu, row) is not { } chosen) return;
+        if (!_gsxService.RemoteApiAvailable) AnnounceUnavailable();
+        else if (chosen.Entry is { } index) SelectMenuEntry(index);
+        else if (chosen.Shortcut == "C") RequestSettings();
+        else RunSystemCommand(chosen.Shortcut!);
     }
 
     /// <summary>
@@ -1085,5 +1111,31 @@ internal static class GsxMenuEntryRenderer
             lines.Add(line);
         }
         return lines;
+    }
+
+    /// <summary>
+    /// The option a row of the rendered list stands for: a menu entry's REAL index, or the letter of one of GSX's
+    /// system commands below them. Null for the title, for a row past the end and with no menu open. Counts the
+    /// rows as <see cref="AccessGSXForm"/> writes them, a line break in GSX's text making two of one.
+    /// </summary>
+    public static (int? Entry, string? Shortcut)? RowAt(GsxMenuModel menu, int row)
+    {
+        if (menu.Count == 0 || row < 0) return null;
+        int at = string.IsNullOrWhiteSpace(menu.Title) ? 0 : Rows(menu.Title);
+        if (row < at) return null;
+        for (int i = 0; i < menu.Count; i++)
+        {
+            if (GsxMenuModel.IsBlank(menu.Entries[i])) continue;
+            at += Rows(menu.Entries[i]);
+            if (row < at) return (i, null);
+        }
+        foreach (var command in GsxSystemCommands.All)
+        {
+            at += Rows(command.Label);
+            if (row < at) return (null, command.Shortcut);
+        }
+        return null;
+
+        static int Rows(string text) => text.ReplaceLineEndings("\n").Split('\n').Length;
     }
 }

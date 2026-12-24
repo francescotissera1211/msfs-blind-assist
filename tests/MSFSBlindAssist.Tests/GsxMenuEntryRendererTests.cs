@@ -93,4 +93,39 @@ public class GsxMenuEntryRendererTests
         Assert.Equal("6. Operate Jetway — Completed", lines[5]);   // gsx-state-completed
         Assert.Equal("0. Reposition Aircraft", lines[9]);
     }
+
+    [Fact]
+    public void Enter_on_a_row_chooses_what_the_rows_own_key_does()
+    {
+        var m = Fixture("gsx-menu.json");
+        Assert.False(string.IsNullOrWhiteSpace(m.Title));
+
+        Assert.Null(GsxMenuEntryRenderer.RowAt(m, 0));                          // the title
+        Assert.Equal((0, null), GsxMenuEntryRenderer.RowAt(m, 1));              // "1. Request Deboarding"
+        Assert.Equal((9, null), GsxMenuEntryRenderer.RowAt(m, 10));             // "0. Reposition Aircraft"
+        Assert.Equal((null, "A"), GsxMenuEntryRenderer.RowAt(m, 11));
+        Assert.Equal((null, "D"), GsxMenuEntryRenderer.RowAt(m, 14));           // "D. Restart GSX"
+        Assert.Null(GsxMenuEntryRenderer.RowAt(m, 16));
+        Assert.Null(GsxMenuEntryRenderer.RowAt(m, -1));                         // no row selected
+    }
+
+    [Fact]
+    public void Enter_past_blank_slots_keeps_the_real_index_and_a_hidden_menu_has_none()
+    {
+        var m = Fixture("gsx-menu-search-blank.json");
+        int first = string.IsNullOrWhiteSpace(m.Title) ? 0 : 1;
+        Assert.Equal((0, null), GsxMenuEntryRenderer.RowAt(m, first));
+        Assert.Equal((9, null), GsxMenuEntryRenderer.RowAt(m, first + 1));      // "0. Back"
+
+        Assert.Null(GsxMenuEntryRenderer.RowAt(GsxMenuModel.Empty, 0));         // "GSX Menu hidden. Press F5 to open it."
+    }
+
+    [Fact]
+    public void Enter_counts_a_title_of_two_lines_as_two_rows()
+    {
+        var m = GsxMenuModel.Parse(JsonDocument.Parse(
+            """{"title":"Activate Services at\nOTHH","entries":["Request Deboarding"]}""").RootElement);
+        Assert.Null(GsxMenuEntryRenderer.RowAt(m, 1));
+        Assert.Equal((0, null), GsxMenuEntryRenderer.RowAt(m, 2));
+    }
 }

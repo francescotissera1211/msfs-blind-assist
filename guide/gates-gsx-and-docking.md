@@ -110,6 +110,7 @@ If no GSX menu is open, the menu field reads *"GSX Menu hidden. Press F5 to open
 |---|---|
 | F5 | Open, or reopen, the GSX menu |
 | 1 to 9, and 0 | Choose that menu option (the same layout as the in-sim GSX menu) |
+| Up and Down, then Enter | Move through the menu options and choose the one you are on, exactly as its own key does. On the menu title, Enter does nothing |
 | A | Customize Airport positions |
 | B | Customize Airplane |
 | C | Open the accessible GSX Settings window (while a GSX menu is open) |
@@ -127,7 +128,7 @@ When you pick an option, BA does not announce the key press itself — your scre
 
 <div class="callout tip" role="note" markdown="1">
 
-**Tip:** Long menus, such as a list of stands, are split by GSX into pages of up to ten options. The last option on a full page is "Next Page". Choose it with its number key to hear the next page.
+**Tip:** Long menus, such as a list of stands, are split by GSX into pages of up to ten options. The last option on a full page is "Next Page". Choose it with its number key, or with Enter, to hear the next page.
 
 </div>
 
