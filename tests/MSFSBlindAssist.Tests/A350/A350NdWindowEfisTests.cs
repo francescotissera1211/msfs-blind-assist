@@ -611,7 +611,7 @@ public class A350NdWindowEfisTests
         var clicks = new List<(float X, float Y)>();
         using var form = OnDraws(menu, () => menu, clicks);
         Assert.Equal("SET LDG RWY is not available: is the airport in the flight plan?", await Step(form, 0, new A350BtvArming.SetLandingRunway("10")));
-        Assert.Equal((300f, 860f), clicks[^1]);
+        Assert.Contains((300f, 860f), clicks);   // the first beside it; this draw never changes, so others follow
     }
 
     // KJFK 13L (2026-11-21): the runway's name shares its point with taxiways C1 and U1, and a click there opened their menu (SET BTV
@@ -634,7 +634,7 @@ public class A350NdWindowEfisTests
             Wait = _ => Task.CompletedTask,
         };
         Assert.Equal(A350BtvArming.HiddenRunwaySentence(runway), await Step(form, 0, new A350BtvArming.SetLandingRunway(runway)));
-        Assert.Equal((300f, 860f), clicks[^1]);
+        Assert.Contains((300f, 860f), clicks);   // the first beside it; this draw never changes, so others follow
     }
 
     // Re-review M2: a step finds what it clicks in a fresh draw only. With the fresh draw failing, the monitor's draw from before the step
