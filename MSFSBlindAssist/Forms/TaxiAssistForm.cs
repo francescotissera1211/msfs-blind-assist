@@ -1853,8 +1853,19 @@ public class TaxiAssistForm : Form
                      applied, skipped, appliedHoldShorts, skippedHoldShorts))
             AppendStep(step, speak: false);
 
+        if (isRunway && destinationApplied) DropDestinationHold(skippedHoldShorts, destinationLabel);
+
         return new ExternalRouteOutcome(
             destinationApplied, applied, skipped, appliedHoldShorts, skippedHoldShorts);
+    }
+
+    /// <summary>Takes the destination runway's own hold short out of those reported as not set: guidance always stops
+    /// short of the destination runway, so "Could not set hold short of runway 30R" was untrue on a route to 30R.</summary>
+    internal static void DropDestinationHold(List<string> skippedHoldShortRunways, string destinationLabel)
+    {
+        string name = StripBacktrackSuffix(destinationLabel);
+        if (name.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)) name = name["Runway ".Length..];
+        skippedHoldShortRunways.RemoveAll(runway => FindRunwayItemIndex(new[] { name }, runway) == 0);
     }
 
     /// <summary>

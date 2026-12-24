@@ -393,7 +393,8 @@ you can act on go first.
   The last few points of a normal arrival are the turn into the stand, which is apron,
   so this only appears when a quarter or more of the track went unread.
 - **"Could not set hold short of runway 22."** — a hold-short that became no step: it
-  followed no taxiway the airport has, or named a runway it lacks.
+  followed no taxiway the airport has, or named a runway it lacks. The destination
+  runway's own is never listed: guidance always stops short of it.
   Treat it as still in force: guidance will not stop you there.
 - **"Via A, B, C."** — the route that was built. On a ground-track route this is capped
   the same way the line above is (*"Via R7, E7, E6 and 9 more."*): those names come from
