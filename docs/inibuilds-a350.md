@@ -27,6 +27,8 @@ nothing into the simulator and needs no add-on and no Developer Mode.
   and the service's on a stand-in (`A350FakeEngine`), so all of the A350's code builds and is tested without the component.
   Whoever has it puts its files into the folder `a350-display` at the root of the repository (git-ignored): the build then
   copies them beside the exe (the target `CopyA350Display`).
+  `tools/A350Capture` then records new captures for the fixtures, of a screen, of all of them or of what changes in a flight
+  (its README; check a capture for account data before committing it).
 - **The contract has a version** (`A350EngineContract.Version`). Raise it with any change to the library a component built
   before cannot answer; a component of another version is refused ("the A350 display component is for another version of
   MSFSBA"), never half used, and a release or preview build without one of its own version fails (UPD-11).
