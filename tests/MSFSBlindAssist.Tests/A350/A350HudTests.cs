@@ -101,13 +101,40 @@ public class A350HudTests
         Assert.DoesNotContain(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^-\d"));
     }
 
-    // In a turn a heading label rises among the FMA's columns: "FMA engagement: 29; ap1; 1 FD 2 300; 229 A/THR" before.
+    // In a turn the horizon's figures rise among the FMA's columns, and the minimum's value stands under the engagement column, its BARO under
+    // the lateral one: "FMA engagement: 29; ap1; 1 FD 2 300; 229 A/THR" before. The PFD recorded in the same turn: selected heading 300,
+    // minimum BARO 229.
     [Fact]
-    public void In_a_turn_no_heading_label_is_read_as_a_mode()
+    public void In_a_turn_neither_the_horizons_figures_nor_the_minimum_are_read_as_a_mode()
     {
         var lines = Read("v2_hud_cpt_flight_turn");
-        Assert.Contains("FMA engagement: ap1; 1 FD 2 300; 229 A/THR, green", lines);
+        Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
+        Assert.Contains("FMA lateral: HDG APPR1, green", lines);
+        Assert.Contains("Minimum: BARO 229, green", lines);
+        Assert.Contains("Selected heading: 300, green", lines);
+        Assert.Contains("Selected altitude: 3000, green", lines);
         Assert.Contains("Bank: 25 degrees right", lines);
+    }
+
+    // METRIC ALT, the cruise at FL220: the metres have lines of their own, named as the PFD names them (v2_pfd_metric_alt); they stood in the
+    // selected altitude ("220 6710") and as drawn ("6710M", "M") before.
+    [Fact]
+    public void The_metric_altitudes_have_lines_of_their_own()
+    {
+        var lines = Read("v2_hud_cpt_flight_cruise");
+        Assert.Contains("Selected altitude: 220, green", lines);
+        Assert.Contains("Selected altitude in meters: 6710, green", lines);
+        Assert.Contains("Altitude in meters: 6710, green", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("6710", StringComparison.Ordinal) || l.StartsWith("M,", StringComparison.Ordinal));
+    }
+
+    // The target beside the horizon is the selected track while the FMA shows TRACK, as on the PFD.
+    [Fact]
+    public void With_the_track_mode_the_target_is_the_selected_track()
+    {
+        var capture = A350Fixtures.Capture("v2_hud_cpt_flight_turn.json");
+        var track = capture with { Texts = capture.Texts.Select(t => t.Text.Trim() == "HDG" ? t with { Text = "TRACK" } : t).ToList() };
+        Assert.Contains("Selected track: 300, green", A350GroundDisplays.ReadHud(track));
     }
 
     // One heading label left on the glass: the ladder proves its row, so the heading and, off the ladder, the bank still read. It stood in the

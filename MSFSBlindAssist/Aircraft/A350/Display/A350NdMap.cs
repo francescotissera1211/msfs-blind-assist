@@ -281,16 +281,18 @@ public static class A350NdMap
 
     /// <summary>A target's flight ID and, under it, its speed and wake category, left of the figure and on
     /// the other side of the symbol from it (live 2026-10-30: figure "+13" at y 470, "IVAO" at 491, "340" and "M" at 510; "-05" at 626,
-    /// "IVAO" at 590, "348" and "M" at 609).</summary>
+    /// "IVAO" at 590, "348" and "M" at 609). The ID stands exactly over its speed, which tells it from a map label beside it; the flight
+    /// plan's runway label is none ("30R", 1.5 px off KNE205's column, was taken for its ID, 2026-12-24).</summary>
     internal static TrafficIdent TrafficIdentOf(IEnumerable<DrawnText> nd, DrawnText figure)
     {
         const float LeftOfFigure = 26, Tolerance = 5, RowPixels = 19, IdBelowFigure = 21, IdAboveFigure = 36;
         float idY = figure.Y + (figure.Text.Trim()[0] == '+' ? IdBelowFigure : -IdAboveFigure), x = figure.X - LeftOfFigure;
-        var near = nd.Where(t => !string.IsNullOrWhiteSpace(t.Text) && Math.Abs(t.X - x) <= Tolerance).ToList();
-        var id = near.FirstOrDefault(t => Math.Abs(t.Y - idY) <= Tolerance && t.Text.Trim().Any(char.IsLetter) && t.ColourName == figure.ColourName);
+        var near = nd.Where(t => !string.IsNullOrWhiteSpace(t.Text) && Math.Abs(t.X - x) <= Tolerance && !IsPlanRunwayLabel(t)).ToList();
         var row = near.Where(t => Math.Abs(t.Y - idY - RowPixels) <= Tolerance && t.ColourName == figure.ColourName).ToList();
         var speed = row.FirstOrDefault(t => t.Text.Trim().All(char.IsDigit));
         var wake = row.FirstOrDefault(t => t.Text.Trim().All(char.IsLetter));
+        var id = near.Where(t => Math.Abs(t.Y - idY) <= Tolerance && t.Text.Trim().Any(char.IsLetter) && t.ColourName == figure.ColourName)
+            .OrderBy(t => Math.Abs(t.X - (speed ?? figure).X)).FirstOrDefault();
         // With no speed under it, a name that happens to lie there is no flight ID (a waypoint's, with FLT ID off).
         if (id == null || speed == null)
             return new TrafficIdent(null, null, null, Array.Empty<DrawnText>());
