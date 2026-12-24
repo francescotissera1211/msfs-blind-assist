@@ -442,11 +442,14 @@ public partial class TaxiGuidanceManager : IDisposable
     private int _approachJunctionIndex = -1;
     private TaxiRoute? _turnImminentJunctionRoute;
     private int _turnImminentJunctionIndex = -1;
+    // The sharp turn "Slow for sharp turn." was last said for, keyed the same way.
+    private TaxiRoute? _sharpAdviceRoute;
+    private int _sharpAdviceIndex = -1;
 
     private void ResetJunctionCallouts()
     {
-        _approachJunctionRoute = _turnImminentJunctionRoute = null;
-        _approachJunctionIndex = _turnImminentJunctionIndex = -1;
+        _approachJunctionRoute = _turnImminentJunctionRoute = _sharpAdviceRoute = null;
+        _approachJunctionIndex = _turnImminentJunctionIndex = _sharpAdviceIndex = -1;
     }
     // Yaw-episode tracker driving the "Straighten." rollout cue. The original
     // design armed off the route's per-junction TurnAngleDegrees — DEAD ON REAL
@@ -486,6 +489,7 @@ public partial class TaxiGuidanceManager : IDisposable
     private const double TURN_IMMINENT_MIN_M = 20.0;             // floor: ~65ft (slow taxi, stopped)
     private const double TURN_IMMINENT_MAX_M = 75.0;             // ceiling: ~245ft (fast jet taxi)
     private const double TURN_IMMINENT_SEC_LEAD = 4.0;           // desired lead time at current ground speed
+    private const double SHARP_TURN_IMMINENT_FACTOR = 1.3;       // a sharp turn's "now" comes this much earlier: a wider radius
     private const double CROSSING_ANNOUNCE_DISTANCE_M = 50.0;    // ~150ft "crossing taxiway X"
     // Cumulative-curve verbal cue. Navdata models gentle curves as chains of
     // 5–15 m segments bending 5–15° each — every step is below the 20°
@@ -919,8 +923,13 @@ public partial class TaxiGuidanceManager : IDisposable
     private const double MAX_TAXI_SPEED_SHARP_TURN_KTS = 8.0;  // conservative for 60°+ turns
     // Lookahead distance for the "slow for turn" warning. Scales with speed so
     // the pilot has time to bleed off knots before the turn: 6 s of travel time
-    // at current ground speed, floored at 40 m, ceilinged at 150 m.
+    // at current ground speed, floored at 40 m, ceilinged at 150 m. A sharp turn's is 10 s: its
+    // "Sharp right now" comes 5.2 s before the junction (TURN_IMMINENT_SEC_LEAD x
+    // SHARP_TURN_IMMINENT_FACTOR), so at 6 s the advice to slow came under a second before the turn
+    // itself (OTHH, an A350 at 17 kt, 2026-12-24). Its advance notice is 15 s out, so 10 s cuts nothing.
+    // A normal turn keeps 6 s: its notice is 10 s out, and an earlier advice would talk over it.
     private const double TURN_SPEED_WARN_SEC_LEAD = 6.0;
+    private const double SHARP_TURN_SPEED_WARN_SEC_LEAD = 10.0;
     private const double TURN_SPEED_WARN_MIN_M = 40.0;
     private const double TURN_SPEED_WARN_MAX_M = 150.0;
 
@@ -4233,15 +4242,26 @@ public partial class TaxiGuidanceManager : IDisposable
         PassClearedLine(ClearedCrossingHolds.LineLabel(_route.PlacedStartHoldLabel, _route.StartHoldClearedRunways), start.NodeId);
     }
 
+    /// <summary>How far before a turn "Slow for turn." / "Slow for sharp turn." may come at this speed, in metres.</summary>
+    internal static double TurnSpeedWarnMetres(double groundSpeedKts, bool sharpTurn) => Math.Clamp(
+        groundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot
+            * (sharpTurn ? SHARP_TURN_SPEED_WARN_SEC_LEAD : TURN_SPEED_WARN_SEC_LEAD),
+        TURN_SPEED_WARN_MIN_M, TURN_SPEED_WARN_MAX_M);
+
+    /// <summary>How far before a turn its "… now" comes at this speed, in metres.</summary>
+    internal static double TurnNowMetres(double groundSpeedKts, bool sharpTurn) => Math.Clamp(
+        groundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot * TURN_IMMINENT_SEC_LEAD,
+        TURN_IMMINENT_MIN_M, TURN_IMMINENT_MAX_M) * (sharpTurn ? SHARP_TURN_IMMINENT_FACTOR : 1.0);
+
     /// <summary>
     /// Warns if ground speed is too high for the current situation.
     /// Per FAA / major-carrier SOPs:
     ///   - >30 kt straight: "Taxi speed" (exceeding max straight-line taxi speed)
     ///   - >10 kt with a normal turn ahead: "Slow for turn"
     ///   - >8 kt with a SHARP (≥60°) turn ahead: "Slow for sharp turn"
-    /// Lookahead scales with speed (6 s at current GS, clamped 40–150 m) so the
-    /// warning fires early enough to actually bleed off energy before the turn.
-    /// Cooldown prevents spam.
+    /// Lookahead scales with speed (6 s at current GS, 10 s for a sharp turn, clamped
+    /// 40–150 m) so the warning fires early enough to actually bleed off energy before
+    /// the turn. Cooldown prevents spam.
     /// </summary>
     private void CheckSpeedWarnings(double distToTargetM, TaxiRouteSegment currentSeg)
     {
@@ -4252,9 +4272,7 @@ public partial class TaxiGuidanceManager : IDisposable
             return;
 
         // Speed-scaled lookahead — at 20 kt (≈10 m/s), 6 s = 60 m of lead.
-        double turnWarnDist = Math.Clamp(
-            _lastGroundSpeedKts * 0.5144 * TURN_SPEED_WARN_SEC_LEAD,
-            TURN_SPEED_WARN_MIN_M, TURN_SPEED_WARN_MAX_M);
+        double turnWarnDist = TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: false);
 
         // Any turn within the lookahead ALONG THE ROUTE, not only at the end of the current segment:
         // after a run of 4 to 9 m segments the cursor reached the segment before KEWR's F3 junction
@@ -4262,13 +4280,23 @@ public partial class TaxiGuidanceManager : IDisposable
         // sharp turn.", 2026-11-26), where the 6 s lookahead wanted it 56 m out.
         var turnsAhead = RouteAhead.TurnsWithin(
             _route.Segments, _currentSegmentIndex, distToTargetM, turnWarnDist, SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M);
-        bool sharpTurnComing = turnsAhead.Sharp;
-        bool normalTurnComing = turnsAhead.Turn && !turnsAhead.Sharp;
+        int sharpIndex = RouteAhead.TurnsWithin(
+            _route.Segments, _currentSegmentIndex, distToTargetM,
+            TurnSpeedWarnMetres(_lastGroundSpeedKts, sharpTurn: true), SHARP_TURN_ANGLE_DEG, TURN_WORD_APPROACH_M).SharpIndex;
+        bool sharpTurnComing = sharpIndex >= 0;
+        bool normalTurnComing = turnsAhead.Turn && !sharpTurnComing;
 
         if (sharpTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_SHARP_TURN_KTS)
         {
+            // Said once already, and the turn called since: a repeat here, 8 s after the first, cut "Sharp right
+            // now." off a fifth of a second in (VirtualPilot, OTHH, EHAM).
+            if (ReferenceEquals(_sharpAdviceRoute, _route) && _sharpAdviceIndex == sharpIndex
+                && ReferenceEquals(_turnImminentJunctionRoute, _route) && _turnImminentJunctionIndex == sharpIndex)
+                return;
             SpeakNow("Slow for sharp turn.");
             _lastSpeedWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;
+            _sharpAdviceRoute = _route;
+            _sharpAdviceIndex = sharpIndex;
         }
         else if (normalTurnComing && _lastGroundSpeedKts > MAX_TAXI_SPEED_TURN_KTS)
         {

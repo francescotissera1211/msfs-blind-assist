@@ -479,6 +479,23 @@ public class RouteAheadTests
 
     // ---- TurnsWithin: "Slow for turn" ----
 
+    // OTHH 2026-12-24, an A350 at 17 kt: "Slow for sharp turn." 0.6 s before "Sharp right now.". The advice needs
+    // the time to act on it, and must leave the turn's advance notice (15 s out) its own 3 to 4 s.
+    [Theory]
+    [InlineData(12.0)]
+    [InlineData(17.0)]
+    [InlineData(20.0)]
+    [InlineData(25.0)]
+    public void Slow_for_sharp_turn_comes_well_before_the_turn_is_called(double knots)
+    {
+        double metresPerSecond = knots * 0.5144;
+        double warn = MSFSBlindAssist.Services.TaxiGuidanceManager.TurnSpeedWarnMetres(knots, sharpTurn: true) / metresPerSecond;
+        double now = MSFSBlindAssist.Services.TaxiGuidanceManager.TurnNowMetres(knots, sharpTurn: true) / metresPerSecond;
+
+        Assert.True(warn - now >= 4.0, $"{warn - now:F1} s before the turn");
+        Assert.True(warn <= 11.0, $"{warn:F1} s out talks over the advance notice");
+    }
+
     [Fact]
     public void A_sharp_turn_after_short_pieces_is_within_the_slow_for_turn_window()
     {

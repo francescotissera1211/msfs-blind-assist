@@ -122,14 +122,16 @@ public static class RouteAhead
     /// Whether a turn, and a sharp one (<paramref name="sharpAngleDegrees"/> or more), starts within
     /// <paramref name="windowMetres"/> along the route: any junction in the window, not only the next
     /// segment's, each judged by <see cref="TurnAngleAt"/>. The turn at the end of a hold-short segment
-    /// counts (the speed warning has always looked there); none beyond it does.
+    /// counts (the speed warning has always looked there); none beyond it does. SharpIndex is the segment
+    /// ending at the first sharp one, -1 with none.
     /// </summary>
-    public static (bool Turn, bool Sharp) TurnsWithin(
+    public static (bool Turn, bool Sharp, int SharpIndex) TurnsWithin(
         IReadOnlyList<TaxiRouteSegment> segments, int currentIndex, double toCurrentEndMetres,
         double windowMetres, double sharpAngleDegrees, double directionMetres = DirectionMetres)
     {
-        bool turn = false, sharp = false;
-        if (currentIndex < 0) return (false, false);
+        bool turn = false;
+        int sharpIndex = -1;
+        if (currentIndex < 0) return (false, false, -1);
         double along = toCurrentEndMetres;
         for (int i = currentIndex; i + 1 < segments.Count; i++)
         {
@@ -141,12 +143,12 @@ public static class RouteAhead
                 if (angle >= StraightDegrees)
                 {
                     turn = true;
-                    if (angle >= sharpAngleDegrees) sharp = true;
+                    if (angle >= sharpAngleDegrees && sharpIndex < 0) sharpIndex = i;
                 }
             }
             if (segments[i].IsHoldShortPoint) break;
         }
-        return (turn, sharp);
+        return (turn, sharpIndex >= 0, sharpIndex);
     }
 
     /// <summary>
