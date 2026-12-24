@@ -116,6 +116,9 @@ public class ActiveSkyWeatherMonitor : IDisposable
         _timer.Tick += OnTickAsync;
     }
 
+    /// <summary>[SIM-22]: whether a flight runs; unset, one does. Without one the weather at the aircraft is no flight's.</summary>
+    public Func<bool>? FlightRunning { get; set; }
+
     public void Start() => _timer.Start();
 
     public void Stop() => _timer.Stop();
@@ -154,13 +157,7 @@ public class ActiveSkyWeatherMonitor : IDisposable
             if (!await _activeSky.IsRunningAsync())
             {
                 Log.Debug("Services", "tick: AS not detected; baseline reset");
-                _lastTimeStamp = 0;
-                _lastNormalizedMetar = null;
-                _hasBaseline = false;
-                // Drop the throttle stamp too — if AS comes back later the user
-                // shouldn't be artificially held up by a stale "last announced"
-                // timestamp from a previous AS session.
-                _lastAnnouncedAt = DateTime.MinValue;
+                ForgetWeather();
                 return;
             }
 
@@ -175,6 +172,15 @@ public class ActiveSkyWeatherMonitor : IDisposable
                 _announcer.Announce(modeChange);
             }
 
+            // No flight: nothing about the weather at its place, and the next flight's first poll is a
+            // silent baseline.
+            if (FlightRunning?.Invoke() == false)
+            {
+                ForgetWeather();
+                _turbulenceTracker.Reset();
+                return;
+            }
+
             // Pull the structured conditions (TimeStamp + ambient/surface fields)
             // and the position METAR in parallel. The closest-station METAR is
             // pulled separately because it's only used for the announcement
@@ -185,6 +191,7 @@ public class ActiveSkyWeatherMonitor : IDisposable
 
             var conditions = await conditionsTask;
             string? positionMetar = await positionMetarTask;
+            if (FlightRunning?.Invoke() == false) return;   // left while the weather was being read
 
             // Turbulence category announce (baseline-first; TurbulenceCategoryTracker).
             // Needs only `conditions` — deliberately BEFORE the position-METAR check, so a
@@ -258,7 +265,7 @@ public class ActiveSkyWeatherMonitor : IDisposable
             string? closestMetar = await _activeSky.GetClosestStationMetarAsync();
             string spoken = BuildAnnouncement(closestMetar, positionMetar, conditions);
 
-            if (!_disposed && !string.IsNullOrEmpty(spoken))
+            if (!_disposed && FlightRunning?.Invoke() != false && !string.IsNullOrEmpty(spoken))
             {
                 Log.Debug("Services", $"announcing: \"{spoken}\"");
                 _announcer.Announce(spoken);
@@ -273,6 +280,17 @@ public class ActiveSkyWeatherMonitor : IDisposable
         {
             _polling = false;
         }
+    }
+
+    private void ForgetWeather()
+    {
+        _lastTimeStamp = 0;
+        _lastNormalizedMetar = null;
+        _hasBaseline = false;
+        // Drop the throttle stamp too — if AS comes back later the user
+        // shouldn't be artificially held up by a stale "last announced"
+        // timestamp from a previous AS session.
+        _lastAnnouncedAt = DateTime.MinValue;
     }
 
     /// <summary>

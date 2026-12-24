@@ -542,7 +542,9 @@ public partial class MainForm
         {
             // Metres under the aircraft's metric altitude (the A380's FCU MTRS, the A350's METRIC ALT), as the A / Q
             // read-outs below.
-            altitudeCalloutAnnouncer.ProcessAltitude(e.Value, _lastOnGround, metric: currentAircraft?.MetricAltitude == true);
+            // Not without a flight ([SIM-22]): the menu's aircraft stands elsewhere.
+            if (!simConnectManager.FlightRunning) altitudeCalloutAnnouncer.ResetBaseline();
+            else altitudeCalloutAnnouncer.ProcessAltitude(e.Value, _lastOnGround, metric: currentAircraft?.MetricAltitude == true);
             // 1 Hz gate for the manual-landing flare assist: starts/stops its dedicated
             // SIM_FRAME feed when armed + within the approach altitude window. No-op
             // (single flag compare) when the assist isn't armed.
@@ -565,7 +567,8 @@ public partial class MainForm
         // (_lastOnGround, cached from SIM_ON_GROUND) — GS callouts are on-ground only.
         if (e.VarName == "GROUND_VELOCITY")
         {
-            groundSpeedAnnouncer.ProcessGroundSpeed(e.Value, _lastOnGround, takeoffAssistManager.IsActive);
+            if (!simConnectManager.FlightRunning) groundSpeedAnnouncer.ResetBaseline();
+            else groundSpeedAnnouncer.ProcessGroundSpeed(e.Value, _lastOnGround, takeoffAssistManager.IsActive);
             // Taxiway-name augmentation is fetched ONLY for the active flight's departure and
             // destination (the airports you actually taxi at, both force-fresh) plus on demand when
             // you type an ICAO into the gate-teleport dialog. The old 50 NM geofence scan was removed
@@ -2625,6 +2628,13 @@ public partial class MainForm
         var settings = MSFSBlindAssist.Settings.SettingsManager.Current;
         if (!simConnectManager.IsConnected) return;
 
+        // No flight ([SIM-22]): nothing about the weather around it, and the next flight starts afresh.
+        if (!simConnectManager.FlightRunning)
+        {
+            ResetWeatherBaselines();
+            return;
+        }
+
         if (settings.WeatherAutoAnnounceEnabled)
             CheckAmbientWeatherChanges();
 
@@ -2634,6 +2644,28 @@ public partial class MainForm
 
         if (settings.AnnounceRouteAdvisoriesEnabled && !_routeAdvisoryCheckRunning)
             _ = CheckRouteAdvisoriesAsync();
+    }
+
+    /// <summary>What the weather announcements compare with: forgotten on a connection and while no flight runs, so
+    /// the first check of a flight is silent.</summary>
+    private void ResetWeatherBaselines()
+    {
+        _prevPrecipState = -1;
+        _prevPrecipRate = -1;
+        _prevInCloud = -1;
+        _prevVisibility = -1;
+        _prevVisLow = false;
+        _prevAsPrecip = null;
+        _iceAccretionTracker.Reset();
+        // Same rationale as the ice reset: flight 1 can end in moderate turbulence;
+        // without a reconnect re-baseline, flight 2's first calm poll would announce
+        // a phantom "Smooth air" transition.
+        activeSkyWeatherMonitor?.ResetTurbulenceTracker();
+        _announcedSigmetKeys.Clear();
+        _announcedPirepKeys.Clear();
+        _sigmetKeysClearedAt = DateTime.UtcNow;
+        _routeAdvisoryProximity.Reset();
+        _emptyRouteFeedTicks = 0;
     }
 
     private async void CheckAmbientWeatherChanges()
@@ -2676,6 +2708,7 @@ public partial class MainForm
     private void AnnounceAmbientChanges(MSFSBlindAssist.SimConnect.SimConnectManager.AmbientWeatherData data,
         string? asPrecip = null)
     {
+        if (!simConnectManager.FlightRunning) return;   // left while the weather was being read
         // Cloud entry/exit — always from SimConnect (AS doesn't expose in-cloud).
         double inCloud = data.InCloud;
         if (_prevInCloud >= 0 && Math.Abs(inCloud - _prevInCloud) > 0.5)
@@ -2791,14 +2824,14 @@ public partial class MainForm
                 _sigmetKeysClearedAt = DateTime.UtcNow;
             }
 
-            if (!IsHandleCreated || IsDisposed) return;
+            if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
             if (checkSigmets)
             {
                 var advisories = await MSFSBlindAssist.Services.WeatherService.GetNearbyAdvisoriesAsync(
                     pos.Latitude, pos.Longitude, rangeNm);
 
-                if (!IsHandleCreated || IsDisposed) return;
+                if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
                 foreach (var adv in advisories)
                 {
@@ -2820,7 +2853,7 @@ public partial class MainForm
                 var pireps = await MSFSBlindAssist.Services.WeatherService.GetNearbyPirepsAsync(
                     pos.Latitude, pos.Longitude, rangeNm);
 
-                if (!IsHandleCreated || IsDisposed) return;
+                if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
                 foreach (var p in pireps)
                 {
@@ -2883,7 +2916,7 @@ public partial class MainForm
 
             var advisories = MSFSBlindAssist.Services.ActiveSkyFormatting.ParseRouteAdvisories(raw);
 
-            if (!IsHandleCreated || IsDisposed) return;
+            if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
             // M3 (final review): a single successfully-fetched empty feed ("No airmet/sigmet…")
             // must not prune every tracked zone in one tick — symmetric with LeaveConfirmTicks, a
@@ -2914,7 +2947,7 @@ public partial class MainForm
                     weatherActiveSky, advisories, locPos, _routeAdvisoryProximity.IsInside);
             if (facts.Count != advisories.Count) return;
 
-            if (!IsHandleCreated || IsDisposed) return;
+            if (!IsHandleCreated || IsDisposed || !simConnectManager.FlightRunning) return;
 
             // Clamp defensively: the NumericUpDown enforces 10-500 in the settings UI, but a
             // hand-edited settings JSON must not hand the tracker a 0/negative or absurd ring.
@@ -2955,6 +2988,9 @@ public partial class MainForm
                 Log.Debug("MainForm", "Nearest city announcement skipped: Not connected to simulator");
                 return;
             }
+
+            // The timer says nothing without a flight ([SIM-22]): the position is not one's.
+            if (!userInitiated && !simConnectManager.FlightRunning) return;
 
             if (!offlineLocationService.IsAvailable)
             {

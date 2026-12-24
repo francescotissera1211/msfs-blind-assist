@@ -1168,6 +1168,7 @@ public partial class MainForm : Form
         // poll would be a ~1.2 s parallel-probe timeout.
         activeSkyWeatherMonitor = new MSFSBlindAssist.Services.ActiveSkyWeatherMonitor(
             new MSFSBlindAssist.Services.ActiveSkyClient(), announcer);
+        activeSkyWeatherMonitor.FlightRunning = () => simConnectManager.FlightRunning;
         activeSkyWeatherMonitor.IntervalMinutes =
             MSFSBlindAssist.Settings.SettingsManager.Current.WeatherAutoAnnounceIntervalMinutes;
         activeSkyWeatherMonitor.Enabled = MSFSBlindAssist.Services.ActiveSkyWeatherMonitor
