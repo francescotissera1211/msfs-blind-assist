@@ -50,7 +50,8 @@
       if (ratio) out += ' style="' + esc(ratio[0]) + '"';
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
         var held = el.value == null ? '' : String(el.value);
-        if (el.type === 'password' || /password/.test(el.getAttribute('autocomplete') || '')) held = held.replace(/[\s\S]/g, '*');   // never a real one
+        var masked = window.getComputedStyle(el).webkitTextSecurity;
+        if (el.type === 'password' || /password/i.test(el.getAttribute('autocomplete') || '') || (masked && masked !== 'none')) held = held.replace(/[\s\S]/g, '*');   // never a real one
         out += ' value="' + esc(held) + '"';
         if (el.checked) out += ' checked';
       }

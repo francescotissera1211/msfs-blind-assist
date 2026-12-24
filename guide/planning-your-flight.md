@@ -582,7 +582,7 @@ You need your SimBrief username in BA's settings first: see [Setting your SimBri
 - *"Loading your SimBrief plan."* when you press the button, then a summary: both airports with their runways, the number of waypoints, the cruise altitude, and any procedure the tablet chose.
 - The same summary again if you press the button a second time, as the tablet loads the plan again.
 - *"The SimBrief plan is still loading."* if you press the button again before the first press has finished.
-- *"The tablet is showing in the sim. Closing this window hides it again."* after Show the tablet in the sim, and *"The tablet is hidden in the sim."* after Hide.
+- *"The tablet is showing in the sim. Closing this window hides it again."* after Show the tablet in the sim, and *"The tablet is hidden in the sim."* after Hide. *"The tablet is already showing in the sim."* means you had just opened it from the toolbar yourself: BA pressed nothing, and leaves it open when you close this window.
 
 ### If something goes wrong {#in-sim-tablet-problems}
 

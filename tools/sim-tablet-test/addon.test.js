@@ -72,6 +72,16 @@ test('toggles side by side that do not exclude each other say on, never selected
   assert.deepEqual(page(sets('wind', true), sets('clouds'), sets('rain')), ['button|Wind (on)', 'button|Clouds', 'button|Rain']);
 });
 
+test('rows of On and Off buttons are no one choice: their words repeat, or a name stands between them', () => {
+  const b = (text, on) => `<button class="${on ? 'on' : ''}" data-h="click" ${V}>${text}</button>`, t = w => `<span ${V}>${w}</span>`;
+  const page = html => lines(made(`<div ${V}>${html}</div>`).read()).filter(x => /^button/.test(x)).join(' / ');
+  assert.doesNotMatch(page(t('Wind') + b('On', true) + t('Clouds') + b('Off') + t('Rain') + b('Off')), /selected/);
+  assert.doesNotMatch(page(t('Wind') + b('On', true) + t('Clouds') + b('Off')), /selected/, 'a name between them');
+  assert.doesNotMatch(page('Wind ' + b('On', true) + ' Clouds ' + b('Off')), /selected/, 'bare words between them');
+  assert.doesNotMatch(page(b('On', true) + b('Off') + b('Off')), /selected/, 'a word twice');
+  assert.match(page(t('Wind') + b('On', true) + b('Off') + t('needs a restart')), /On \(selected\)/, 'words around the choice are its name');
+});
+
 test('choices that exclude each other say selected: a radio group, a tab strip, a choice box, On beside Off', () => {
   const box = (text, on) => `<div class="opt${on ? ' on' : ''}" data-h="click" ${V}>${text}</div>`;
   for (const group of ['role="radiogroup"', 'role="tablist"', 'class="choice"', 'class="segmented-control"', 'class="tabs"']) {
@@ -230,6 +240,59 @@ test('switches and their words side by side in one box, with no row of their own
   assert.deepEqual(box(() => t('Lights', 0) + s(1) + t('Beacon lights') + s(0) + t('Strobe lights')), want, 'words after, under a title');
   assert.deepEqual(box(() => t('Beacon lights') + s(1) + t('Strobe lights') + s(0) + t('Saved on this PC', 80)), want, 'words before, over a hint');
   assert.deepEqual(box(() => t('Lights') + s(1) + t('Beacon lights') + s(0) + t('Strobe lights')), ['Switch=true', 'Switch=false'], 'no telling which: never a guess');
+});
+
+test('a native tick box or radio with no label is named by the words of its own row, and sets the one it names', () => {
+  const rect = (top, l, w) => `${V} data-rect="${top},${l},${l + w},${top + 20}"`;
+  const inp = (type, top, l) => `<input type="${type}" name="u" ${rect(top, l, 20)}>`;
+  const w = (text, top, l, tag = 'span') => `<${tag} ${rect(top, l, 80)}>${text}</${tag}>`;
+  const box = html => made(`<div ${V} data-rect="0,0,900,300">${html}</div>`);
+  for (const type of ['radio', 'checkbox']) {
+    const g = type === 'radio' ? ' (one of a group)' : '';
+    const want = ['Metric' + g + '=false', 'Imperial' + g + '=false'];
+    const m = inp(type, 40, 0) + w('Metric', 40, 30), i = inp(type, 40, 200) + w('Imperial', 40, 230);
+    const layouts = {
+      'after, under a title': w('Units', 0, 0, 'div') + m + i,
+      'after, the title on their line': w('Units', 40, 0) + m + i,
+      'after, no title': m + i,
+      'after, under a heading': w('Units', 0, 0, 'h2') + m + i,
+      'after, as bare text': inp(type, 40, 0) + ' Metric ' + inp(type, 40, 200) + ' Imperial',
+      'after, as bare text under a title': w('Units', 0, 0, 'div') + inp(type, 40, 0) + ' Metric ' + inp(type, 40, 200) + ' Imperial',
+      'after, as labels tied to nothing': w('Units', 0, 0, 'div') + inp(type, 40, 0) + w('Metric', 40, 30, 'label') + inp(type, 40, 200) + w('Imperial', 40, 230, 'label'),
+      'after, a row each': w('Units', 0, 0, 'div') + `<div ${rect(40, 0, 300)}>${m}</div><div ${rect(70, 0, 300)}>${inp(type, 70, 0)}${w('Imperial', 70, 30)}</div>`,
+      'before': w('Metric', 40, 0) + inp(type, 40, 100) + w('Imperial', 40, 200) + inp(type, 40, 300),
+      'before, as bare text': 'Metric ' + inp(type, 40, 100) + ' Imperial ' + inp(type, 40, 300),
+      'before, a row each': `<div ${rect(40, 0, 300)}>${w('Metric', 40, 0)}${inp(type, 40, 100)}</div><div ${rect(70, 0, 300)}>${w('Imperial', 70, 0)}${inp(type, 70, 100)}</div>`,
+    };
+    for (const [name, html] of Object.entries(layouts)) {
+      const p = box(html), at = `${type}, ${name}`;
+      assert.deepEqual(ticks(p), want, at);
+      assert.ok(!lines(p.read()).some(l => /^static\|.*(Metric|Imperial)/.test(l)), at + ': its words are read with it\n' + lines(p.read()).join('\n'));
+      assert.equal(p.set('Metric' + g, 'true'), true);
+      assert.deepEqual([...p.document.querySelectorAll('input')].map(x => x.checked), [true, false], at);
+    }
+    assert.deepEqual(ticks(box(w('Weather', 0, 0, 'div') + inp(type, 40, 0) + w('Show clouds', 40, 30))), ['Show clouds' + g + '=false'], 'one alone under a title');
+    assert.deepEqual(ticks(box(w('Show clouds', 40, 0) + inp(type, 40, 100) + w('needs a restart', 70, 0))), ['Show clouds' + g + '=false'], 'one alone over a hint');
+    assert.deepEqual(ticks(box(w('Units', 0, 0, 'div') + inp(type, 40, 0) + inp(type, 40, 200))).map(x => x.replace(g, '')),
+      type === 'radio' ? ['Option=false', 'Option=false'] : ['Checkbox=false', 'Checkbox=false'], 'no words of their own: never the title');
+    assert.deepEqual(ticks(box(w('Units', 0, 0, 'div') + m + inp(type, 40, 200)))[0], want[0], 'the title is not taken where the last has no words');
+    assert.deepEqual(ticks(box(w('Metric', 0, 0, 'div') + inp(type, 30, 0) + w('Imperial', 60, 0, 'div') + inp(type, 90, 0))), want, 'each under its own caption');
+    assert.deepEqual(ticks(box(m + `<input type="number" ${rect(40, 200, 60)}>`)), [want[0]], 'words between it and a field');
+  }
+});
+
+test('a box masked by the page\'s style alone is a password box too', () => {
+  const p = made(`<div ${V}><div ${V}>Code</div><input id="p" type="text" value="hunter2" ${V}></div>`), plain = p.window.getComputedStyle;
+  assert.equal(p.read().find(x => x.controlType === 'text').value, 'hunter2');
+  for (const mask of ['disc', 'circle', 'square']) {
+    const q = made(`<div ${V}><div ${V}>Code</div><input id="p" type="text" value="hunter2" ${V}></div>`);
+    q.window.getComputedStyle = el => Object.assign(plain(el), { webkitTextSecurity: el.id === 'p' ? mask : 'none' });
+    const e = q.read().find(x => x.controlType === 'text');
+    assert.deepEqual([e.text, e.value, e.secret], ['Code, 7 characters', '', true], mask);
+    q.window.getComputedStyle = plain;                                    // shown in plain by the page itself
+    q.A._dirty = true;
+    assert.ok(!q.A.scrape(q.window.__gel).includes('hunter2'), 'once protected, protected');
+  }
 });
 
 test('a password is never in what is read: its name and its length are', () => {

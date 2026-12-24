@@ -1021,6 +1021,7 @@ public partial class MainForm
             SayPanel(show switch
             {
                 SimTabletPanel.Outcome.Shown => "The tablet is showing in the sim. Closing this window hides it again.",
+                SimTabletPanel.Outcome.AlreadyShown => "The tablet is already showing in the sim.",
                 SimTabletPanel.Outcome.NotShown => "The sim did not show the tablet. It may be paused or in a menu.",
                 SimTabletPanel.Outcome.Unverified => "The tablet button was pressed, but it is not known whether the sim shows the tablet.",
                 SimTabletPanel.Outcome.Unknown => "The tablet in the sim cannot be reached right now.",

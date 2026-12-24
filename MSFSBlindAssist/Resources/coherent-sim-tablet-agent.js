@@ -752,7 +752,8 @@
   };
   // One of several choices, the others all off, where the page shows that they exclude each other: a radio
   // group, a tab strip or a choice box around them, boxes that each set the same thing to another value
-  // (Evaporate's data-do="/set?speed=normal"), or words that cannot both hold (On and Off, Small and Large).
+  // (Evaporate's data-do="/set?speed=normal"), or words that cannot both hold (On and Off, Small and Large),
+  // each once and with no words between them (a name between, and they are rows: "Wind [On] Clouds [Off]").
   // Without such a sign they may be toggles (Wind, Clouds, Rain), one of which happens to be on.
   A.CHOICE_BOX = /^(?:.*[-_])?(?:tabs|tablist|choices?|segments?|segmented(?:[-_].+)?|radio(?:s|[-_]?group)?)$/;
   A.EXCLUDING = [/^(on|off)$/i, /^(small|normal|medium|large)$/i];
@@ -783,7 +784,22 @@
       if (!o || o.what !== mine.what || to['=' + o.to]) return false;
       return (to['=' + o.to] = true);
     })) return true;
-    for (var x = 0; x < A.EXCLUDING.length; x++) if (every(function (b) { return A.EXCLUDING[x].test(A.lineText(b)); })) return true;
+    for (var x = 0; x < A.EXCLUDING.length; x++) {
+      var said = {};
+      if (every(function (b) {
+        var word = A.lineText(b).toLowerCase();
+        return A.EXCLUDING[x].test(word) && !said[word] && (said[word] = true);
+      })) return !A.wordsBetween(p, all);
+    }
+    return false;
+  };
+  // Words in the box between the first and the last of these, outside them.
+  A.wordsBetween = function (box, these) {
+    var seen = 0, words = false;
+    for (var n = box.firstChild; n && seen < these.length; n = n.nextSibling) {
+      if (these.indexOf(n) >= 0) { if (seen && words) return true; seen++; continue; }
+      if (seen && (n.nodeType === 3 ? A.norm(n.nodeValue) : n.nodeType === 1 && !A.isHidden(n) && A.lineText(n))) words = true;
+    }
     return false;
   };
   // Can this control's state change under the pilot's press: it, or a sibling of the same kind,
@@ -838,11 +854,15 @@
     return o;
   };
   // A password box, whatever kind of field it is read as: its name and how long its value is, never the value
-  // (the shell shows it as a protected box). Once protected it stays so, also while the page's own "show
-  // password" shows it in plain: what is read is spoken and kept.
+  // (the shell shows it as a protected box). One whose type is text but whose style draws dots for its letters
+  // counts too. Once protected it stays so, also while the page's own "show password" shows it in plain: what is
+  // read is spoken and kept.
   A.isSecret = function (el) {
-    if (!el || el.tagName !== 'INPUT') return false;
-    if ((el.type || '').toLowerCase() === 'password' || /password/i.test(el.getAttribute('autocomplete') || '')) el.__msfsbaSecret = true;
+    if (!el || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return false;
+    if (el.__msfsbaSecret) return true;
+    var st, mask;
+    if ((el.type || '').toLowerCase() === 'password' || /password/i.test(el.getAttribute('autocomplete') || '') ||
+        ((st = A.styleOf(el)) && (mask = st.webkitTextSecurity) && mask !== 'none')) el.__msfsbaSecret = true;
     return !!el.__msfsbaSecret;
   };
   A.HIDDEN_LENGTH = /, (?:empty|1 character|\d+ characters)$/;
@@ -879,7 +899,8 @@
   };
   // A form control's own name, the way a browser finds it: aria-label, aria-labelledby, a
   // <label for>, the <label> around it (its own text only, never a value read-out inside it), then
-  // the text before it, a title, a placeholder.
+  // the text before it, a title, a placeholder. A tick box or a radio has its words after it as often as
+  // before, so its own row names it (A.switchRow).
   A.fieldName = function (ctl) {
     var n = A.attr(ctl, 'aria-label') || A.labelledBy(ctl);
     if (n) return A.norm(n);
@@ -895,7 +916,7 @@
       var t = A.ownLabelText(lab, ctl);
       if (t) { A.claim(lab); return t; }
     }
-    return A.labelFor(ctl) || A.attr(ctl, 'title') || A.attr(ctl, 'placeholder') || '';
+    return (A.isTick(ctl) ? A.switchRow(ctl) : A.labelFor(ctl)) || A.attr(ctl, 'title') || A.attr(ctl, 'placeholder') || '';
   };
   // A wrapping label's words, without the control and any <output> read-out ("Briefing volume" of
   // "Briefing volume [slider] 75%"), so the name does not change as the value does.
@@ -1562,15 +1583,17 @@
     return false;
   };
   // What a switch's own row calls it, from the box around it outwards and never past its row: the words
-  // before it, else those right after it ("[switch] Beacon lights"), at each step.
+  // before it, else those right after it ("[switch] Beacon lights"), at each step; the words after it first where
+  // the ones before are a line above.
   A.switchRow = function (el) {
     var node = el;
     for (var up = 0; up < 4 && node.parentElement && node.parentElement !== A._view; up++, node = node.parentElement) {
       var box = node.parentElement, t;
       if (A.holdsOther(box, el)) {
-        var side = A.wordsSide(box);
-        return side === 'before' ? A.labelFor(node, 1) : side === 'after' ? A.wordsAfter(node) : '';
+        var side = A.wordsSide(box, A.isTick(el));
+        return side === 'before' ? A.labelFor(node, 1) || A.textBefore(node) : side === 'after' ? A.wordsAfter(node) : '';
       }
+      if (A.titledAbove(node) && (t = A.wordsAfter(node))) return t;
       t = A.labelFor(node, 1);
       if (t && !A.STATE_WORD.test(t)) return t;
       t = A.rowTextAt(el, box, t || '', false, up);
@@ -1589,33 +1612,82 @@
       else if (A.hasCtl(s) || A.isControlEl(s)) break;
       else t = A.lineText(s);
       if (!t || A.STATE_WORD.test(t)) continue;
-      if (s.nodeType === 1) A.claim(s);
+      A.claim(s);
       return t;
     }
     return '';
   };
+  // The bare words right before a box.
+  A.textBefore = function (node) {
+    var s = node.previousSibling;
+    while (s && (s.nodeType === 3 ? !A.norm(s.nodeValue) : s.nodeType !== 1 || (!A.hasCtl(s) && !A.isControlEl(s)))) s = s.previousSibling;
+    if (!s || s.nodeType !== 3) return '';
+    A.claim(s);
+    return A.norm(s.nodeValue);
+  };
+  // Where an element or a run of bare text is drawn; null when that cannot be told.
+  A.rectOf = function (n) {
+    if (n.nodeType === 1) return n.getBoundingClientRect();
+    try {
+      var g = n.ownerDocument.createRange();
+      g.selectNodeContents(n);
+      return g.getBoundingClientRect() || null;
+    } catch (e) { return null; }
+  };
+  A.offLine = function (a, b) {
+    var w = A.rectOf(a), r = A.rectOf(b);
+    return !!w && !!r && (w.bottom <= r.top || w.top >= r.bottom);
+  };
+  // The words before a box are a line of their own above it, and words after it share its line: a title, then
+  // "[tick] Show clouds".
+  A.titledAbove = function (node) {
+    function next(way) {
+      for (var s = node[way]; s; s = s[way]) {
+        if (s.nodeType === 3 ? A.norm(s.nodeValue) : s.nodeType === 1 && !A.isHidden(s) && (A.lineText(s) || A.hasCtl(s) || A.isControlEl(s))) return s;
+      }
+      return null;
+    }
+    var before = next('previousSibling'), after = next('nextSibling');
+    return !!before && !!after && A.offLine(before, node) && !A.offLine(after, node);
+  };
+  A.holdsTick = function (el) {
+    if (A.isTick(el) || A.switchValue(el) !== null) return true;
+    var all = el.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) if (A.isTick(all[i]) || A.switchValue(all[i]) !== null) return true;
+    return false;
+  };
+  A.isTick = function (el) { return el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type || ''); };
   // Several switches and their words in one box with no row of their own: which side of its switch the words
   // are on. They end with a switch ('before') or start with one ('after'); with a title or a hint at the other
   // end too, the words outside the switches' line say which; else '', as a wrong name is worse than none.
-  A.wordsSide = function (box) {
+  // ticks: they are the browser's own tick boxes or radios, whose words a page writes after them, so 'after'
+  // where nothing else tells ("Units: [radio] Metric [radio] Imperial").
+  A.wordsSide = function (box, ticks) {
     var first = null, last = null, seq = [];
-    for (var i = 0; i < box.children.length; i++) {
-      var c = box.children[i];
-      if (A.isHidden(c) || /^H[1-6]$/.test(c.tagName) || A.attr(c, 'role') === 'heading') continue;
+    for (var i = 0; i < box.childNodes.length; i++) {
+      var c = box.childNodes[i];
+      if (c.nodeType === 3) { if (/[A-Za-z0-9À-ɏ]/.test(c.nodeValue)) seq.push({ el: c, ctl: false }); continue; }
+      if (c.nodeType !== 1 || A.isHidden(c) || /^H[1-6]$/.test(c.tagName) || A.attr(c, 'role') === 'heading') continue;
       var ctl = A.hasCtl(c) || A.isControlEl(c);
       if (!ctl && !A.lineText(c)) continue;
       seq.push({ el: c, ctl: ctl });
     }
     if (seq.length < 2) return '';
     first = seq[0]; last = seq[seq.length - 1];
-    if (first.ctl !== last.ctl) return first.ctl ? 'after' : 'before';
-    if (first.ctl) return '';
-    function off(words, ctl) {
-      var w = words.el.getBoundingClientRect(), r = ctl.el.getBoundingClientRect();
-      return w.bottom <= r.top || w.top >= r.bottom;
+    if (first.ctl && !last.ctl) return 'after';
+    if (first.ctl) return ticks && !A.holdsTick(last.el) ? 'after' : '';     // "[tick] Fuel [box]", never "[tick] Wind [tick]"
+    if (last.ctl) {
+      if (!A.offLine(first.el, seq[1].el)) return 'before';
+      // The first words are above their control: a caption like the next ones, or a title over them all.
+      var n = 0;
+      for (var k = 1; k < seq.length; k++) {
+        if (seq[k].ctl) { if (A.holdsTick(seq[k].el)) n++; }
+        else if (seq[k + 1].ctl) return A.offLine(seq[k].el, seq[k + 1].el) ? 'before' : 'after';
+      }
+      return n > 1 ? '' : 'before';
     }
-    var title = off(first, seq[1]), hint = off(last, seq[seq.length - 2]);
-    return title === hint ? '' : title ? 'after' : 'before';
+    var title = A.offLine(first.el, seq[1].el), hint = A.offLine(last.el, seq[seq.length - 2].el);
+    return title === hint ? (ticks ? 'after' : '') : title ? 'after' : 'before';
   };
 
   // An add-on's own switch: role="switch", or a pressable whose class says on or off (CIVA's
@@ -1978,7 +2050,7 @@
   A.frameDoc = function (f) { try { var d = f.contentDocument; return d && d.body ? d : null; } catch (e) { return null; } };
 
   A.collect = function () {
-    var els = [];
+    var els = [], bareOf = {};              // bareOf: a line's idx -> the bare text it is made of
     A._idx = 0;
     A._nodes = {};
     A._scrapeId++;
@@ -2153,10 +2225,11 @@
       var inOrder = !scroller;
       for (var io = 0; inOrder && io < kids.length; io++) if (kids[io] !== el.children[io]) inOrder = false;
       if (own && !A.isClaimed(el) && inOrder && kids.length) {
-        var run = '', first = true;
+        var run = '', first = true, bare = [];
         var flush = function () {
-          var t = A.norm(run);
+          var t = A.norm(run), from = bare;
           run = '';
+          bare = [];
           if (!t) return;
           // Punctuation alone (the full stop after a link) ends the line before it, never a line of its own.
           if (!/[A-Za-z0-9À-ɏ]/.test(t)) {
@@ -2167,12 +2240,13 @@
           // Stamped once, but every line knows its node, so a caption its field claims drops whole.
           var rec = A.el(first ? el : null, { kind: 'static', text: t });
           if (!first) A._nodes[rec.idx] = el;
+          bareOf[rec.idx] = from;
           sink.push(rec);
           first = false;
         };
         for (var cn = 0; cn < el.childNodes.length; cn++) {
           var ch = el.childNodes[cn];
-          if (ch.nodeType === 3) { run += ch.nodeValue; continue; }
+          if (ch.nodeType === 3) { run += ch.nodeValue; if (A.norm(ch.nodeValue)) bare.push(ch); continue; }
           if (ch.nodeType !== 1) continue;
           // A child that says nothing (an icon, a hidden tip) never splits the words around it, and a
           // lone line from an inline child (a bold number: "Total: 1200 kg") joins them.
@@ -2183,6 +2257,7 @@
           if (out.length === 1 && out[0].kind === 'static' && cst && /^inline/.test(cst.display || '')) {
             var sp = cst.display === 'inline' ? '' : ' ';    // an inline run keeps the page's own spacing ("Lon" + "don", "$" + "1200")
             run += sp + out[0].text + sp;
+            bare.push(ch);
             continue;
           }
           flush();
@@ -2229,6 +2304,9 @@
     for (var q = 0; q < els.length; q++) {
       var e = els[q], en = A._nodes[e.idx];
       if ((e.kind === 'static' || e.kind === 'heading') && en && (A.isClaimed(en) || inCaption(en))) continue;
+      var from = bareOf[e.idx] || [], all = from.length > 0;       // bare words a field took as its name
+      for (var fr = 0; fr < from.length; fr++) if (!A.isClaimed(from[fr])) all = false;
+      if (all) continue;
       kept.push(e);
     }
     els = kept;

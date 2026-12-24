@@ -22,7 +22,7 @@ public class SimTabletPanelTests
         public bool ReaderAnswers = true;
         public bool ProbeAnswers = true;
         public bool ProbeDiesOnPress;       // the reader stops answering once the button is pressed
-        public int ProbeSilentTimes;        // frame checks that get no answer before the reader answers again
+        public int ProbeSilentTimes;        // frame checks after a press that get no answer before the reader answers again
         public int TogglesThatWork = int.MaxValue;
         public string Mark = "false";       // the page's "MSFSBA showed it"
         public readonly List<string> Evals = new();
@@ -51,7 +51,7 @@ public class SimTabletPanelTests
         private string ProbeStart()
         {
             if (!ProbeAnswers || !ReaderAnswers) return "";
-            if (ProbeSilentTimes > 0) { ProbeSilentTimes--; return ""; }
+            if (Toggles > 0 && ProbeSilentTimes > 0) { ProbeSilentTimes--; return ""; }
             return "ok";
         }
 
@@ -175,9 +175,31 @@ public class SimTabletPanelTests
     [Fact]
     public async Task Show_WhenTheFrameCheckGetsNoAnswer_IsUnverified_AndNeverPressedTwice()
     {
-        var v = new FakeView { ProbeAnswers = false };
+        var v = new FakeView { ProbeDiesOnPress = true };
         Assert.Equal(Outcome.Unverified, await SimTabletPanel.ShowAsync(v.Eval, v.Toggle, v.Delay));
         Assert.Equal(1, v.Toggles);
+    }
+
+    [Fact]
+    public async Task Show_WhenTheTabletAlreadyShows_PressesNothing_AndNeverTakesThePilotsPanelForOurs()
+    {
+        // The pilot opened it from the toolbar a moment ago: a press would close it.
+        var v = new FakeView { Shown = true };
+        Assert.Equal(Outcome.AlreadyShown, await SimTabletPanel.ShowAsync(v.Eval, v.Toggle, v.Delay));
+        Assert.Equal(0, v.Toggles);
+        Assert.True(v.Shown);
+        Assert.Equal("false", v.Mark);
+        // So nothing hides it later.
+        Assert.Equal(Outcome.AlreadyHidden, await SimTabletPanel.HideAsync(v.Eval, v.Toggle, delay: v.Delay));
+        Assert.Equal(0, v.Toggles);
+    }
+
+    [Fact]
+    public async Task Show_WhenTheFrameCheckBeforeThePressGetsNoAnswer_PressesNothing()
+    {
+        var v = new FakeView { ProbeAnswers = false };
+        Assert.Equal(Outcome.Unknown, await SimTabletPanel.ShowAsync(v.Eval, v.Toggle, v.Delay));
+        Assert.Equal(0, v.Toggles);
     }
 
     [Fact]
@@ -237,10 +259,11 @@ public class SimTabletPanelTests
     [Fact]
     public async Task TheFrameChecks_TimeOutByTheWaitsTheyAskFor_NeverTheWallClock()
     {
-        // Show with no frames: the six 250 ms steps of its 1.5 s check, then the undo.
+        // Show with no frames: the 1 s check that none come already, the six 250 ms steps of its 1.5 s
+        // check after the press, then the undo.
         var show = new FakeView { Draws = false };
         Assert.Equal(Outcome.NotShown, await SimTabletPanel.ShowAsync(show.Eval, show.Toggle, show.Delay));
-        Assert.Equal(1500, show.Waited);
+        Assert.Equal(1000 + 1500, show.Waited);
 
         // Hide whose press hides nothing: one step to see the frames, then 2.5 s in all (0.5 s for
         // the panel's close, and checks until the time is up).

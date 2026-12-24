@@ -29,13 +29,14 @@ public static class SimTabletPanel
     internal const string PanelId = "PANEL_EFB";
 
     /// <summary>
-    /// What a Show or Hide did. Unknown and Failed press nothing (the reader did not answer; the
+    /// What a Show or Hide did. AlreadyShown presses nothing: the view got frames before any press, so the
+    /// panel is the pilot's own, or MSFSBA's still up. Unknown and Failed press nothing (the reader did not answer; the
     /// button could not be pressed); Unverified and StillShown follow a press (no answer after it;
     /// the frames kept coming), so the caller never presses again on them. NotDrawn presses nothing
     /// either: MSFSBA showed the panel and its view gets no frames, so the pilot closed it, or the
     /// sim shows it without drawing it (paused, in a menu); the mark is kept.
     /// </summary>
-    public enum Outcome { Shown, NotShown, Hidden, AlreadyHidden, Unknown, Failed, Unverified, StillShown, NotDrawn }
+    public enum Outcome { Shown, AlreadyShown, NotShown, Hidden, AlreadyHidden, Unknown, Failed, Unverified, StillShown, NotDrawn }
 
     // In the tablet's view, through the reader (A.watchFrames): ask for a frame now, then whether one came.
     internal const string FrameProbeStart =
@@ -149,16 +150,20 @@ public static class SimTabletPanel
     }
 
     /// <summary>
-    /// Shows the panel: presses the button, then waits for the view's frames. With none, the press
+    /// Shows the panel: presses the button, then waits for the view's frames. Frames that come before the
+    /// press mean the tablet already shows (the pilot has just opened it from the toolbar): a press would close
+    /// it, so nothing is pressed, and it is not marked as MSFSBA's. With none after the press, the press
     /// is undone (it may have closed a panel the sim shows but does not draw, paused or in its menu),
     /// so the panel is left as it was. A press that answers false may still have reached the sim (TBAR-13):
-    /// frames then say it did, and with none it is not undone, as an undo could open the panel. Nothing is pressed while the reader does not answer, as no
-    /// press could then be checked or undone.
+    /// frames then say it did, and with none it is not undone, as an undo could open the panel. Nothing is
+    /// pressed while the reader does not answer, as no press could then be checked or undone.
     /// </summary>
     public static async Task<Outcome> ShowAsync(Func<string, Task<string>> eval, Func<Task<bool>> toggle, Func<int, Task>? delay = null)
     {
         var wait = new Waiter(delay);
         if (await eval(ReadShown) is not ("true" or "false")) return Outcome.Unknown;
+        bool? already = await ViewGetsFramesAsync(eval, wait, 1000, 250);
+        if (already != false) return already == true ? Outcome.AlreadyShown : Outcome.Unknown;
         await eval(ClearFocusRecord);
         bool pressed = await PressAsync(eval, toggle);
         if (!pressed && IsShutDown) return Outcome.Failed;
