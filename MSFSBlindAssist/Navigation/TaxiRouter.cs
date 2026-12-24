@@ -88,6 +88,24 @@ public class TaxiRouter
     public TaxiRoute? FindConstrainedPath(int startNodeId, int endNodeId, List<string> taxiwaySequence,
         bool destinationIsRunway = false)
     {
+        var route = ClearedPath(startNodeId, endNodeId, taxiwaySequence, destinationIsRunway);
+        if (route == null || Aircraft is not { } aircraft || taxiwaySequence == null) return route;
+        var straightOn = RouteStraightOn.Find(_graph, route, endNodeId, taxiwaySequence, aircraft, BlockedNodes,
+            (from, rest) => ClearedPath(from, endNodeId, rest, destinationIsRunway), Concatenate, ids => BuildRoute(ids.ToList()));
+        if (straightOn == null) return route;
+        Log($"Straight on: the route turned the aircraft round at node {startNodeId} ({route.TotalDistanceMeters:F0} m); " +
+            $"the same clearance going on ahead is {straightOn.TotalDistanceMeters:F0} m -> straight on");
+        return straightOn;
+    }
+
+    /// <summary>
+    /// The aircraft a cleared route starts at, for <see cref="FindConstrainedPath"/> to keep it going on ahead
+    /// (<see cref="RouteStraightOn"/>, [RTE-44]). Null (the default) knows no direction and changes nothing.
+    /// </summary>
+    internal RouteAircraft? Aircraft { get; set; }
+
+    private TaxiRoute? ClearedPath(int startNodeId, int endNodeId, List<string> taxiwaySequence, bool destinationIsRunway)
+    {
         // A clearance that returns to a taxiway it just left ("A, C, A") can be honoured two ways: let
         // the short leg shrink to nothing at the junction it was entered by (the historical router), or
         // leave it at a DIFFERENT junction (FindBestDetourEntry + the entry exclusion). Neither wins

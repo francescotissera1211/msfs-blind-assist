@@ -57,8 +57,25 @@ The sentence is published in `LastRouteStartWarning` as well as the summary. `St
 
 `Count` starts from the route a runway start already built and hands back the route it settled on, and `LoadRoute` adopts it, so no route is built twice, except from a lead-in when a Turn pick keeps the taxiway `Count` would leave out: the full clearance's route is then built once more. `taxi_router.log` still shows one build for each runway-start candidate tried and for each clearance `Count` tries, two for a clearance with a repeated taxiway (plain and honoured): the number of builds says nothing about a fallback, its `FALLBACK:` line does.
 
-A lead-in still starts at the nearest node whatever the heading, so some routes now open with "Taxiway X is behind you" where they used to open with a far-start warning and a straight line.
+A lead-in still starts at the nearest node whatever the heading, so some routes open with "Taxiway X is behind you" where they used to open with a far-start warning and a straight line; since [RTE-44] only where nothing ahead reaches the clearance as well.
 
 Measure any change with `VirtualPilot missedexit`, on both navdata sets (`--sim fs2020` and `--sim fs2024`).
 
 Reworded 2026-11-30: the one-line form said "one a Turn pick (or an end-of-row stop, never set today) is keyed to" until the end-of-row stops were removed on 2026-11-29 (above); the rule is unchanged.
+
+## RTE-44
+
+**A cleared route never opens by turning the aircraft round when going on ahead reaches the same cleared taxiway.** OTHH, 2026-12-24: an A350 stopped on L9 after landing (25.28185, 51.59534, heading 349°), cleared "L9, K, L11, J, L10, K, G, W1" to A7. L9 meets K 177 m ahead and 140 m behind. `TaxiRouter.FindBestIntersection` takes the junction with the shortest way there and on to the DESTINATION (south), knowing neither the heading nor the next cleared taxiway (L11, north), so the route opened with "Taxiway L9 is behind you. Turn right to come around." The heading guarded the start node only. With L9 taken out of the list the route went back over runway 16R.
+
+`TaxiRouter.FindConstrainedPath` builds the route as before. Only when `TaxiRouter.Aircraft` is set and the first leg of 3 m or more points more than 120° off the nose (`RouteStraightOn.TurnsRoundAtStart`, the landing-exit retry's figure) does `RouteStraightOn.Find` build the same clearance from up to six junctions reached by leaving ahead: along the first cleared taxiway to its junctions with the next, or, off it, by any way to it. The shortest that passes every gate is taken, else the route stands as built:
+
+- it follows the whole clearance (no `ConstrainedFallbackReason`);
+- it does not come back over the ground just driven, nor turn round within 100 m of joining;
+- it is at most 1,000 m longer;
+- it enters or crosses no runway more often than the route it replaces (`RunwayRouteClassifier.ClassifyAll`, counted for each runway: a node count let a longer stretch of the same crossing refuse it).
+
+`TaxiGuidanceManager.StraightOnFrom` gives no aircraft at a stand (ahead is the terminal), and none is set for a start on a runway ([RTE-37] has its own order) or a landing-exit route ([RTE-32]). Where the way straight on makes a lead-in the length guard refuses, `LoadRoute` builds the turning route again and judges that: without it the route fell back to a straight line over the grass, seen in the first A/B. A single cleared taxiway the aircraft is already on has no junction to reach and is left alone.
+
+The off-route recalculation does not use it: tried, and not one of 5,593 routes or finding lines changed, so there was nothing to show for it.
+
+Measured (`taxi`, `missedexit`, `departures`, `wrongturn`, 100 busiest fs2024 airports): 73 routes of 5,593 changed, at 44 airports; every finding code that changed fell. Figures: docs/virtual-pilot.md, fifteenth round.

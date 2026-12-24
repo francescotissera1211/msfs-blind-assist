@@ -578,6 +578,12 @@ public partial class TaxiGuidanceManager
                 settledStartNodeId = runwayStart.NodeId;
             }
 
+            // From here on every cleared route is built from the aircraft: one that would open by turning it round goes
+            // on ahead instead where that reaches the clearance too [RTE-44]. A runway start has its own order (ahead
+            // before behind), and a landing-exit route its own retry below.
+            if (runwayStart == null && string.IsNullOrEmpty(startTaxiwayName) && !landingRolloutRoute)
+                router.Aircraft = StraightOnFrom(aircraftLat, aircraftLon, headingTrue);
+
             firstTwNode = runwayStart == null && firstCleared != null
                 ? SelectFirstTaxiwayEntry(aircraftLat, aircraftLon, headingTrue, firstCleared, destComponentId, destinationNodeId)
                 : null;
@@ -848,6 +854,20 @@ public partial class TaxiGuidanceManager
                     leadIn = TaxiLeadIn.Extract(route, firstCleared!);
                     accepted = TaxiLeadIn.IsAcceptable(
                         leadIn.DistanceMeters, leadInGap, route.ConstrainedFallbackReason);
+                }
+                // The way straight on [RTE-44] can be too long a lead-in where the route that turns round is not:
+                // a turn-round on the pavement is still better than a straight line over the grass.
+                if (!accepted && router.Aircraft != null)
+                {
+                    router.Aircraft = null;
+                    if (router.FindConstrainedPath(startNode!.NodeId, destinationNodeId, taxiwaySequence!,
+                            destinationIsRunway: isRunwayDestination) is { Segments.Count: > 0 } turning)
+                    {
+                        route = turning;
+                        leadIn = TaxiLeadIn.Extract(route, firstCleared!);
+                        accepted = TaxiLeadIn.IsAcceptable(
+                            leadIn.DistanceMeters, leadInGap, route.ConstrainedFallbackReason);
+                    }
                 }
                 if (!accepted)
                 {
@@ -2040,9 +2060,7 @@ public partial class TaxiGuidanceManager
         double offNose = Math.Abs(TaxiGraph.NormalizeAngle(
             NavigationCalculator.CalculateBearing(aircraftLat, aircraftLon, nearest.Latitude, nearest.Longitude) - headingTrue));
         if (!RouteStartAnchorLaw.NearestIsBehind(nearestM, offNose)) return nearest;
-        bool atStand = _graph.Nodes.Values.Any(n => n.Type == TaxiNodeType.Parking
-            && TaxiGraph.FastDistanceMeters(aircraftLat, aircraftLon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
-        if (atStand) return nearest;
+        if (IsAtStand(aircraftLat, aircraftLon)) return nearest;
         var ahead = _graph.FindNearestNodeInDirection(
             aircraftLat, aircraftLon, headingTrue, requiredComponentId: destComponentId, excludeBridgeOnlyStandStubs: true);
         if (ahead == null || ahead.NodeId == nearest.NodeId) return nearest;
@@ -2052,6 +2070,15 @@ public partial class TaxiGuidanceManager
                           $"behind ({nearestM:F0} m, {offNose:F0} deg off the nose)");
         return ahead;
     }
+
+    private bool IsAtStand(double lat, double lon)
+        => _graph!.Nodes.Values.Any(n => n.Type == TaxiNodeType.Parking
+            && TaxiGraph.FastDistanceMeters(lat, lon, n.Latitude, n.Longitude) <= RouteStartAnchorLaw.StandRadiusMetres);
+
+    /// <summary>The aircraft for <see cref="TaxiRouter.Aircraft"/>: null at a stand, where "ahead" is the terminal
+    /// and the pushback turns the aircraft.</summary>
+    private RouteAircraft? StraightOnFrom(double lat, double lon, double headingTrue)
+        => LegacyTurnRoundForHarness || IsAtStand(lat, lon) ? null : new RouteAircraft(lat, lon, headingTrue);
 
     /// <summary>
     /// Attempts to recalculate the route from the current position to the destination.
@@ -4261,6 +4288,9 @@ public partial class TaxiGuidanceManager
 
     /// <summary>Virtual-pilot harness only: keep the short way round on an opening near-reversal for A/B measurement. Never set in the app.</summary>
     internal static bool LegacyTurnSideForHarness;
+
+    /// <summary>Virtual-pilot harness only: keep a cleared route that opens by turning the aircraft round for A/B measurement. Never set in the app.</summary>
+    internal static bool LegacyTurnRoundForHarness;
 
     /// <summary>How far back along the route a destination hold found on runway pavement may move.</summary>
     private const double HOLD_OFF_PAVEMENT_LOOKBACK_M = 200.0;

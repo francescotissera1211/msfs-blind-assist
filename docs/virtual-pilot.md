@@ -19,8 +19,8 @@ Nothing touches the pilot's machine state:
 All three hooks are `internal` and must stay **inert in the app** — never set any of them outside
 the harness. The `Legacy…ForHarness` switches (`LegacyExitAnchorForHarness`,
 `LegacyReversedEntryForHarness`, `LegacyRunwayStartForHarness`, `LegacyTurnSideForHarness`,
-`LegacyLineupNoLeadForHarness`; set by `VP_LEGACY_ANCHOR`, `VP_LEGACY_REVENTRY`, `VP_LEGACY_RWYSTART`,
-`VP_LEGACY_TURNSIDE` and `VP_LEGACY_LINEUPLEAD` `=1`) are the same kind of hook: each
+`LegacyLineupNoLeadForHarness`, `LegacyTurnRoundForHarness`; set by `VP_LEGACY_ANCHOR`, `VP_LEGACY_REVENTRY`,
+`VP_LEGACY_RWYSTART`, `VP_LEGACY_TURNSIDE`, `VP_LEGACY_LINEUPLEAD` and `VP_LEGACY_TURNROUND` `=1`) are the same kind of hook: each
 restores an earlier rule for A/B measurement only. `LineupDesiredHeadingForHarness` publishes the
 heading the runway lineup tone steers to, for the harness to measure against; the app never reads it.
 
@@ -2228,3 +2228,25 @@ A harness lesson: isolate a new check before reading an A/B with it. The same ha
 Three builds, the six modes above, 10 shards each: the PR as authored, the same app under the new harness, and the fixed app under the new harness. The harness now takes an end pass only where the graph has a hold line of that runway on each side of it, within 200 m of where the track changes side (`DepartureRig.HoldLineOnEachSide`): before, any change of side up to 150 m beyond an end answered a stop or a "Crossing" call naming that runway. The app holds an end crossing at its near line or not at all, keeps an entry of the runway from the far line as a passage of its own, and the briefing runs its hold pass without end crossings ([HLD-27](invariants/runway-end-crossings.md#hld-27), [HLD-28](invariants/runway-end-crossings.md#hld-28)).
 
 All three builds give the same 8,835 finding lines, line for line, over 20,614 `CODES` lines and 10,115 routes, none changed. `HOLD_FOR_RUNWAY_END` is 34 on each (the 32 above and the two KABQ Turn-pick flights), so the stricter check takes every end crossing flown. No flight of the sweep has a recalculated route that starts at a near line, or an entry of the runway from a far line: those two fixes are pinned by unit tests alone (`RunwayEndCrossingHoldTests`). The KBOS trace above is the same 715 lines on the PR as authored and on the fixed app.
+
+## Fifteenth round — straight on, not round (2026-12-24, 100 busiest fs2024 airports, plain navdata)
+
+An A350 stopped on L9 at OTHH, heading 349°, cleared "L9, K, L11, J, L10, K, G, W1", was told to turn round ([RTE-44](invariants/route-runway-start.md#rte-44)). `taxi wrongturn missedexit departures` on one build, `VP_LEGACY_TURNROUND=1` against the committed router: 1,000 wrong turns, 4,773 taxis, 3,308 missed exits, 6,380 departures. Of 5,593 routes compared 73 changed, at 44 airports: 71 of the missed exits, two of the taxis, no departure. 66 got longer and 7 shorter, from −471 to +1,171 m. The two taxis: KDTW from the 09L exit at V 1,801 → 2,061 m, OMDB from the 12L exit at M12A 3,413 → 3,722 m, there with a new 19 m of `TAXI_OFF_PAVEMENT`.
+
+| finding | turning round | straight on |
+|---|---|---|
+| `CROSSING_CALLED_NO_RUNWAY` | 91 | 87 |
+| `HOLD_CALLED_PASSING_BEFORE_STOP` | 128 | 125 |
+| `HOLD_LINE_CALLED_BEHIND` | 49 | 40 |
+| `HOLD_LINE_CALL_REPEATED` | 189 | 188 |
+| `HOLD_WITHOUT_RUNWAY` | 119 | 113 |
+| `OFF_ROUTE_WARNING_ON_ROUTE` | 48 | 46 |
+| `RUNWAY_CROSSED_UNANNOUNCED` | 1,131 | 1,127 |
+| `RUNWAY_ENTERED_UNHELD_WARNED` | 44 | 42 |
+| `TAXI_OFF_PAVEMENT` | 1,384 | 1,343 |
+| `TAXI_RECALC_WHILE_FOLLOWING` | 227 | 212 |
+| `TURN_ADVANCE_OTHER_WAY` | 338 | 337 |
+
+A few flights gained a `RUNWAY_CROSSED_UNANNOUNCED` line. Two were traced (KMSP 22, KFLL 10L): both routes cross the same runway, the new one after a stop at its hold line.
+
+The first A/B showed two faults of the change itself: a way on whose lead-in the length guard refused fell back to a straight line over the grass, and a gate that counted runway nodes refused a longer stretch of the same crossing. Both are in the rule. Only the fs2024 navdata was flown.
