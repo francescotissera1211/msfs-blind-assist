@@ -537,6 +537,7 @@ public partial class SimConnectManager
         REQUEST_GROUND_TRAFFIC = 600,
         // Aircraft-specific InputEvent (B:) catalog enumeration.
         REQUEST_ENUMERATE_INPUT_EVENTS = 700,
+        REQUEST_CONNECTION_CHECK = 701,   // DropIfConnectionDead's question; its answer has no handler
         // Individual variable requests start from 1000
         INDIVIDUAL_VARIABLE_BASE = 1000
     }
@@ -944,6 +945,8 @@ public partial class SimConnectManager
 
     public void Connect()
     {
+        _connecting = true;
+        _checkAfterConnect = false;
         try
         {
             simConnect = new Microsoft.FlightSimulator.SimConnect.SimConnect("FBWBA", windowHandle, WM_USER_SIMCONNECT, null, 0);
@@ -1016,7 +1019,15 @@ public partial class SimConnectManager
 
             reconnectTimer.Start();
         }
+        finally
+        {
+            _connecting = false;
+        }
+        if (_checkAfterConnect) DropIfConnectionDead();
     }
+
+    // Connect pumps window messages while it sets the connection up; a read failing in there is looked into once it is done.
+    private bool _connecting, _checkAfterConnect;
 
     private bool _askingForSim;
 
@@ -1121,14 +1132,16 @@ public partial class SimConnectManager
             // marshalling buffer.
             if (SimConnectDispatchInProgress) return;
             SimConnectDispatchInProgress = true;
+            bool readFailed = false;
             try
             {
                 simConnect.ReceiveMessage();
             }
             catch (COMException ex)
             {
-                // SimConnect disposed or MSFS closed - log and ignore
-                Log.Debug("SimConnect", $"SimConnect ReceiveMessage COM exception (expected during disconnect): {ex.Message}");
+                // MSFS crashed, or a handler's own call failed: DropIfConnectionDead tells them apart
+                readFailed = true;
+                Log.Debug("SimConnect", $"SimConnect ReceiveMessage COM exception: {ex.Message}");
             }
             catch (NullReferenceException ex)
             {
@@ -1144,6 +1157,27 @@ public partial class SimConnectManager
             {
                 SimConnectDispatchInProgress = false;
             }
+            if (readFailed) DropIfConnectionDead();
+        }
+    }
+
+    // A simulator that crashes or is ended sends no quit message (OnRecvQuit): the pipe breaks, this one window message
+    // comes, its read fails, and no other follows. Ignoring it left the app "connected" for good: nothing said, every
+    // later request failing, no reconnect when the simulator ran again (measured 2026-12-24). One failed read does not
+    // prove that, since a handler's own failed call surfaces from ReceiveMessage too, so a second call on this same
+    // connection decides: it fails at once when the pipe is gone. [SIM-25]
+    private void DropIfConnectionDead()
+    {
+        if (_connecting) { _checkAfterConnect = true; return; }
+        if (simConnect is not { } connection || !IsConnected) return;
+        try
+        {
+            connection.RequestSystemState(DATA_REQUESTS.REQUEST_CONNECTION_CHECK, "Sim");
+        }
+        catch (COMException)
+        {
+            Log.Info("SimConnect", "The simulator went away without a quit message: disconnecting");
+            Disconnect();
         }
     }
 
