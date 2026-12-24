@@ -194,6 +194,8 @@ public class A350MailboxWindowPressTests
     [InlineData("v2_mailbox_request", "SEND button", "v2_sd_door_air")]             // nothing but PRINT and RECALL is drawn then
     [InlineData("v2_mailbox_wilco_ready", "SEND button", "v2_mailbox_request")]     // another message's SEND
     [InlineData("v2_sd_wheel_parked", "WILCO button", "v2_mailbox_wilco_ready")]    // answered, but another message shows
+    [InlineData("v2_mailbox_request", "CANCEL button", "v2_mailbox_uplink")]        // another message's CANCEL
+    [InlineData("v2_mailbox_wilco_sent", "CLOSE button", "v2_mailbox_uplink")]      // another message's CLOSE
     public async Task A_vanished_button_never_leaves_the_selection_on_one_that_acts(string before, string button, string after) =>
         Assert.DoesNotContain(" button", await FollowedAsync(before, button, after));
 
@@ -210,6 +212,93 @@ public class A350MailboxWindowPressTests
         await rig.Run("RefreshAsync", true);
         Assert.Equal(A350MailboxWindow.SendButton, rig.Window.DisplayList.SelectedItem);
     }
+
+    /// <summary>Another message of the same station in the same minute, of the same number: the clearance's squawk is another.</summary>
+    private static A350ScreenReading SameHeader(A350ScreenReading reading) => With(reading, "SQUAWK 2441.", "SQUAWK 5342.");
+
+    private static string Selected(Rig rig) => rig.Window.DisplayList.SelectedItem!.ToString()!;
+
+    // Third round on this (review of 2026-12-24): under the same header SEND stayed selected and one Enter sent it for a message nobody read.
+    [Theory]
+    [InlineData("SEND button")]
+    [InlineData("UNABLE button")]
+    [InlineData("CANCEL button")]
+    public async Task A_second_message_with_the_same_header_takes_the_selection_to_its_first_line(string button)
+    {
+        var ready = Reading("v2_mailbox_wilco_ready");
+        using var rig = new Rig(ready);
+        await rig.SelectAsync(button);
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(SameHeader(ready));
+        await rig.Run("RefreshAsync", true);
+        Assert.Equal("1043Z FROM OMDB", Selected(rig));
+        await rig.Run("ActivateAsync");
+        Assert.Empty(rig.Clicks);
+    }
+
+    // The message changed while the pilot stood on PRINT, which is followed, or on a line of its text: the button that answers is then
+    // one arrow away under a message they have not read. Enter says so and puts them on its first line; read, it is pressed.
+    [Theory]
+    [InlineData("PRINT button")]
+    [InlineData("MSG 2/2")]
+    [InlineData("1043Z FROM OMDB")]
+    [InlineData("DEPARTURE. MNTN 4000.", true)]   // a line both messages hold, one lower in the second
+    public async Task A_button_of_a_message_not_read_yet_is_refused_with_words(string stood, bool elsewhere = false)
+    {
+        var ready = Reading("v2_mailbox_wilco_ready");
+        var other = SameHeader(ready);
+        if (elsewhere) other = other with { Said = "On the center lower screen." };
+        using var rig = new Rig(ready);
+        await rig.SelectAsync(stood);
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(other);
+        await rig.Run("RefreshAsync", true);
+        Assert.Equal(stood, Selected(rig));
+
+        void Arrow(string line) => rig.Window.DisplayList.SelectedIndex = rig.Window.DisplayList.Items.IndexOf(line);
+        Arrow("UNABLE button");
+        await rig.Run("ActivateAsync");
+        Assert.Empty(rig.Clicks);
+        Assert.Equal(new[] { A350MailboxWindow.MessageChanged }, rig.Speech.Interrupts);
+        Assert.Equal("1043Z FROM OMDB", Selected(rig));
+
+        Arrow("SQUAWK 5342.");
+        Arrow("UNABLE button");
+        await rig.Run("ActivateAsync");
+        Assert.Equal(new[] { PointOf(other, "UNABLE button") }, rig.Clicks);
+    }
+
+    // The list finds a row again by its words (DisplayList): a button of the same name lower in another message took the selection along
+    // where Follow had left it on the text now at its place.
+    [Fact]
+    public async Task The_list_itself_never_carries_the_selection_to_another_messages_button()
+    {
+        using var rig = new Rig(Reading("v2_mailbox_request"));
+        await rig.SelectAsync("CANCEL button");
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(With(Reading("v2_mailbox_uplink"), "1954Z FROM KUSA", "NO TIME DRAWN"));
+        await rig.Run("RefreshAsync", true);
+        Assert.Contains("CANCEL button", rig.Window.DisplayList.Items.Cast<object>().Select(i => i.ToString()));
+        Assert.DoesNotContain(" button", Selected(rig));
+    }
+
+    // The mailbox unread for a moment (a failed draw, a dark display) between two messages: the second is no more read for that.
+    [Fact]
+    public async Task A_message_that_comes_after_an_unread_mailbox_is_another_one_too()
+    {
+        var ready = Reading("v2_mailbox_wilco_ready");
+        using var rig = new Rig(ready);
+        await rig.SelectAsync("SEND button");
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(Nowhere);
+        await rig.Run("RefreshAsync", true);
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(SameHeader(ready));
+        await rig.Run("RefreshAsync", true);
+        rig.Window.DisplayList.SelectedIndex = rig.Window.DisplayList.Items.IndexOf("SEND button");
+        await rig.Run("ActivateAsync");
+        Assert.Empty(rig.Clicks);
+        Assert.Equal(new[] { A350MailboxWindow.MessageChanged }, rig.Speech.Interrupts);
+    }
+
+    [Fact]
+    public async Task An_uplink_in_place_of_the_unsent_message_never_says_sent() =>
+        Assert.Empty(await SendAsync(n => Reading(n < 2 ? "v2_mailbox_wilco_ready" : "v2_mailbox_uplink")));
 
     [Fact]
     public async Task A_key_still_there_keeps_the_selection() =>

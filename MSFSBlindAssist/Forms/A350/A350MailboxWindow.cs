@@ -30,6 +30,10 @@ public sealed class A350MailboxWindow : Form
     private A350ScreenReading? _listed;   // the reading the list shows: what a page key goes by when no fresh one can be made
     private System.Windows.Forms.Timer? _timer;
     private bool _busy, _refreshAgain, _turning;
+    /// <summary>The list as it stood when the pilot was last on a line of a message's own words: the message they have read. The list itself
+    /// may hold another by now, come while they stood on PRINT or on a line that changed where it is.</summary>
+    private IReadOnlyList<MfdLine> _read = Array.Empty<MfdLine>();
+    private bool _listing;   // the list is being filled: a selection it makes is not the pilot's
 
     /// <param name="latest">The background monitor's latest reading of the system display.</param>
     /// <param name="readNow">A fresh reading of it (F5, after a press).</param>
@@ -59,6 +63,7 @@ public sealed class A350MailboxWindow : Form
             AccessibleDescription = "Enter presses the button on the line. Page Up and Page Down turn the message's pages. F5 reads now, Escape closes.",
         };
         _list.SetText("Loading the mailbox...");
+        _list.SelectedIndexChanged += (_, _) => { if (!_listing) NoteRead(); };
         Controls.Add(_list);
 
         // The first control focused as the window is shown (a Focus() in Load runs before the window is visible and does nothing).
@@ -195,9 +200,20 @@ public sealed class A350MailboxWindow : Form
             var before = _lines;
             (_lines, var shown) = PageLines(reading, _crash(), reading == null ? _refused() : null);
             _listed = reading;
-            int? follow = A350Mailbox.Follow(before, _list.SelectedIndex, _lines);
-            _list.SetLines(shown);
-            if (follow is { } line && line < _list.Items.Count) _list.SelectedIndex = line;
+            int was = _list.SelectedIndex;
+            int? follow = A350Mailbox.Follow(before, was, _lines);
+            _listing = true;
+            try
+            {
+                _list.SetLines(shown);
+                // Follow alone places the selection: the list finds a row again by its words, another message's CANCEL too.
+                int at = Math.Min(follow ?? was, _list.Items.Count - 1);
+                if (was >= 0 && was < before.Count && _list.SelectedIndex != at) _list.SelectedIndex = at;
+            }
+            finally { _listing = false; }
+            // Taken from a button to a line, the pilot hears that line; a line that only moved in the list tells them nothing new.
+            if (follow is >= 0 && was < before.Count && before[was].Kind == "button") NoteRead();
+            if (_read.Count == 0) _read = _lines;   // the first the window shows is read from its top
             return fresh;
         }
         catch (Exception ex)
@@ -217,12 +233,19 @@ public sealed class A350MailboxWindow : Form
         }
     }
 
-    /// <summary>What Enter says when the mailbox no longer shows the message the list does: nothing is pressed.</summary>
+    /// <summary>What Enter says when the message is not the one the pilot read, or no longer the one the list shows: nothing is pressed.</summary>
     internal const string MessageChanged = "The message changed: nothing was pressed";
 
-    /// <summary>Enter on a line: its button, pressed only while the mailbox still shows the message the list does, asked of the very
-    /// reading the click goes by (<see cref="A350Mailbox.ButtonNow"/>; review of PR 392). The list is up to a second old, and a message
-    /// that arrives meanwhile draws its own answers at the same places.</summary>
+    private void NoteRead()
+    {
+        int i = _list.SelectedIndex;
+        if (i >= 0 && i < _lines.Count && A350Mailbox.IsMessageWord(_lines[i])) _read = _lines;
+    }
+
+    /// <summary>Enter on a line: its button. One that acts on the message (<see cref="A350Mailbox.Acts"/>) is pressed only while the list
+    /// shows the message the pilot last read [A350-60], else they are put on its first line. Any is pressed only while the mailbox still
+    /// shows the message the list does, asked of the very reading the click goes by (<see cref="A350Mailbox.ButtonNow"/>; review of
+    /// PR 392): the list is up to a second old, and a message that arrives meanwhile draws its own answers at the same places.</summary>
     private async Task ActivateAsync()
     {
         int i = _list.SelectedIndex;
@@ -233,18 +256,29 @@ public sealed class A350MailboxWindow : Form
             _announcer.AnnounceImmediate("Nothing to press on this line");
             return;
         }
+        if (A350Mailbox.Acts(line) && !A350Mailbox.SameMessage(_read, _lines))
+        {
+            _announcer.AnnounceImmediate(MessageChanged);
+            if (A350Mailbox.HeaderAt(_lines) is var header and >= 0) _list.SelectedIndex = header;
+            return;
+        }
         var listed = LinesOf(_listed) ?? Array.Empty<MfdLine>();
         var (pressed, fresh) = await PressAsync(
             now => A350Mailbox.ButtonNow(listed, line, LinesOf(now) ?? Array.Empty<MfdLine>()) is { } button ? (button.ClickX, button.ClickY) : null, null);
         if (!pressed || line.Spoken != SendButton) return;
         int unsent = 0;
+        bool sending = false;
         for (int look = 0; look < 20 && !IsDisposed; look++)
         {
             // Judged on a reading made since the press alone: the list may still show the one from before it (F5 pressed meanwhile).
-            if (fresh && HasLeft(listed, LinesOf(_listed)) is { } left)
+            if (fresh && LinesOf(_listed) is { } now)
             {
-                if (left) _announcer.Announce(Sent);
-                if (left || ++unsent == UnsentLooks) return;
+                sending |= A350Mailbox.SameMessage(listed, now) && Shows(now, "SENDING");
+                if (HasLeft(listed, now, sending) is { } left)
+                {
+                    if (left) _announcer.Announce(Sent);
+                    if (left || ++unsent == UnsentLooks) return;
+                }
             }
             await Wait(500);
             fresh = await RefreshAsync(true);
@@ -259,16 +293,19 @@ public sealed class A350MailboxWindow : Form
     private const int UnsentLooks = 6;
 
     /// <summary>Whether a message SEND was pressed on has left, as the mailbox shows it (OMDB, 2026-12-24): an answer reads SENDING,
-    /// then SENT 2 s later, and goes; a request goes at once. Null while it reads SENDING or the mailbox cannot be read
-    /// (<paramref name="now"/> null: an unread mailbox is not an empty one), false when it still stands there unsent
-    /// (the aircraft's own words on it are in the list).</summary>
-    internal static bool? HasLeft(IReadOnlyList<MfdLine> sent, IReadOnlyList<MfdLine>? now)
+    /// then SENT 2 s later, and goes; a request goes at once. Null while it reads SENDING, while another message shows in its place (an
+    /// uplink takes it whether or not it had left) or while the mailbox cannot be read (<paramref name="now"/> null: an unread mailbox
+    /// is not an empty one), false when it still stands there unsent (the aircraft's own words on it are in the list). A SENT that stood
+    /// beside it before the press (an earlier answer's) says nothing, unless it read SENDING since (<paramref name="sending"/>).</summary>
+    internal static bool? HasLeft(IReadOnlyList<MfdLine> sent, IReadOnlyList<MfdLine>? now, bool sending = false)
     {
         if (now == null) return null;
-        if (now.Any(l => A350Mailbox.Said(l) == "SENT")) return true;
-        if (now.Any(l => A350Mailbox.Said(l) == "SENDING")) return null;
-        return sent.Count > 0 && now.All(l => A350Mailbox.Said(l) != A350Mailbox.Said(sent[0]));
+        if (A350Mailbox.SameMessage(sent, now))
+            return Shows(now, "SENDING") ? null : Shows(now, "SENT") && (sending || !Shows(sent, "SENT"));
+        return A350Mailbox.HeaderAt(now) >= 0 ? null : A350Mailbox.HeaderAt(sent) >= 0;   // no message at all: it has gone
     }
+
+    private static bool Shows(IReadOnlyList<MfdLine> lines, string status) => lines.Any(l => A350Mailbox.Said(l) == status);
 
     /// <summary>The mailbox's lines as a reading has them; null without a mailbox to read (not read, unreadable, dark, on no screen).</summary>
     private static IReadOnlyList<MfdLine>? LinesOf(A350ScreenReading? reading) =>
