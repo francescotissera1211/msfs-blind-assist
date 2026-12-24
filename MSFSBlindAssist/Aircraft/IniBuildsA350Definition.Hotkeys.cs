@@ -450,7 +450,8 @@ public partial class IniBuildsA350Definition
                 async rmp => Displays == null ? null : (await Displays.DrawAsync(A350.A350Rmp.Gauge(rmp)))?.FirstOrDefault(),
                 rmp => IsScreenDark($"RMP {rmp} display"), rpn => simConnect.ExecuteCalculatorCodeUnique(rpn), announcer, CrashSentence,
                 refused: DisplaysRefused, canWrite: () => CanLand(simConnect),
-                squawkNow: () => Cached(simConnect, A350.A350RadioCallouts.SquawkKey) is double code ? (int)Math.Round(code) : null);
+                squawkNow: () => Cached(simConnect, A350.A350RadioCallouts.SquawkKey) is double code ? (int)Math.Round(code) : null,
+                radioMode: rmp => Cached(simConnect, KeyForInput(A350.A350Rmp.RadioModeVar(rmp))));
             window.SquawkSet += NoteWindowSquawk;   // the window says its own squawk
             // A tune from a panel or the Surroundings window empties that RMP's entry: the window forgets what it typed there.
             Action<int> cleared = window.EntryClearedOn;

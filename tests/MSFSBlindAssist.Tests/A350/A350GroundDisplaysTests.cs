@@ -359,11 +359,11 @@ public class A350GroundDisplaysTests
         Assert.Contains("Radar mode: WX+T, green", A350GroundDisplays.ReadNd(NdOf("v2_nd_cpt_arc_20_wx")));
         var terrain = A350GroundDisplays.ReadNd(NdOf("v2_nd_cpt_arc_20_terr"));
         Assert.Contains("Radar mode: TERR, cyan", terrain);
-        Assert.Contains("Terrain: highest 3, amber; lowest 0, grey", terrain);
-        Assert.DoesNotContain(terrain, l => l is "3, amber" or "0, grey");
+        Assert.Contains("Terrain: highest 3, amber; lowest 0, green", terrain);
+        Assert.DoesNotContain(terrain, l => l is "3, amber" or "0, green");
         var alert = NdOf("v2_pfd_cpt_flight_alt_star_2000");
         var lines = A350GroundDisplays.ReadNd(alert);
-        Assert.Contains("Terrain: highest 0, grey; lowest 0, grey", lines);
+        Assert.Contains("Terrain: highest 0, green; lowest 0, green", lines);
         Assert.Contains("TERR AHEAD, amber", lines);
         Assert.Contains("TERRAIN, amber", lines);
         var messages = A350GroundDisplays.NdMessages(alert);

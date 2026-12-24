@@ -894,7 +894,7 @@ The OIS window reads only what a screen shows. While no screen shows that side's
 
 **Radio Management Panel: Input Ctrl+Shift+R.** The chosen RMP's screen as a list ("A350 RMP"): each radio's active and standby frequency and the squawk, kept up to date. The window opens with you on the list, "RMP screen", and the same key while it is open brings it forward and puts you back on the list. The **Side** box picks **Captain**, **First officer** or **RMP 3**. A letter typed on the list does not move you. Every key of the RMP is pressed from here: the Pedestal's RMP panels hold only the tuning fields and the audio controls (see [How the panels are organised](#how-the-panels-are-organised-5)).
 
-You do not have to remember the window's keys. After the list, Tab reaches a **Squawk** box and then a row of buttons: **VHF**, **HF**, **TEL**, **SQWK**, **MENU** and **NAV** for the page keys, then **LOAD**, **MSG CLR** and **IDENT**. In the Squawk box, type four digits from 0 to 7 and press Enter: BA sets the code and, once the transponder shows it, says, for example, *"Squawk 4321"*. If it does not take the code, you hear what it shows instead, for example *"Squawk 4321 not set: the transponder shows 2000"*. *"Squawk unavailable"* means BA cannot write to the aircraft just now. Anything but four such digits says *"A squawk is four digits, 0 to 7."* Each button does what its Alt+letter key below does, and your screen reader says that key along with the button. IDENT opens the SQWK page, presses its IDENT key and reads the RMP's message back. The RMP's two arrows have no button: on the list, **Page Up** and **Page Down** press them, as in the MFD window.
+You do not have to remember the window's keys. After the list, Tab reaches a **Squawk** box and then a row of buttons: **VHF**, **HF**, **TEL**, **SQWK**, **MENU** and **NAV** for the page keys, then **LOAD**, **MSG CLR**, **IDENT** and **STBY RAD NAV**. In the Squawk box, type four digits from 0 to 7 and press Enter: BA sets the code and, once the transponder shows it, says, for example, *"Squawk 4321"*. If it does not take the code, you hear what it shows instead, for example *"Squawk 4321 not set: the transponder shows 2000"*. *"Squawk unavailable"* means BA cannot write to the aircraft just now. Anything but four such digits says *"A squawk is four digits, 0 to 7."* Each button does what its Alt+letter key below does, and your screen reader says that key along with the button. IDENT opens the SQWK page, presses its IDENT key and reads the RMP's message back. The RMP's two arrows have no button: on the list, **Page Up** and **Page Down** press them, as in the MFD window.
 
 To tune a VHF radio:
 
@@ -908,8 +908,17 @@ A frequency typed and not loaded is deleted when you press another key, for exam
 On the other pages each line says what it is and **Enter** presses it:
 
 - **MENU** leads to the **Datalink Router**: **INIT**, **COM STATUS** and **VHF PROVIDER**, with **RETURN** to go back.
-- **NAV**: the page is titled **STBY RAD NAV**, the backup way to tune navaids on the RMP when the FMS cannot. This version of the A350 has no key in its cockpit that switches it on, so the page's **LS** and **VOR** lines read grey and do nothing. Tune navaids on the MFD instead (POSITION, NAVAIDS).
+- **NAV**: the page is titled **STBY RAD NAV**, the backup way to tune navaids on the RMP when the FMS cannot. Its **LS** and **VOR** lines read grey and do nothing until you switch STBY RAD NAV on, as described below.
 - **SQWK** shows the mode and the code, and **IDENT**.
+
+To tune a navaid on the RMP:
+
+1. Press **STBY RAD NAV**, the last button, or Alt+R. The button shows the state of the RMP picked in the Side box, *"STBY RAD NAV: On"*; from anywhere else in the window you hear it once the aircraft has taken it. *"STBY RAD NAV not changed: Off"* means it did not, and *"STBY RAD NAV unavailable"* that BA cannot read or write it just now.
+2. Press Alt+N for the NAV page, then Enter on **LS** or **VOR**.
+3. Arrow to a frequency or a course: *"LS frequency: 110.90, white"*, *"VOR2 course: not set, amber"*. Type the value and press Enter: 108.00 to 117.95 for a frequency, the point optional, 0 to 360 for a course. BA types it on the RMP and reads the line back.
+4. When you no longer need it, press STBY RAD NAV again to switch it off.
+
+**While STBY RAD NAV is on, the FMS no longer tunes the navaids**, as on the real aircraft: the ILS or VOR you hear and fly is the one set on the RMP. Always switch it off again afterwards, so that the FMS tunes your approach. In normal flight, tune navaids on the MFD instead (POSITION, NAVAIDS).
 
 Note that Ctrl+Shift+R in Output mode reads your last landing rate instead.
 

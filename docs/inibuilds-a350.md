@@ -170,7 +170,9 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
 
 - **FCU**: its texts are drawn at about 0.8 size on 2.0.0; read under their own labels. A bearing pointer key that draws its
   pointer's glyph is named as its panel row is, "VOR 1" or "VOR 2", with no "symbol" (owner check 26, 2026-12-20).
-- **RMP**: every page is read as drawn (`A350RmpPage`); keys are pressed in the RMP window.
+- **RMP**: every page is read as drawn (`A350RmpPage`); keys are pressed in the RMP window. Its STBY RAD NAV key opens the NAV page's
+  LS and VOR; it has no input event, so the window writes the variable behind it (`A350Rmp.RadioModeVar`: `INI_CPT_RADIO_MODE` for
+  RMP 1, `INI_FO_` for RMP 2, `INI_OVHD_` for RMP 3; 1 is on).
 - **SFD** (the ISIS) reads its tapes and baro; the **SND** is not fitted unless the livery fits it (`INI_OPTION_FO_ISIS`
   0; the tablet shows it grayed), and its window, status display and keys say so.
 - **BAT**: the voltages; only position 2 draws a background without figures.

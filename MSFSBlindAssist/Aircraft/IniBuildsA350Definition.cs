@@ -875,6 +875,13 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
                     .Distinct().ToArray();   // its light's inputs too: the label repaints when the FAULT light or its power moves
         }
 
+        // Each RMP's STBY RAD NAV, for the state on the RMP window's button (A350Rmp.StbyRadNav), consumed silently.
+        foreach (var name in new[] { 1, 2, 3 }.Select(A350Rmp.RadioModeVar).Where(v => !_keyByName.ContainsKey(v)))
+        {
+            Register(A350PanelLamps.InputKey(name), name, name, null);
+            _lampInputKeys.Add(A350PanelLamps.InputKey(name));
+        }
+
         // What a held button reads (the cockpit's record of it held down): its label repaints with it, and with its lights.
         foreach (var (rowKey, heldVar) in _held)
         {

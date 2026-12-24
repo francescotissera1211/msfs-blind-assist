@@ -24,7 +24,8 @@ namespace MSFSBlindAssist.Forms.A350;
 /// burst became 3412).
 /// <para>No key has to be remembered (the owner, 2026-11-27): after the list, Tab reaches a Squawk box (four digits, Enter sets it as
 /// Alt+T does) and a button for each page key, LOAD, MSG CLR and IDENT (<see cref="ButtonKeys"/>), each doing what the hotkey its
-/// underlined letter names does (<see cref="PressHotkey"/>). The RMP's arrows have no button: on the list Page Up and Page Down press
+/// underlined letter names does (<see cref="PressHotkey"/>). The last button, STBY RAD NAV (Alt+R), opens the NAV page's LS and VOR
+/// pages and shows whether it is on (<see cref="PressStbyRadNav"/>). The RMP's arrows have no button: on the list Page Up and Page Down press
 /// them, as in the MFD window; Ctrl+Up and Ctrl+Down still do.</para>
 /// </summary>
 public sealed class A350RmpWindow : Form
@@ -71,14 +72,19 @@ public sealed class A350RmpWindow : Form
     };
 
     /// <summary>The window's buttons, in their tab order: the six page keys in the panel's order (<see cref="A350Rmp.Pages"/>), then
-    /// LOAD, MSG CLR and IDENT, each with the hotkey it stands for, whose letter its text underlines (the reader says it as the
-    /// button's shortcut). The arrows are no buttons: Page Up and Page Down press them (the owner, 2026-11-27).</summary>
+    /// LOAD, MSG CLR, IDENT and STBY RAD NAV, each with the hotkey it stands for, whose letter its text underlines (the reader says it as
+    /// the button's shortcut). The arrows are no buttons: Page Up and Page Down press them (the owner, 2026-11-27).</summary>
     internal static readonly IReadOnlyList<(string Text, Keys Hotkey)> ButtonKeys = new[]
     {
         ("&VHF", Keys.Alt | Keys.V), ("&HF", Keys.Alt | Keys.H), ("TE&L", Keys.Alt | Keys.L), ("S&QWK", Keys.Alt | Keys.Q),
         ("MEN&U", Keys.Alt | Keys.U), ("&NAV", Keys.Alt | Keys.N), ("L&OAD", Keys.Alt | Keys.O), ("MSG &CLR", Keys.Alt | Keys.C),
-        ("&IDENT", Keys.Alt | Keys.I),
+        ("&IDENT", Keys.Alt | Keys.I), (StbyRadNavText, Keys.Alt | Keys.R),
     };
+
+    /// <summary>The STBY RAD NAV button's text, before its state; R as RAD NAV has in the MFD window.</summary>
+    private const string StbyRadNavText = "STBY &RAD NAV";
+
+    private const string StbyRadNavName = "STBY RAD NAV";
 
     /// <summary>What the Squawk box says to an entry that is no squawk.</summary>
     internal const string NoSquawk = "A squawk is four digits, 0 to 7.";
@@ -109,6 +115,7 @@ public sealed class A350RmpWindow : Form
     private readonly Func<string?> _crash, _refused;
     private readonly Func<bool> _canWrite;
     private readonly Func<int?> _squawkNow;
+    private readonly Func<int, double?> _radioMode;
     private IReadOnlyList<RmpLine> _page = Array.Empty<RmpLine>();
     private readonly System.Text.StringBuilder _tuning = new();   // what is typed for an LS or VOR field, sent on Enter
     private (int Rmp, string Field)? _tuningFor;   // the field it is typed for (FieldNow), null with nothing typed
@@ -134,14 +141,16 @@ public sealed class A350RmpWindow : Form
     /// said in place of "not available yet".</param>
     /// <param name="canWrite">Whether a write can reach the aircraft: without it a squawk is refused, never said as set.</param>
     /// <param name="squawkNow">The transponder's code (BCO16) as last read, null while unread: a squawk is said as set once it shows it.</param>
+    /// <param name="radioMode">RMP n's (1 to 3) STBY RAD NAV variable as last read (<see cref="A350Rmp.RadioModeVar"/>), null while unread.</param>
     public A350RmpWindow(Func<int, A350DrawCapture?> latest, Func<int, Task<A350DrawCapture?>> drawNow, Func<int, bool> isDark,
         Action<string> send, ScreenReaderAnnouncer announcer, Func<string?>? crash = null, Func<string?>? refused = null,
-        Func<bool>? canWrite = null, Func<int?>? squawkNow = null)
+        Func<bool>? canWrite = null, Func<int?>? squawkNow = null, Func<int, double?>? radioMode = null)
     {
         _crash = crash ?? (() => null);
         _refused = refused ?? (() => null);
         _canWrite = canWrite ?? (() => true);
         _squawkNow = squawkNow ?? (() => null);
+        _radioMode = radioMode ?? (_ => null);
         _latest = latest;
         _drawNow = drawNow;
         _isDark = isDark;
@@ -163,6 +172,7 @@ public sealed class A350RmpWindow : Form
             Press(_rmp, Abandoned());
             _asked = null;   // asked of the RMP left
             _rmp = Rmp;
+            ShowStbyRadNav();
             _ = RefreshAsync(false);
         };
 
@@ -197,6 +207,8 @@ public sealed class A350RmpWindow : Form
             _keyButtons.Add(button);
         }
 
+        ShowStbyRadNav();
+
         Controls.Add(_list);
         Controls.Add(_squawkBox);
         Controls.Add(keyButtons);
@@ -216,7 +228,7 @@ public sealed class A350RmpWindow : Form
     }
 
     /// <summary>The list's keys, said as it takes focus: what Tab reaches first, then the keys that have no control.</summary>
-    internal const string ListDescription = "Tab reaches a Squawk box and a button for each page key, LOAD, MSG CLR and IDENT. "
+    internal const string ListDescription = "Tab reaches a Squawk box and a button for each page key, LOAD, MSG CLR, IDENT and STBY RAD NAV. "
         + "Page Up and Page Down press the arrows. Control plus 1 to 3 picks the radio, type a frequency, Enter loads it as standby, "
         + "Alt plus 1 to 3 swaps it in, Backspace deletes a digit. Alt plus T, then four digits: squawk. "
         + "On the other pages Enter presses the line; on a frequency or course, type it, then Enter.";
@@ -236,6 +248,7 @@ public sealed class A350RmpWindow : Form
     private async Task RefreshAsync(bool now)
     {
         if (IsDisposed) return;
+        ShowStbyRadNav();
         if (_busy)
         {
             _refreshAgain = true;
@@ -502,8 +515,9 @@ public sealed class A350RmpWindow : Form
     }
 
     /// <summary>Reads line <paramref name="line"/> of RMP <paramref name="rmp"/> back from a fresh draw, as
-    /// <paramref name="say"/> words it: a line select or activation key's result.</summary>
-    private async Task ReadBackAsync(int rmp, int line, Func<string, string>? say = null)
+    /// <paramref name="say"/> words it: a line select or activation key's result. The line <paramref name="key"/> presses, where the page
+    /// has one, is read in its place.</summary>
+    private async Task ReadBackAsync(int rmp, int line, Func<string, string>? say = null, string? key = null)
     {
         for (int attempt = 0; attempt < 2; attempt++)
         {
@@ -512,7 +526,9 @@ public sealed class A350RmpWindow : Form
             if (await _drawNow(rmp) is not { Ok: true } cap || IsDisposed || rmp != Rmp) continue;
             _shown.Fresh(_latest(rmp));
             var lines = ShowScreen(cap, _isDark(rmp));
-            if (lines.ElementAtOrDefault(line - 1) is { } read) _announcer.Announce(say == null ? read : say(read));
+            // Its own line: on the VOR page the second left-hand key is VOR 2's frequency, which the list has third.
+            int own = key == null ? -1 : _page.ToList().FindIndex(l => l.Key == key);
+            if (lines.ElementAtOrDefault(own >= 0 ? own : line - 1) is { } read) _announcer.Announce(say == null ? read : say(read));
             return;
         }
     }
@@ -617,6 +633,68 @@ public sealed class A350RmpWindow : Form
         }
     }
 
+    /// <summary>Whether STBY RAD NAV is on at RMP <paramref name="rmp"/>, null while its variable is unread.</summary>
+    private bool? StbyRadNavOn(int rmp) => _radioMode(rmp) is double mode ? mode > 0.5 : null;
+
+    /// <summary>The state asked for on each RMP and not read back yet (<see cref="PressStbyRadNav"/>), with its press's number: a second
+    /// press before the variable's next reading turns that one over, not the reading.</summary>
+    private readonly Dictionary<int, (bool On, int Press)> _stbyRadNavAsked = new();
+    private int _stbyRadNavPress;
+
+    /// <summary>Puts the picked RMP's state on the STBY RAD NAV button, its bare name while unread; changed only when it differs.</summary>
+    private void ShowStbyRadNav()
+    {
+        string text = StbyRadNavOn(Rmp) is bool on ? $"{StbyRadNavText}: {(on ? "On" : "Off")}" : StbyRadNavText;
+        if (_keyButtons[^1].Text != text) _keyButtons[^1].Text = text;
+    }
+
+    /// <summary>The RMP's STBY RAD NAV key: turned over, after what was typed and not loaded is deleted as before every other key. Nothing is
+    /// sent while its state is unread or no write can reach the aircraft.</summary>
+    private void PressStbyRadNav()
+    {
+        int rmp = Rmp;
+        if (!_canWrite() || (_stbyRadNavAsked.TryGetValue(rmp, out var asked) ? asked.On : StbyRadNavOn(rmp)) is not bool now)
+        {
+            _announcer.AnnounceImmediate(StbyRadNavName + " unavailable");
+            return;
+        }
+        int press = ++_stbyRadNavPress;
+        _stbyRadNavAsked[rmp] = (!now, press);
+        Press(rmp, Abandoned());
+        _work.Enqueue(async () =>
+        {
+            _send(A350Rmp.StbyRadNav(rmp, !now));
+            _ = ConfirmStbyRadNavAsync(rmp, !now, press);
+            await Task.Delay(KeyGapMs);
+        });
+        if (!_pumping) _ = PumpAsync();
+    }
+
+    /// <summary>Waits for STBY RAD NAV to read as asked, then shows it on the button, and says it unless the focus is on that button, whose
+    /// new text the screen reader says ([CORE-7]). Not taken within <see cref="SquawkWaitMs"/> it is said with the state it has. A newer
+    /// press on the same RMP, another RMP picked or the window closed says nothing.</summary>
+    private async Task ConfirmStbyRadNavAsync(int rmp, bool on, int press)
+    {
+        try
+        {
+            bool Current() => _stbyRadNavAsked.TryGetValue(rmp, out var asked) && asked.Press == press;
+            long start = Clock();
+            while (Current() && StbyRadNavOn(rmp) != on && Clock() - start < SquawkWaitMs)
+                await Delay(SquawkPollMs);
+            if (!Current()) return;
+            _stbyRadNavAsked.Remove(rmp);
+            if (IsDisposed || rmp != Rmp) return;
+            ShowStbyRadNav();
+            string state = StbyRadNavOn(rmp) is bool now ? now ? "On" : "Off" : "not read";
+            if (StbyRadNavOn(rmp) != on) _announcer.AnnounceImmediate($"{StbyRadNavName} not changed: {state}");
+            else if (ActiveControl != _keyButtons[^1]) _announcer.AnnounceImmediate($"{StbyRadNavName}: {state}");
+        }
+        catch (Exception ex)
+        {
+            if (_failures.Add(ex.Message)) Utils.Logging.Log.Warn("A350Display", "RMP window STBY RAD NAV: " + ex);
+        }
+    }
+
     /// <summary>The digit or point a key types, or null.</summary>
     private static char? Typed(Keys key) => key switch
     {
@@ -645,6 +723,11 @@ public sealed class A350RmpWindow : Form
             int identRmp = Rmp;   // the RMP the keys go to
             _keyWait++;   // its own read-back supersedes a wait still running
             Press(Abandoned().Concat(A350Rmp.IdentKeys), () => IdentAsync(identRmp));
+            return true;
+        }
+        if (keyData == (Keys.Alt | Keys.R))
+        {
+            PressStbyRadNav();
             return true;
         }
         if (alt && PageKeys.TryGetValue(key, out var page))
@@ -690,7 +773,7 @@ public sealed class A350RmpWindow : Form
             {
                 int rmp = Rmp;
                 _keyWait++;   // its own read-back supersedes a wait still running
-                Press(Abandoned().Append(A350Rmp.ActivationKey(line)), () => ReadBackAsync(rmp, line));
+                Press(Abandoned().Append(A350Rmp.ActivationKey(line)), () => ReadBackAsync(rmp, line, key: A350Rmp.ActivationKey(line)));
             }
             return true;
         }

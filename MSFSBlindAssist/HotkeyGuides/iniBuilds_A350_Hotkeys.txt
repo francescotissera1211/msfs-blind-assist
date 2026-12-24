@@ -553,8 +553,8 @@ Radios (the A380's keys):
                 standby frequency, the squawk) as lines, kept up to date.
                 No key here has to be remembered: after the list, Tab reaches a Squawk
                 box (type four digits 0 to 7, Enter sets it: "Squawk 4321") and a button
-                for each page key (VHF, HF, TEL, SQWK, MENU, NAV), LOAD, MSG CLR and
-                IDENT; each button does what its Alt+letter key below does, and the
+                for each page key (VHF, HF, TEL, SQWK, MENU, NAV), LOAD, MSG CLR, IDENT
+                and STBY RAD NAV; each button does what its Alt+letter key below does, and the
                 screen reader says that key with it. The RMP's arrows have no button:
                 on the list Page Up and Page Down press them, as in the MFD window.
                 Control+1, 2 or 3 picks the radio line. Type a frequency: the digits and the point go
@@ -576,6 +576,10 @@ Radios (the A380's keys):
                 each of these keys the window waits up to a second and a half for the
                 screen to change, and reads it back as soon as it does; of several keys
                 pressed quickly, only the last is read back.
+                Alt+R is STBY RAD NAV, on or off (its button shows which): on, the NAV
+                page's LS and VOR open their pages, where a frequency or course is typed
+                and entered with Enter. While it is on the FMS no longer tunes the
+                navaids: switch it off again afterwards.
                 Alt+T, then four digits 0 to 7: the squawk, set on the
                 fourth digit (Escape cancels). The Side box picks Captain, First officer
                 or RMP 3; a letter typed on the list moves nothing; F5 refreshes, Escape

@@ -23,11 +23,19 @@ public static class A350Rmp
 
     public static string ActivationKey(int line) => "ADK" + line;
 
-    /// <summary>The calculator string that presses <paramref name="key"/> on RMP <paramref name="rmp"/>: its own input event, always.
-    /// The NAV page's STBY RAD NAV (the manual's and iniBuilds' own guide's key for the backup LS and VOR pages) has none on 1.2.8, and
-    /// nothing in the cockpit writes the variable behind it (INI_CPT_, INI_FO_ and INI_OVHD_RADIO_MODE): MSFSBA wrote it until the
-    /// owner dropped that on 2026-11-21, as a control no sighted pilot has.</summary>
+    /// <summary>The calculator string that presses <paramref name="key"/> on RMP <paramref name="rmp"/>: its own input event. The one
+    /// key without an event is STBY RAD NAV (<see cref="StbyRadNav"/>).</summary>
     public static string Press(int rmp, string key) => $"1 (>B:AIRLINER_RMP_{key}_{rmp}_Set)";
+
+    /// <summary>The variable behind RMP <paramref name="rmp"/>'s STBY RAD NAV key, 1 while standby radio navigation is on: each RMP reads
+    /// its own (RMP 1 the captain's, 2 the first officer's, 3 the one named for the overhead; live 2026-10-30).</summary>
+    public static string RadioModeVar(int rmp) => $"INI_{rmp switch { 1 => "CPT", 2 => "FO", _ => "OVHD" }}_RADIO_MODE";
+
+    /// <summary>The calculator string that switches RMP <paramref name="rmp"/>'s STBY RAD NAV on or off, the key that opens the NAV page's
+    /// LS and VOR. The cockpit model has the guarded key (RMP_RAD_NAV_n under RMP_RAD_NAV_GUARD_n) and its click sound follows this
+    /// variable, but iniBuilds gave the key no input event, so the variable is written (2.0.0, live 2026-12-24: 1 lit LS and VOR, 0
+    /// greyed them).</summary>
+    public static string StbyRadNav(int rmp, bool on) => $"{(on ? 1 : 0)} (>L:{RadioModeVar(rmp)})";
 
     /// <summary>What tuning a VHF from outside the RMP window presses (VHF 1 for the Surroundings window, any line for a tuning panel): the
     /// VHF page, a new entry on <paramref name="line"/> (<see cref="A350RmpEntry"/>: the old one emptied, its line selected), the frequency's

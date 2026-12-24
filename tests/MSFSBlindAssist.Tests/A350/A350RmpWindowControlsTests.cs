@@ -26,10 +26,10 @@ public class A350RmpWindowControlsTests
     private static void Enter(TextBox box) => typeof(Control).GetMethod("OnKeyDown", Hidden)!.Invoke(box, new object[] { new KeyEventArgs(Keys.Enter) });
 
     [Fact]
-    public void The_buttons_are_the_page_keys_in_the_panels_order_then_load_msg_clr_and_ident()
+    public void The_buttons_are_the_page_keys_in_the_panels_order_then_load_msg_clr_ident_and_stby_rad_nav()
     {
         using var window = Build(new List<string>());
-        Assert.Equal(new[] { "&VHF", "&HF", "TE&L", "S&QWK", "MEN&U", "&NAV", "L&OAD", "MSG &CLR", "&IDENT" },
+        Assert.Equal(new[] { "&VHF", "&HF", "TE&L", "S&QWK", "MEN&U", "&NAV", "L&OAD", "MSG &CLR", "&IDENT", "STBY &RAD NAV" },
             window.KeyButtons.Select(b => b.Text));
         // The panel's own order of its page keys.
         Assert.Equal(A350Rmp.Pages, window.KeyButtons.Take(6).Select(b => b.Text.Replace("&", "")));
@@ -107,9 +107,9 @@ public class A350RmpWindowControlsTests
         // synchronization context there, and the next await never resumes (the test host hung on exactly that, 2026-11-27).
         var sent = new List<string>();
         using var window = Build(sent);
-        for (int index = 0; index < window.KeyButtons.Count; index++)
+        for (int index = 0; index < window.KeyButtons.Count - 1; index++)   // STBY RAD NAV turns its state over: A350RmpWindowStbyRadNavTests
         {
-            int keys = index == window.KeyButtons.Count - 1 ? A350Rmp.IdentKeys.Count : 1;   // IDENT is the SQWK page, then its key
+            int keys = index == window.KeyButtons.Count - 2 ? A350Rmp.IdentKeys.Count : 1;   // IDENT is the SQWK page, then its key
             int start; lock (sent) start = sent.Count;
             Click(window.KeyButtons[index]);
             await Until(() => { lock (sent) return sent.Count == start + keys; });
@@ -165,7 +165,7 @@ public class A350RmpWindowControlsTests
         Assert.True(window.SideBox.TabIndex < window.DisplayList.TabIndex);
         Assert.True(window.DisplayList.TabIndex < window.SquawkBox.TabIndex);
         Assert.True(window.SquawkBox.TabIndex < keys.TabIndex);
-        Assert.Equal(Enumerable.Range(0, 9), window.KeyButtons.Select(b => b.TabIndex));
+        Assert.Equal(Enumerable.Range(0, 10), window.KeyButtons.Select(b => b.TabIndex));
         Assert.All(window.KeyButtons, b => Assert.True(b.TabStop));
     }
 

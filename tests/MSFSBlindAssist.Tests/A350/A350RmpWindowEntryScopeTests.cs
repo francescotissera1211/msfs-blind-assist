@@ -16,21 +16,8 @@ public class A350RmpWindowEntryScopeTests
 
     private static readonly A350DrawCapture Vhf = A350Fixtures.Capture("v2_rmp1_vhf.json");
 
-    /// <summary>The LS page as its reader's rule has it (no 2.0.0 capture: this version's cockpit cannot switch it on): a frequency left
-    /// under FREQ, a course right under CRS.</summary>
-    private static A350DrawCapture LsPage()
-    {
-        var nav = A350Fixtures.Capture("v2_rmp1_nav.json");
-        var text = nav.Texts.First(t => !string.IsNullOrWhiteSpace(t.Text));
-        return nav with
-        {
-            Texts = new[]
-            {
-                text with { Text = "FREQ", X = 100, Y = 60 }, text with { Text = "CRS", X = 850, Y = 60 },
-                text with { Text = "109.50", X = 100, Y = 160 }, text with { Text = "120", X = 850, Y = 160 },
-            },
-        };
-    }
+    /// <summary>The LS page as RMP 1 drew it with its STBY RAD NAV on (2.0.0, 2026-12-24): its frequency, then its course.</summary>
+    private static A350DrawCapture LsPage() => A350Fixtures.Capture("v2_rmp1_nav_lsk1.json");
 
     private sealed class Rig : IDisposable
     {

@@ -446,7 +446,8 @@ Q and A read in metres when the FCU's METRIC ALT button is on.
 - **Alt+T**, then four digits from 0 to 7 — Set the squawk (**Escape** cancels).
 - **Alt+V**, **Alt+H**, **Alt+L**, **Alt+N**, **Alt+U**, **Alt+Q** — The VHF, HF, TEL, NAV, MENU and SQWK page keys.
 - **Page Up**, **Page Down** on the list, or **Ctrl+Up**, **Ctrl+Down** — The RMP's arrows. **Alt+O** — LOAD. **Alt+C** — MSG CLR. **Alt+I** — IDENT. Each reads back what changed.
-- **Tab** — After the list: a Squawk box (four digits, then Enter), then a button for each page key, LOAD, MSG CLR and IDENT, so none of the Alt keys has to be remembered.
+- **Alt+R** — STBY RAD NAV on or off, which opens the NAV page's LS and VOR pages. While it is on the FMS no longer tunes the navaids: switch it off again afterwards.
+- **Tab** — After the list: a Squawk box (four digits, then Enter), then a button for each page key, LOAD, MSG CLR, IDENT and STBY RAD NAV, so none of the Alt keys has to be remembered.
 - **F5** — Refresh. **Escape** — Close.
 
 ### General keys that differ or don't work here {#hk-a350-general}

@@ -10,6 +10,9 @@ public readonly record struct A350Rgba(float R, float G, float B, float A)
         // The A350's soft magenta (the LS block's; the vertical display's MSA and MORA, 0.90 0.53 0.90, nearer white
         // than pure magenta): a sighted pilot's pink-magenta. After the pure one, so a name still maps back to it.
         ("magenta", 1, 0.47f, 0.91f),
+        // The RMP's green (ILS ACTIVE, the transponder's AUTO, the datalink pages' values): nearer grey than pure green, and grey is what
+        // the RMP draws a key in that does nothing. The ND's light green of low terrain (0.46, 1, 0.46) reads green by it too.
+        ("green", 0.31f, 0.73f, 0.28f),
     };
 
     /// <summary>A named colour back as a colour (white for an unknown name), so a text re-built from a cell keeps

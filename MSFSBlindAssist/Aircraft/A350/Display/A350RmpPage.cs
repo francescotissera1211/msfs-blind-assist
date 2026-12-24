@@ -95,8 +95,7 @@ public static class A350RmpPage
     }
 
     /// <summary>The NAV page as drawn: its title, STBY RAD NAV, then its LS and VOR keys in the colour they show (grey until standby radio
-    /// navigation is on). The title is no key: the 1.2.8 cockpit has none for it, and MSFSBA offers none either (the owner,
-    /// 2026-11-21).</summary>
+    /// navigation is on). The title is no side key: the window's STBY RAD NAV button switches it (<see cref="A350Rmp.StbyRadNav"/>).</summary>
     private static void NavPage(List<DrawnCell> cells, List<RmpLine> lines)
     {
         var items = RightHandItems(cells);
