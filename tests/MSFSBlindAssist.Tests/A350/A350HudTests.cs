@@ -86,6 +86,50 @@ public class A350HudTests
         Assert.Equal(new[] { "HUD: blank" }, A350GroundDisplays.ReadHud(new A350DrawCapture("HUD", Array.Empty<DrawnText>(), Array.Empty<DrawnFrame>(), Array.Empty<DrawnElement>(), null, 0)));
     }
 
+    // In flight on 2.0.0 (OMDB to OTHH, 2026-12-24): the pitch ladder's labels, turned with the bank or cut off on one side, are its scale,
+    // never lines of their own ("-5, green" twice, "-10 -10, green"), and never part of another line.
+    [Theory]
+    [InlineData("v2_hud_cpt_flight_approach", "Pitch scale: -5, -10, -15, green", "Heading scale: 15, 16, green")]
+    [InlineData("v2_hud_cpt_flight_cruise", "Pitch scale: -5, -10, green", "Heading scale: 27, 28, 29, green")]
+    [InlineData("v2_hud_cpt_flight_turn", "Pitch scale: -5, -10, green", "Heading scale: 26, 27, 28, 29, green")]
+    [InlineData("v2_hud_cpt_flight_one_heading", "Pitch scale: -5, -10, -15, green", "Heading scale: 29, green")]
+    public void In_flight_its_scale_figures_are_its_scales(string fixture, string pitch, string heading)
+    {
+        var lines = Read(fixture);
+        Assert.Contains(pitch, lines);
+        Assert.Contains(heading, lines);
+        Assert.DoesNotContain(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^-\d"));
+    }
+
+    // In a turn a heading label rises among the FMA's columns: "FMA engagement: 29; ap1; 1 FD 2 300; 229 A/THR" before.
+    [Fact]
+    public void In_a_turn_no_heading_label_is_read_as_a_mode()
+    {
+        var lines = Read("v2_hud_cpt_flight_turn");
+        Assert.Contains("FMA engagement: ap1; 1 FD 2 300; 229 A/THR, green", lines);
+        Assert.Contains("Bank: 25 degrees right", lines);
+    }
+
+    // One heading label left on the glass: the ladder proves its row, so the heading and, off the ladder, the bank still read. It stood in the
+    // speed scale before ("Speed scale: 29, 160, 180, 200, 220").
+    [Fact]
+    public void One_heading_label_alone_still_gives_the_heading()
+    {
+        var lines = Read("v2_hud_cpt_flight_one_heading");
+        Assert.Contains("Heading: 300, green", lines);
+        Assert.Contains("Bank: wings level", lines);
+        Assert.Contains("Speed scale: 160, 180, 200, 220, green", lines);
+    }
+
+    // What no scale explains is still read as drawn: the N of every flight frame, and the figure by the triangle at the altitude tape.
+    [Fact]
+    public void In_flight_what_it_does_not_know_still_reads_as_drawn()
+    {
+        var lines = Read("v2_hud_cpt_flight_approach");
+        Assert.Contains("N, green", lines);
+        Assert.Contains("13, green", lines);
+    }
+
     // In flight on 1.2.8 (plan 24, 2026-11-03): the FMA's modes in flight, the wind, the Mach, the V/S, the LS block, V1, the turned
     // horizon's heading and bank, the speed tape's sprites, the guidance cue, the flight path vector's drift, the radio altitude, the
     // approach slope and the marker beacons. Each waits for its 2.0.0 capture, under the fixture name it will have.

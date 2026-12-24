@@ -203,7 +203,9 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   0; the tablet shows it grayed), and its window, status display and keys say so.
 - **BAT**: the voltages; only position 2 draws a background without figures.
 - **HUD**: fitted with `INI_IS_HUD` (the tablet's Settings, Aircraft tab); stowed (`INI_HUD_LEFT_STATE`) it draws one
-  black fill. Heading scale 64 px a degree. Its darkness is the closing black overlay at alpha 1 minus brightness.
+  black fill. Heading scale and pitch ladder 64 px a degree. What turns
+  with the bank, the ladder's labels (unturned, x 550 and 1052) and the heading labels, is read off the glass before the FMA's
+  columns, as "Pitch scale" and "Heading scale"; one heading label alone is proved by the ladder. Its darkness is the closing black overlay at alpha 1 minus brightness.
 
 ### E/WD, SD and the ECAM control panel
 

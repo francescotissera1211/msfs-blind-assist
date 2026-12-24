@@ -732,42 +732,45 @@ public static class A350GroundDisplays
         var used = new HashSet<DrawnCell>();
         void Column(string name, float x0, float x1)
         {
-            var column = cells.Where(c => c.Y < HudFmaBottom && c.X >= x0 && c.X < x1).OrderBy(c => c.Y).ThenBy(c => c.X).ToList();
+            var column = cells.Where(c => !used.Contains(c) && c.Y < HudFmaBottom && c.X >= x0 && c.X < x1).OrderBy(c => c.Y).ThenBy(c => c.X).ToList();
             if (column.Count == 0) return;
             used.UnionWith(column);
             var rows = column.GroupBy(c => (int)Math.Round(c.Y / 10)).Select(g => string.Join(" ", g.Select(c => c.Text)));
             o.Add($"FMA {name}: {string.Join("; ", rows)}, {column[0].Colour}");
         }
+        void Take(IEnumerable<DrawnText> labels) =>
+            used.UnionWith(cells.Where(c => labels.Any(t => t.Text.Trim() == c.Text && t.X == c.X && t.Y == c.Y)));
+        // What turns with the bank first, as it can fall in any column. The pitch ladder's labels, each drawn twice, either side of the
+        // boresight, and one of a pair cut off by the clip: its scale, top to bottom, as drawn.
+        var ladder = capture.Texts.Where(IsHudLadderLabel).ToList();
+        Take(ladder);
+        string? pitchScale = ladder.Count == 0 ? null
+            : $"Pitch scale: {string.Join(", ", ladder.OrderBy(t => t.LocalY).Select(t => t.Text.Trim()).Distinct())}, {ladder[0].ColourName}";
+        // The horizon's heading labels: unturned (their local place) they stand on one row, 640 px apart, one after the other. The heading
+        // reads off that row at the boresight, the bank is the row's turn, or the ladder's where one label alone is left of the row. The
+        // pitch is not read: its zero on 2.0.0 is not measured (one stand capture fixes no scale), so no guess is said.
+        List<string>? horizonLines = null;
+        double? bank = null;
+        if (HudHorizon(capture.Texts, ladder) is { } horizon)
+        {
+            Take(horizon);
+            var near = horizon.OrderBy(t => Math.Abs(t.LocalX - HudBoresightX)).First();
+            int degrees = (int)Math.Round(HeadingLabel(near) * 10 + (HudBoresightX - near.LocalX) / HudHeadingPxPerDegree, MidpointRounding.AwayFromZero);
+            var ends = horizon.Count > 1 ? (horizon[0], horizon[^1])
+                : ladder.SelectMany(a => ladder.Where(b => b.LocalX > a.LocalX && Math.Abs(b.LocalY - a.LocalY) < 0.5f).Select(b => (a, b))).FirstOrDefault();
+            horizonLines = new List<string> { string.Create(CultureInfo.InvariantCulture, $"Heading: {(degrees % 360 + 360) % 360:000}, {near.ColourName}") };
+            if (ends is ({ } first, { } last))
+            {
+                double turn = Math.Atan2(last.Y - first.Y, last.X - first.X) - Math.Atan2(last.LocalY - first.LocalY, last.LocalX - first.LocalX);
+                bank = turn * 180 / Math.PI;
+                horizonLines.AddRange(A350Pfd.Attitude(0, turn * 180 / Math.PI).Where(l => l.StartsWith("Bank", StringComparison.Ordinal)));
+            }
+            horizonLines.Add($"Heading scale: {string.Join(", ", horizon.Select(t => t.Text.Trim()))}, {horizon[0].ColourName}");
+        }
         Column("autothrust", 0, 520);
         Column("vertical", 520, 760);
         Column("lateral", 760, 1100);
         Column("engagement", 1100, float.MaxValue);
-        // The horizon's heading labels first: turned with the bank they can fall in any column, but unturned (their local place) they
-        // stand on one row, 640 px apart, one after the other. The heading reads off that row at the boresight, the bank is the row's
-        // turn. The pitch is not read: its zero on 2.0.0 is not measured (one stand capture fixes no scale), so no guess is said.
-        List<string>? horizonLines = null;
-        double? bank = null;
-        if (HudHorizon(capture.Texts) is { } horizon)
-        {
-            used.UnionWith(cells.Where(c => horizon.Any(t => t.Text.Trim() == c.Text && t.X == c.X && t.Y == c.Y)));
-            var near = horizon.OrderBy(t => Math.Abs(t.LocalX - HudBoresightX)).First();
-            int degrees = (int)Math.Round(HeadingLabel(near) * 10 + (HudBoresightX - near.LocalX) / HudHeadingPxPerDegree, MidpointRounding.AwayFromZero);
-            var (first, last) = (horizon[0], horizon[^1]);
-            double turn = Math.Atan2(last.Y - first.Y, last.X - first.X) - Math.Atan2(last.LocalY - first.LocalY, last.LocalX - first.LocalX);
-            bank = turn * 180 / Math.PI;
-            horizonLines = new List<string> { string.Create(CultureInfo.InvariantCulture, $"Heading: {(degrees % 360 + 360) % 360:000}, {near.ColourName}") };
-            horizonLines.AddRange(A350Pfd.Attitude(0, turn * 180 / Math.PI).Where(l => l.StartsWith("Bank", StringComparison.Ordinal)));
-            horizonLines.Add($"Heading scale: {string.Join(", ", horizon.Select(t => t.Text.Trim()))}, {first.ColourName}");
-        }
-        // The pitch ladder's labels, each drawn twice, either side of the boresight (2.0.0 on the stand: "-5" and "-10" at x 550 and
-        // 1052, half transparent): its scale, top to bottom, as drawn.
-        var ladder = cells.Where(c => !used.Contains(c) && int.TryParse(c.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)
-                && cells.Any(m => m != c && m.Text == c.Text && Math.Abs(m.Y - c.Y) < 1 && Math.Abs((m.X + c.X) / 2 - HudBoresightX) <= 10))
-            .ToList();
-        if (ladder.Count > 0)
-            used.UnionWith(ladder);
-        string? pitchScale = ladder.Count == 0 ? null
-            : $"Pitch scale: {string.Join(", ", ladder.OrderBy(c => c.Y).Select(c => c.Text).Distinct())}, {ladder[0].Colour}";
         void Named(string name, Func<DrawnCell, bool> which, string separator = " ")
         {
             var found = cells.Where(c => !used.Contains(c) && which(c)).OrderBy(c => c.X).ToList();
@@ -944,9 +947,19 @@ public static class A350GroundDisplays
 
     private static int HeadingLabel(DrawnText t) => int.Parse(t.Text.Trim(), CultureInfo.InvariantCulture);
 
+    /// <summary>Whether a text is one of the pitch ladder's labels: five degrees a step, half transparent, unturned (its local place) at x
+    /// 550 or 1052, whatever the bank turns them to. All 922 labels of the HUD's 200 recordings of 2026-12-24 and nothing else there.</summary>
+    private static bool IsHudLadderLabel(DrawnText t) =>
+        !t.Clipped && (Math.Abs(t.LocalX - 550) <= 0.5f || Math.Abs(t.LocalX - 1052) <= 0.5f) && t.Colour?.A is > 0.4f and < 0.6f
+        && int.TryParse(t.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int degrees) && degrees % 5 == 0;
+
+    /// <summary>The heading labels' row under the horizon, and the ladder's scale: 64 px a degree, so "-5" stands 320 px under the horizon.</summary>
+    private const float HudHeadingRowUnderHorizon = 29;
+
     /// <summary>The horizon's heading labels: the longest run of two-digit numbers on one unturned row (local y within 2 px), each
-    /// 640 px after the one before (local x) and the next ten degrees; null with fewer than two.</summary>
-    internal static List<DrawnText>? HudHorizon(IEnumerable<DrawnText> texts)
+    /// 640 px after the one before (local x) and the next ten degrees. One alone (the others off the glass) is a heading label where the
+    /// ladder proves it, on the row 29 px under the horizon its labels give; else null.</summary>
+    internal static List<DrawnText>? HudHorizon(IEnumerable<DrawnText> texts, IReadOnlyList<DrawnText> ladder)
     {
         var two = texts.Where(t => !t.Clipped && t.Text.Trim() is { Length: 2 } s && s.All(char.IsDigit)).ToList();
         List<DrawnText>? best = null;
@@ -959,6 +972,12 @@ public static class A350GroundDisplays
                     chain.Add(t);
             if (chain.Count >= 2 && (best == null || chain.Count > best.Count))
                 best = chain;
+        }
+        if (best == null && ladder.FirstOrDefault() is { } step)
+        {
+            float row = step.LocalY + int.Parse(step.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) * HudHeadingPxPerDegree
+                + HudHeadingRowUnderHorizon;
+            if (two.Where(t => Math.Abs(t.LocalY - row) <= 2).ToList() is { Count: 1 } one) best = one;
         }
         return best;
     }
