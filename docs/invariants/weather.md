@@ -85,7 +85,7 @@ Split from WX-11 on 2026-10-09: one mechanism per ID.
 
 Measured on 2026-12-23 and 24 (UAE8MK out of Dubai, ActiveSky live): "Decoded weather at OMAB" five times in eight minutes and "OMAH" four times in seven, word for word the same. `DetectRefresh` compares the METAR at the aircraft's position, which ActiveSky computes anew as the aircraft moves, while `BuildAnnouncement` reads the closest station's. The baseline still advances on an unsaid refresh, and the pilot's announcement interval counts only what was said.
 
-At the main menu and while a flight loads (`FlightRuns`, `SimConnectManager.FlightRunning`) the position is the menu's own, and stations nobody flies to were read (DGTK, KNGZ). The ActiveSky mode change still speaks there.
+At the main menu and while a flight loads (`FlightRuns`, `SimConnectManager.FlightRunning`) the position is the menu's own, and stations nobody flies to were read (DGTK, KNGZ). The ActiveSky mode change still speaks there. MSFS 2024 keeps "Sim" at 1 at its main menu, so a report may still be read there; while a flight loads it is 0.
 
 ## WX-17
 
