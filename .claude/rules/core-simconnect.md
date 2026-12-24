@@ -26,6 +26,8 @@ paths:
   - "tests/MSFSBlindAssist.Tests/**/*FrameRateMeter*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*GpuCounterInstance*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*SimStateTracker*.cs"
+  - "MSFSBlindAssist/Services/GroundStateGate.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*GroundStateGate*.cs"
 ---
 # Core SimConnect and MainForm rules
 
@@ -37,5 +39,5 @@ Loaded when Claude reads matching code. Background: docs/architecture.md. Full t
 - [SIM-16] The per-event "is this var in any panel display" gate must use the cached `GetDisplayVarNamesCached()` HashSet — never call a def's `GetPanelDisplayVariables()` per SimVar event; it rebuilds its whole dictionary every call. Full: docs/invariants/core-simconnect.md#sim-16
 - [SIM-20] Never add a `SimConnectManager.SendEvent` caller off the UI thread (`Task.Run`, a pool timer, after `ConfigureAwait(false)`): it maps each new event name into the unlocked `eventIds` Dictionary, bumping a non-atomic `nextEventId`. Marshal first, or `await` the delay on the UI thread. The FBW A320's `DeferReadback` sends are a known race. Full: docs/invariants/core-simconnect.md#sim-20
 - [SIM-21] Pause announcements read Pause_EX1 bit by bit (`SimStateTracker`): 8 is the Esc menu pause, 4 active pause. Never speak the full-pause bit 1, which MSFS 2024 raises on its own while loading and after entering the cockpit; speak nothing while the "Sim" event says no flight runs; seed silently on every connection. Full: docs/invariants/core-simconnect.md#sim-21
-- [SIM-22] Whether a flight runs (`FlightRunning`) is the "Sim" event AND `CAMERA STATE` (`SimStateTracker.IsMenuCamera`), never "Sim" alone: MSFS 2024 keeps "Sim" at 1 and the last aircraft's title at its main menu and world map, and the position there is no flight's. Speech on a timer or from the position asks it first; a key still answers. Full: docs/invariants/core-simconnect.md#sim-22
+- [SIM-22] Whether a flight runs (`FlightRunning`) is the "Sim" event AND `CAMERA STATE` (`SimStateTracker.IsMenuCamera`), never "Sim" alone: MSFS 2024 keeps "Sim" at 1 and the last aircraft's title at its main menu and world map. Speech on a timer or from the position asks it first, a key answers; `SIM_ON_GROUND` goes through `GroundStateGate`. Full: docs/invariants/core-simconnect.md#sim-22
 - [SIM-23] The aircraft's title, ATC model and wing span are taken again when another aircraft loads (`SimConnectManager.TryAnnounceConnection`, `TakeIdentity`: silent, never the connect pipeline), and asked for once more as its flight begins; never drop the answers because the connection is complete: stands and docking then went by the old aircraft. Full: docs/invariants/core-simconnect.md#sim-23

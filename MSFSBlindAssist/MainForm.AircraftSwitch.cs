@@ -400,6 +400,7 @@ public partial class MainForm
 
             // Stop event batching timer and clear queue
             eventBatchTimer?.Stop();
+            _groundStateGate.Reset();
 
             // Stop nearest city announcement timer
             nearestCityAnnouncementTimer?.Stop();

@@ -106,6 +106,29 @@ public class NoFlightAnnouncementsTests
         Assert.Contains("if (!simConnectManager.FlightRunning) return;", Member(source, "private void OnUniversalAircraftPosition("));
     }
 
+    // "Airborne", heard as an aircraft was chosen on Free Flight's page (2026-12-24). Every consumer of the change sits behind
+    // the gate: the definitions, hand fly's hand-over, the landing rate, the go-around check, the landing exit.
+    [Fact]
+    public void The_ground_state_is_taken_from_a_flight_only()
+    {
+        string source = MainForm("Announcers");
+        string update = Member(source, "private void OnSimVarUpdated(");
+        int gate = update.IndexOf("!_groundStateGate.Accept(", StringComparison.Ordinal);
+        Assert.InRange(gate, 0, update.IndexOf("HandleSpecialAnnouncements(e)", StringComparison.Ordinal));
+        Assert.InRange(gate, 0, update.IndexOf("currentAircraft.ProcessSimVarUpdate(", StringComparison.Ordinal));
+        Assert.Contains("BeginFlightGroundState();", Member(source, "private void ProcessEventBatch("));
+        // The state a flight begins with is no take-off and no landing.
+        Assert.Contains("bool justTouchedDown = onGround && !_lastOnGround && !_flightBegins;", source);
+        Assert.Contains("bool justLiftedOff = !onGround && _lastOnGround && !_flightBegins;", source);
+        Assert.Contains("_groundStateGate.Reset();", MainForm("AircraftSwitch"));
+    }
+
+    // The First Officer's flight phases and automatic flaps, gear and belts follow the polled position.
+    [Fact]
+    public void The_first_officer_does_not_follow_the_menus_aircraft() =>
+        Assert.Matches(@"OnAircraftPositionReceived\(object\? sender, SimConnectManager\.AircraftPosition pos\)\s*\{[^}]*if \(!_simConnect\.FlightRunning\) return;",
+            Source("Forms", "FirstOfficer", "FirstOfficerForm.cs"));
+
     // Their memory search gives up after two minutes and says "unavailable".
     [Theory]
     [InlineData("Pfd")]

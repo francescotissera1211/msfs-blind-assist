@@ -162,6 +162,8 @@ public partial class MainForm
         // transitions, so announcing them would spam the user on every launch.
         if (e.IsInitialSnapshot)
         {
+            if (e.VarName == "SIM_ON_GROUND")
+                _groundStateGate.Seen(e.Value >= 0.5, simConnectManager.FlightRunning, Environment.TickCount64);
             UpdateControlFromSimVar(e.VarName, e.Value);
             // Also mirror to displayValues so panel display textboxes have
             // the right initial content when first rendered.
@@ -172,6 +174,13 @@ public partial class MainForm
             }
             return;
         }
+
+        // The ground state is a flight's own or nobody's ([SIM-22]): the aircraft at the main menu neither takes off nor
+        // lands, for the call-out below or for anything that follows the change.
+        if (e.VarName == "SIM_ON_GROUND" && !_flightBegins
+            && !_groundStateGate.Accept(e.Value >= 0.5, simConnectManager.GetCachedVariableValue("GROUND_VELOCITY"),
+                simConnectManager.FlightRunning, Environment.TickCount64))
+            return;
 
         // FBW A380 engine-mode-selector watchdog: the cockpit ENG START knob only fans
         // ignition to engines 1+2 on builds whose template defaults ENGINE_COUNT=2 (the
@@ -487,6 +496,32 @@ public partial class MainForm
         }
     }
 
+    /// <summary>The ground state a flight begins with, once it has settled (<see cref="Services.GroundStateGate"/>): handed
+    /// to everything that follows it, but as no take-off and no landing. "Airborne" is said for a flight that begins in the
+    /// air; "On ground" is not.</summary>
+    private void BeginFlightGroundState()
+    {
+        const string key = "SIM_ON_GROUND";
+        if (!_groundStateGate.IsDue(simConnectManager.FlightRunning, Environment.TickCount64)
+            || simConnectManager.GetCachedVariableValue(key) is not double value
+            || !currentAircraft.GetVariables().TryGetValue(key, out var definition))
+            return;
+
+        bool say = _groundStateGate.Begin(value >= 0.5);
+        simVarMonitor.SetBaseline(key, say ? 1 - value : value);
+        _flightBegins = true;
+        try
+        {
+            OnSimVarUpdated(this, new SimVarUpdateEventArgs
+            {
+                VarName = key,
+                Value = value,
+                Description = simConnectManager.FormatVariableValue(key, definition, value),
+            });
+        }
+        finally { _flightBegins = false; }
+    }
+
     /// <summary>
     /// CONSUMER: Process batched events from the queue on UI thread.
     /// Called by eventBatchTimer every EVENT_BATCH_INTERVAL_MS (~33ms).
@@ -494,6 +529,8 @@ public partial class MainForm
     /// </summary>
     private void ProcessEventBatch(object? sender, EventArgs e)
     {
+        BeginFlightGroundState();
+
         int processedCount = 0;
         int batchStartQueueSize = queuedEventCount;
 
@@ -778,8 +815,8 @@ public partial class MainForm
         if (e.VarName == "SIM_ON_GROUND")
         {
             bool onGround = e.Value >= 0.5;
-            bool justTouchedDown = onGround && !_lastOnGround;
-            bool justLiftedOff = !onGround && _lastOnGround;
+            bool justTouchedDown = onGround && !_lastOnGround && !_flightBegins;
+            bool justLiftedOff = !onGround && _lastOnGround && !_flightBegins;
             _lastOnGround = onGround;
             // Mirror to SimConnectManager so other components (LandingExitForm,
             // etc.) that have a SimConnectManager reference can read the latest
@@ -2646,8 +2683,9 @@ public partial class MainForm
             _ = CheckRouteAdvisoriesAsync();
     }
 
-    /// <summary>What the weather announcements compare with: forgotten on a connection and while no flight runs, so
-    /// the first check of a flight is silent.</summary>
+    /// <summary>What the weather announcements compare with: forgotten on a connection and while no flight runs, so the first
+    /// check of a flight says no change in cloud, visibility, rain or ice. The SIGMETs, pilot reports and route advisories
+    /// near the aircraft are said in it: they are news at a new departure.</summary>
     private void ResetWeatherBaselines()
     {
         _prevPrecipState = -1;
