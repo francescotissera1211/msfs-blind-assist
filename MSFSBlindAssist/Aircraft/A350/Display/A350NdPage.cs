@@ -47,11 +47,11 @@ public static class A350NdPage
     }
 
     /// <summary>The map's marks by their sprites in the ND's 930 by 400 atlas (its image number differs per session), as MapMarkerLayer
-    /// draws them. 2.0.0 moved the cross within the atlas (149,11 to 712,101; v2_nd_mapdata_cross) and kept its size; where it moved the
-    /// flag no capture shows yet, so the flag goes by its size alone, which nothing else drawn from that atlas has.</summary>
-    private static readonly (string Name, (float X, float Y)? Atlas, float W, float H)[] Marks =
+    /// draws them. 2.0.0 moved the cross within the atlas (149,11 to 712,101; v2_nd_mapdata_cross) and kept its size; its flag stands at
+    /// 679,100 (v2_nd_cross_flag).</summary>
+    private static readonly (string Name, (float X, float Y) Atlas, float W, float H)[] Marks =
     {
-        ("Flag", null, 18, 26), ("Cross", (712, 101), 23, 23),
+        ("Flag", (679, 100), 18, 26), ("Cross", (712, 101), 23, 23),
     };
 
     private const float MarkAtlasW = 930, MarkAtlasH = 400;
@@ -63,7 +63,7 @@ public static class A350NdPage
         if (s.Image <= 1 || s.PatternW != MarkAtlasW || s.PatternH != MarkAtlasH) return null;
         foreach (var (name, atlas, w, h) in Marks)
             if (Near(s.X1 - s.X0, w) && Near(s.Y1 - s.Y0, h)
-                && (atlas is not { } at || Near(s.X0 - s.PatternX, at.X) && Near(s.Y0 - s.PatternY, at.Y)))
+                && Near(s.X0 - s.PatternX, atlas.X) && Near(s.Y0 - s.PatternY, atlas.Y))
                 return name;
         return null;
     }
@@ -189,9 +189,12 @@ public static class A350NdPage
             var el = capture.Elements[e];
             if (!Mine(el.X) || el.RectW <= 0 || el.RectH <= 0) continue;
             var c = new Control(el.Class, el.X, el.Y, el.RectW, el.RectH) { Index = e };
-            int end = e + 1 < capture.Elements.Count ? capture.Elements[e + 1].TextStart : el.TextStart;
+            // The draw's last control has no next one to end its texts: of what follows it, what stands in its box (a point's menu is
+            // drawn last, its last item the draw's last control: OMDB, 2026-12-25).
+            bool last = e + 1 == capture.Elements.Count;
+            int end = last ? texts.Count : capture.Elements[e + 1].TextStart;
             for (int i = Math.Max(0, el.TextStart); i < end && i < texts.Count; i++)
-                if (Plain(texts[i])) c.Own.Add(texts[i]);
+                if (Plain(texts[i]) && (!last || c.Holds(texts[i]))) c.Own.Add(texts[i]);
             controls.Add(c);
         }
 
@@ -239,15 +242,17 @@ public static class A350NdPage
             lines.Add((c.Y, c.X, new MfdLine("option", c.Own[0].ColourName == "cyan" ? $"{Words(c.Own)}, selected" : Words(c.Own), c.Cx, c.Cy)));
         }
 
-        // The title a waypoint's menu has above its items: its name, just above the first, its colour the waypoint's.
-        if (menu.Count > 0 && tabs.Count == 0 && controls.FirstOrDefault(c => c.Class == "DropdownButtonUI" && c.Own.Any(c.Holds)) is { } first)
+        // The title a point's menu has above its items: its name, just above the first, its colour the waypoint's. With the function panel
+        // open it is the point's own button's text (NDButton), never a text of the panel's over its list.
+        if (menu.Count > 0 && controls.FirstOrDefault(c => c.Class == "DropdownButtonUI" && c.Own.Any(c.Holds)) is { } first)
         {
             var title = nd.Where(t => Plain(t) && !taken.Contains(t))
-                .FirstOrDefault(t => t.X >= first.X - 8 && t.X <= first.X + first.W && first.Y - t.Y is >= 0 and <= 30);
+                .FirstOrDefault(t => t.X >= first.X - 8 && t.X <= first.X + first.W && first.Y - t.Y is >= 0 and <= 30
+                    && (tabs.Count == 0 || controls.Any(c => c.Class == "NDButton" && c.Own.Contains(t))));
             if (title != null)
             {
                 taken.Add(title);
-                menu.Insert(0, new MfdLine("text", $"{Word(title.Text)}, {title.ColourName}", -1, -1));
+                menu.Insert(0, new MfdLine("text", $"{MenuOf}{Word(title.Text)}, {title.ColourName}", -1, -1));
             }
         }
 
@@ -443,13 +448,85 @@ public static class A350NdPage
         row.Count == next.Count && row.All(c => c.Colour == "white") && next.All(c => c.Colour != "white")
         && row.Zip(next).All(p => p.Second.Y - p.First.Y <= HeadingDrop && Math.Abs(p.Second.X - p.First.X) <= HeadingReach);
 
-    /// <summary>Where the selection goes as the page changes, null to leave it: a menu just opened to its first item, an erase dialog to
-    /// its question, where a sighted pilot looks. One just closed under the pilot (<paramref name="on"/>, their line in
+    /// <summary>What a point's menu begins with, its name after it: which point DIR TO or DELETE takes.</summary>
+    private const string MenuOf = "Menu of ";
+
+    /// <summary>The window's own last row of a menu on the map, which closes it without choosing.</summary>
+    public const string CloseMenu = "Close menu";
+
+    /// <summary>The kind of the <see cref="CloseMenu"/> row.</summary>
+    public const string CloseKind = "close";
+
+    /// <summary>The lines with <see cref="CloseMenu"/> after a menu on the map. The function panel's list gets none: the list button that
+    /// opened it closes it.</summary>
+    public static IReadOnlyList<MfdLine> WithClose(IReadOnlyList<MfdLine> lines)
+    {
+        if (!MenuOnMap(lines)) return lines;
+        var o = lines.ToList();
+        o.Insert(o.FindLastIndex(IsMenu) + 1, new MfdLine(CloseKind, CloseMenu, -1, -1));
+        return o;
+    }
+
+    /// <summary>Whether a menu is open on the map: a list of the function panel hangs under its field, in line with it.</summary>
+    public static bool MenuOnMap(IReadOnlyList<MfdLine> lines) =>
+        First(lines, IsMenu) is >= 0 and var item && !lines.Any(l => IsFieldOver(l, lines[item]));
+
+    private static bool IsFieldOver(MfdLine l, MfdLine item) => l.Kind == "field" && Math.Abs(l.ClickX - item.ClickX) < 2 && l.ClickY < item.ClickY;
+
+    /// <summary>Where a click closes a menu on the map, best first: beside the menu, clear of every name and of the aircraft, whose clicks
+    /// open a menu of their own, and above an open function panel, whose clicks leave the menu open (live 2026-11-21). With the panel
+    /// closed 300,860 comes first, below the airport map, where no menu opens.</summary>
+    public static IReadOnlyList<(float X, float Y)> PointsBesideMenu(A350DrawCapture capture)
+    {
+        const float around = 30, step = 40, top = 140, bottom = 700;
+        // The items' boxes, and the button of the point whose menu it is: a click there works its menu, too.
+        var boxes = capture.Elements.Where(e => e.Class is "DropdownButtonUI" or "NDButton" && e.X is >= 0 and < NdWidth && e.Y is >= 0 and < 1000 && e.RectW > 0 && e.RectH > 0).ToList();
+        if (boxes.Count == 0) return Array.Empty<(float, float)>();
+        float x0 = boxes.Min(e => e.X) - around, x1 = boxes.Max(e => e.X + e.RectW) + around;
+        float y0 = boxes.Min(e => e.Y) - around, y1 = boxes.Max(e => e.Y + e.RectH) + around;
+        bool Outside(float x, float y) => x < x0 || x > x1 || y < y0 || y > y1;
+
+        var busy = capture.Texts.Where(t => !string.IsNullOrWhiteSpace(t.Text) && A350DrawLayout.NdScreen.Contains(t.X, t.Y)).Select(t => (t.X, t.Y))
+            .Append((MapCentreX, ArcCentreY)).Append((MapCentreX, RoseCentreY)).ToList();
+        float Room(float x, float y) => busy.Min(b => MathF.Sqrt(MathF.Pow(b.Item1 - x, 2) + MathF.Pow(b.Item2 - y, 2)));
+
+        var points = new List<(float X, float Y)>();
+        for (float y = top; y <= bottom; y += step)
+            for (float x = step; x < NdWidth; x += step)
+                if (Outside(x, y)) points.Add((x, y));
+        var o = points.OrderByDescending(p => Room(p.X, p.Y)).ToList();
+        if (!Read(capture).Any(l => l.Kind == "tab") && Outside(300, 860)) o.Insert(0, (300, 860));
+        return o;
+    }
+
+    /// <summary>How far a menu moves between two readings and is still the same one: the map moves under the aircraft.</summary>
+    private const float SameMenuPixels = 40;
+
+    /// <summary>Whether <paramref name="now"/> shows a menu that <paramref name="before"/> did not: none was open, or another one, by its
+    /// name, its items or its place. An item turned grey is the same menu's, and so is what a list of the function panel is turned to.</summary>
+    private static bool AnotherMenu(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now)
+    {
+        var a = before.Where(IsMenu).ToList();
+        var b = now.Where(IsMenu).ToList();
+        if (b.Count == 0 || a.Count == 0) return b.Count > 0;
+        if (MenuOnMap(before) != MenuOnMap(now)) return true;
+        if (!MenuOnMap(now)) return false;
+        return Name(before) != Name(now) || !a.Select(Item).SequenceEqual(b.Select(Item))
+            || Math.Abs(a[0].ClickX - b[0].ClickX) > SameMenuPixels || Math.Abs(a[0].ClickY - b[0].ClickY) > SameMenuPixels;
+
+        static string? Name(IReadOnlyList<MfdLine> lines) => lines.FirstOrDefault(IsMenuName)?.Spoken;
+        static string Item(MfdLine l) => l.Spoken.Split(", ")[0];
+    }
+
+    private static bool IsMenuName(MfdLine l) => l.Kind == "text" && l.Spoken.StartsWith(MenuOf, StringComparison.Ordinal);
+
+    /// <summary>Where the selection goes as the page changes, null to leave it: a menu that comes, the first or another, to its name or
+    /// first item, an erase dialog to its question, where a sighted pilot looks. One just closed under the pilot (<paramref name="on"/>, their line in
     /// <paramref name="before"/>): from the function panel's list its field, which shows the pick; else the line it was opened from
     /// (<paramref name="openedFrom"/>), or its nearest neighbour still there.</summary>
     public static int? SelectionFor(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on = null, A350LinePlace? openedFrom = null)
     {
-        if (First(now, IsMenu) is >= 0 and var menu && First(before, IsMenu) < 0) return menu;
+        if (AnotherMenu(before, now) && First(now, IsMenu) is var menu) return menu > 0 && IsMenuName(now[menu - 1]) ? menu - 1 : menu;
         if (First(now, IsDialog) is >= 0 and var dialog && First(before, IsDialog) < 0) return dialog;
         if (IsOver(now) || !IsOver(before) || on is not int i || i < 0 || i >= before.Count || now.Any(l => A350LinePlace.Same(before[i], l)))
             return null;
@@ -459,13 +536,15 @@ public static class A350NdPage
             return shows;
         return openedFrom?.In(now);
 
-        bool IsField(MfdLine l) => l.Kind == "field" && Math.Abs(l.ClickX - before[item].ClickX) < 2 && l.ClickY < before[item].ClickY;
+        bool IsField(MfdLine l) => IsFieldOver(l, before[item]);
     }
 
     /// <summary>The line a menu or an erase dialog was opened from, kept while either is shown (the dialog follows the menu);
-    /// <paramref name="kept"/> is the one kept so far. Null with neither shown.</summary>
+    /// <paramref name="kept"/> is the one kept so far, until another menu is opened from a line of the page. Null with neither shown.</summary>
     public static A350LinePlace? OpenedFrom(A350LinePlace? kept, IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
-        !IsOver(now) ? null : IsOver(before) ? kept : A350LinePlace.Of(before, on);
+        !IsOver(now) ? null
+        : IsOver(before) && !(AnotherMenu(before, now) && on is int i && i >= 0 && i < before.Count && before[i].ClickX >= 0 && !IsMenu(before[i])) ? kept
+        : A350LinePlace.Of(before, on);
 
     private static bool IsMenu(MfdLine l) => l.Kind == "menu";
     private static bool IsDialog(MfdLine l) => l.Kind == "text" && l.Spoken.StartsWith("ERASE ALL ", StringComparison.Ordinal);

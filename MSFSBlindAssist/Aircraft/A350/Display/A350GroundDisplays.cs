@@ -73,7 +73,7 @@ public static class A350GroundDisplays
         {
             var el = capture.Elements[e];
             if (el.RectW <= 0 || el.RectH <= 0) continue;
-            int end = e + 1 < capture.Elements.Count ? capture.Elements[e + 1].TextStart : el.TextStart;
+            int end = e + 1 < capture.Elements.Count ? capture.Elements[e + 1].TextStart : drawn.Count;
             for (int i = Math.Max(0, el.TextStart); i < end && i < drawn.Count; i++)
                 if (drawn[i].X >= el.X && drawn[i].X <= el.X + el.RectW && drawn[i].Y >= el.Y && drawn[i].Y <= el.Y + el.RectH)
                     owned.Add(i);

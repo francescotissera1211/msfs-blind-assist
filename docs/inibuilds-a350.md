@@ -131,6 +131,10 @@ Picking from the function panel's list puts the selection on the field it belong
 erase dialog puts it back on the line it was opened from, or the nearest one left (`A350NdPage.SelectionFor`,
 `A350LinePlace`). The MFD window does the same with a question of the aircraft's (`A350MfdPage.QuestionJustClosed`).
 
+A point's menu starts with its name ("Menu of OMDB30R, green"), and a menu that comes takes the selection, a second one too. The
+menu is drawn last, so its last item is the draw's last control: its texts run to the end of the draw, those in its box. "Close menu",
+the window's own last row, clicks beside the menu until it is gone ([A350-62]).
+
 The function panel's rows read as names with their values (`A350NdPage.PanelRow`): "RWY 34L TORA: 4250 M, green"; with
 nothing entered on LANDING, "RWY: none, green; ROW LDG DIST: none, green". STATUS's headings each read
 with the value drawn under it (`IsHeadings`).
