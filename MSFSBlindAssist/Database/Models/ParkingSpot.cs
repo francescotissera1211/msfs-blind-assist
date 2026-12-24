@@ -51,6 +51,12 @@ public class ParkingSpot
     public double? GateDistanceThreshold { get; set; }
 
     /// <summary>
+    /// The group a GSX <c>.py</c> profile lists this stand in ("GATE_E", "E_PARKING", "PARKING"), from the
+    /// <c>.ini</c> section <see cref="StopLatitude"/> came from ([DCK-47]). Null without such a section.
+    /// </summary>
+    public string? GsxParkingGroup { get; set; }
+
+    /// <summary>
     /// GSX's own identifier for this stand — the raw <c>uiGateName</c> value from
     /// <c>handlerData.airport.parkings</c> (Remote API), carried verbatim by
     /// <c>GsxRemoteParkingReader</c> alongside the parsed <see cref="Name"/>/<see cref="Number"/>/

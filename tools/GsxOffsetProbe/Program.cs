@@ -62,18 +62,18 @@ AssertNear(off66.LateralMetres, 0.0, 0.01, "EDDF 66 B77W lateral == 0 m");
 if (Directory.Exists(gsxDir))
 {
     var resolver = new GsxStopOffsetResolver();
-    var rOff = resolver.Resolve("EDDF", 66, "", b77w);
+    var rOff = resolver.Resolve("EDDF", "GATE_A", "A", 66, "", b77w);
     AssertNear(rOff.LongitudinalMetres, 5.3, 0.01, "RESOLVER EDDF 66 B77W == 5.3 m (locator+parse+eval)");
 
     // Suffix DOES change the function: A66A -> customOffsetA54586266A, whose table has NO 777
     // entry (only A220/A320-family/Embraer + a 737 sub-table), so the 777 correctly falls to the
     // base 0. This is the live-verified case: the pilot picked A66A and GSX applies 0 to the 777.
-    var rOffA = resolver.Resolve("EDDF", 66, "A", b77w);
+    var rOffA = resolver.Resolve("EDDF", "GATE_A", "A", 66, "A", b77w);
     AssertNear(rOffA.LongitudinalMetres, 0.0, 0.01, "RESOLVER EDDF 66A B77W == 0 m (no 777 entry -> base)");
     // Proof the A66A function is actually evaluated (not a parse miss): an A320 DOES get its
     // generic-table value of -2.5 m at A66A. If this were a parse failure both would read 0.
     GsxAircraftIdMap.TryResolve("A320", 34.1, out var a320b);
-    var rOffA320 = resolver.Resolve("EDDF", 66, "A", a320b);
+    var rOffA320 = resolver.Resolve("EDDF", "GATE_A", "A", 66, "A", a320b);
     AssertNear(rOffA320.LongitudinalMetres, -2.5, 0.01, "RESOLVER EDDF 66A A320 == -2.5 m (generic[320], proves eval)");
 }
 
@@ -123,10 +123,10 @@ Console.WriteLine("== Universal aircraft-id derivation (no hardcoding) ==");
 GsxAircraftIdMap.TryResolve("B77W", 0, out var dB77W);
 Assert(dB77W.IdMajor == 777 && dB77W.IdMinor == 300, $"B77W derives 777/300 (got {dB77W.IdMajor}/{dB77W.IdMinor})");
 
-// A359 widebody: idMajor 350, idMinor 900-ish family (exception pins 1000 for GSX; assert >=900).
+// A359: idMinor 900, as GSX itself logs it (the A350-1000 is 1000).
 GsxAircraftIdMap.TryResolve("A359", 64.75, out var dA359);
 Assert(dA359.IdMajor == 350, $"A359 -> idMajor 350 (got {dA359.IdMajor})");
-Assert(dA359.IdMinor >= 900, $"A359 -> idMinor >= 900 (got {dA359.IdMinor})");
+Assert(dA359.IdMinor == 900, $"A359 -> idMinor 900 (got {dA359.IdMinor})");
 
 // Invented B79X: never-seen, but the B7X family pattern must derive idMajor 797 (707+9*10).
 Assert(GsxAircraftIdMap.TryDeriveFromIcao("B79X", out int b79xMajor, out _), "B79X derives (family pattern)");

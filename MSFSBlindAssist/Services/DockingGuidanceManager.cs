@@ -98,7 +98,9 @@ public sealed class DockingGuidanceManager : IDisposable
     // variable that decides whether the squaring turn can be finished before the stop,
     // and it is the one a blind pilot cannot poll mid-turn — both hands are busy.
     private readonly DockingSpeedCallout _speedCallout = new();
-    private GsxOffset _stopOffset = GsxOffset.Zero; // GSX .py per-aircraft stop offset (metres); Zero = base navdata stop
+    private GsxOffset _stopOffset = GsxOffset.Zero; // GSX .py per-aircraft stop offset (metres); Zero = the stop position itself
+    private double? _nosewheelMetres;  // nosewheel ahead of the datum; null = not known
+    private bool _nosewheelUnknown;    // the current stop was resolved without it (spoken at engage)
     // Cue 2: GSX gatedistancethreshold override for engage range (null = use DockingGeometry.EngageRangeMetres).
     // Clamped to [20, 70] m when non-null. Set from the .ini gate's gatedistancethreshold field.
     private double? _engageRangeOverrideMetres;
@@ -212,6 +214,12 @@ public sealed class DockingGuidanceManager : IDisposable
     public void SetDoorSide(string side) { lock (_lock) { _doorSide = side ?? ""; } }
 
     /// <summary>
+    /// How far the nosewheel stands ahead of the aircraft datum (<see cref="GsxNosewheel"/>), or null when
+    /// not known: docking then guides to the parking position and says so.
+    /// </summary>
+    public void SetNosewheelDistance(double? metres) { lock (_lock) { _nosewheelMetres = metres; } }
+
+    /// <summary>
     /// GSX per-aircraft stop offset (metres) from the destination gate's <c>.py</c> profile —
     /// <c>LongitudinalMetres</c> forward along the gate stop heading, <c>LateralMetres</c>
     /// perpendicular (right = +). Shifts the stop TARGET so the park ends where GSX's VDGS
@@ -266,60 +274,26 @@ public sealed class DockingGuidanceManager : IDisposable
                     return;
                 }
 
-                // NOTE: for navdata-only gates that have no GSX StopLatitude, the target
-                // falls back to the parking-spot centre (Latitude/Longitude). In that case
-                // the door aligns to the parking centre rather than a real jetway stop
-                // position — a data limitation, not a bug.
-                double sLat = _gate.StopLatitude ?? _gate.Latitude;
-                double sLon = _gate.StopLongitude ?? _gate.Longitude;
-                double centerHdg = _gate.StopHeading ?? _gate.Heading;
-
-                // Apply the GSX .py per-aircraft stop offset BEFORE any distances are computed,
-                // so every cue (distM/alongM/lineup/milestones) references the shifted stop. The
-                // offset moves the stop point LongitudinalMetres along the gate stop heading and
-                // LateralMetres perpendicular (right = +). Deice areas keep Zero (datum-aligned).
-                // With GsxOffset.Zero the shift is a no-op and behaviour is identical to before.
-                if ((_stopOffset.LongitudinalMetres != 0.0 || _stopOffset.LateralMetres != 0.0)
-                    && _gate.IsDeiceArea != true)
-                    ShiftStop(ref sLat, ref sLon, centerHdg, _stopOffset);
-
-                // Occupancy-safe clamp: keep the aircraft DATUM inside GSX's static occupancy
-                // circle (radius ≈ gatedistancethreshold, centred on this_parking_pos =
-                // _gate.Latitude/Longitude) so GSX registers the aircraft as PARKED and offers
-                // arrival services + the jetway, rather than "reposition". The .py offset above
-                // can push the datum past that circle at gates whose threshold is tight relative
-                // to the stop distance (KBOS E13: datum 31.5 m > 25 m circle → reposition).
-                // Strict NO-OP for deice pads, navdata-only gates (no StopLatitude / threshold),
-                // VDGS-reliant gates whose stop sits beyond the threshold (EDDF A66), and any
-                // datum already inside its circle. See [DCK-18] and docs/gsx.md, "Developer
-                // internals" (its GSX static occupancy clamp bullet).
-                if (_gate.StopLatitude.HasValue && _gate.StopLongitude.HasValue
-                    && _gate.GateDistanceThreshold.HasValue && _gate.IsDeiceArea != true)
+                // Where the DATUM must stop: GSX's stop position is a nosewheel position, so the
+                // resolver takes the nosewheel distance off it. A stand without one, and a deice
+                // pad, keep their point. All of it is computed BEFORE any distance, so every cue
+                // (distM/alongM/lineup/milestones) speaks of the same stop.
+                DockingStop stop = DockingStopResolver.Resolve(_gate, _stopOffset, _nosewheelMetres);
+                double sLat = stop.Latitude, sLon = stop.Longitude, centerHdg = stop.HeadingTrue;
+                _nosewheelUnknown = stop.NosewheelUnknown;
+                if (stop.Clamped && !_occupancyClampLogged)
                 {
-                    bool clamped = DockingGeometry.ClampStopToOccupancy(
-                        _gate.Latitude, _gate.Longitude,
-                        _gate.StopLatitude.Value, _gate.StopLongitude.Value,
-                        centerHdg, _gate.GateDistanceThreshold.Value,
-                        ref sLat, ref sLon,
-                        out double baseStopAlong, out double desiredAlong, out double clampedAlong);
-                    if (clamped && !_occupancyClampLogged)
-                    {
-                        _occupancyClampLogged = true;
-                        LogOccupancyClamp(_gate.GateDistanceThreshold.Value,
-                            baseStopAlong, desiredAlong, clampedAlong, sLat, sLon);
-                    }
+                    _occupancyClampLogged = true;
+                    LogOccupancyClamp(_gate.GateDistanceThreshold ?? 0,
+                        stop.BaseStopAlong, stop.DesiredAlong, stop.ClampedAlong, sLat, sLon);
                 }
 
                 double distM = NavigationCalculator.CalculateDistance(lat, lon, sLat, sLon) * DockingGeometry.MetresPerNm;
                 double brg = NavigationCalculator.CalculateBearing(lat, lon, sLat, sLon);
                 double hdgErr = DockingGeometry.NormalizeDeg180(brg - centerHdg);
-                // Forward distance to the stop. The aircraft DATUM stops at the parking/stop
-                // position: the MSFS parking position (and a GSX stop position) is where the
-                // aircraft REFERENCE sits when correctly parked — the scenery jetway is placed to
-                // reach the door for THAT datum location. (An earlier build subtracted the
-                // per-aircraft gsx.cfg door offset here; that was wrong — it describes where the
-                // door is ON the airframe, not a stop offset — and parked a B777 ~26 m short.
-                // Do not reintroduce it. The door SIDE still feeds the jetway-side cue.)
+                // Forward distance from the datum to the point the DATUM must reach. The nosewheel
+                // distance is already inside that point (DockingStopResolver, [DCK-16]): never take
+                // it, or a door offset, off here as well.
                 double alongM = DockingGeometry.AlongTrackMetres(distM, hdgErr);
                 _lastAlongM = alongM;
 
@@ -442,7 +416,7 @@ public sealed class DockingGuidanceManager : IDisposable
                             // fires; the pilot creeps on and gets the overshoot "Stop." at −1 m —
                             // still a verbal closure.
                             _announcer.AnnounceImmediate(
-                                CompletionPhrase(deice, _gate?.StopLatitude != null));
+                                CompletionPhrase(deice, _gate?.StopLatitude != null && !_nosewheelUnknown));
                             _tone.Stop();      // lateral steering done — kill the pan tone
                             // Keep the SOLID hold tone (the beeper's continuous mode, which fires
                             // at alongM <= StopTolerance) for CompletedHoldToneSeconds so the
@@ -625,7 +599,10 @@ public sealed class DockingGuidanceManager : IDisposable
             string baseMsg = string.IsNullOrEmpty(vdgs)
                 ? $"Docking guidance. {dist} to stop."
                 : $"Docking guidance. {vdgs}. {dist} to stop.";
-            _announcer.AnnounceImmediate(baseMsg + steer + orientationPhrase);
+            // The stop is then only the parking position, and a VDGS display will disagree with it.
+            string nosewheel = _nosewheelUnknown
+                ? " Nosewheel distance unknown, guiding to the parking position." : "";
+            _announcer.AnnounceImmediate(baseMsg + nosewheel + steer + orientationPhrase);
         }
 
         _tone.InvertPan = SettingsManager.Current.TaxiGuidanceInvertSteeringTone;
@@ -794,12 +771,13 @@ public sealed class DockingGuidanceManager : IDisposable
                 System.Globalization.CultureInfo.InvariantCulture,
                 "state={0} gs={1:F1} dist={2:F1} along={3:F1} " +
                 "hdgErr={4:F1} lineupErr={5:F1} crossFt={6:F1} stopHdgTrue={7:F1} acHdgTrue={8:F1} " +
-                "stopOffL={9:F2} stopOffLat={10:F2} deice={11} " +
+                "stopOffL={9:F2} stopOffLat={10:F2} nosewheel={16:F2} deice={11} " +
                 "stopLat={12:F8} stopLon={13:F8} acLat={14:F8} acLon={15:F8}",
                 _state, gs, distM, alongM,
                 hdgErr, lineupErr, crossFt, stopHeadingTrue, acHdgTrue,
                 _stopOffset.LongitudinalMetres, _stopOffset.LateralMetres,
-                _gate?.IsDeiceArea == true, stopLat, stopLon, acLat, acLon));
+                _gate?.IsDeiceArea == true, stopLat, stopLon, acLat, acLon,
+                _nosewheelMetres));
         }
         catch { /* logging must never break docking */ }
     }
@@ -863,18 +841,6 @@ public sealed class DockingGuidanceManager : IDisposable
         double desiredHdg = centerHdgTrue + intercept;
         return DockingGeometry.NormalizeDeg180(desiredHdg - acHdgTrue);
     }
-
-    /// <summary>
-    /// Shifts the stop point (<paramref name="sLat"/>,<paramref name="sLon"/>) by the GSX
-    /// stop offset: <paramref name="offset"/>.LongitudinalMetres along <paramref name="stopHeadingTrue"/>
-    /// (forward-positive) and LateralMetres perpendicular (heading+90°, right-positive). Uses an
-    /// equirectangular metres→degrees conversion, which is exact enough at the ~tens-of-metres
-    /// scale of a gate offset. <c>GsxOffset.Zero</c> leaves the point unchanged.
-    /// </summary>
-    private static void ShiftStop(ref double sLat, ref double sLon, double stopHeadingTrue, GsxOffset offset)
-        => DockingGeometry.ShiftStopMetres(
-            sLat, sLon, stopHeadingTrue,
-            offset.LongitudinalMetres, offset.LateralMetres, out sLat, out sLon);
 
     private void SilenceLocked() { try { _tone.Stop(); } catch { } try { _beeper.Update(0, active: false); } catch { } }
 

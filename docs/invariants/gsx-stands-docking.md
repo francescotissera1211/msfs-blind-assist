@@ -13,9 +13,13 @@ Corrected 2026-10-08: "this codebase" became "the docking and positioning code",
 
 - GSX gate spot-position priority is `this_parking_pos` → navdata → stop position as LAST resort — the GSX stop position is a VDGS nose-stop reference, not an aircraft-datum location; using it as the spot position teleports the datum into the stand. → [gsx.md](../gsx.md)
 
+Confirmed 2026-12-24 by measurement: the stop position is where the nosewheel stops. DCK-16 has the numbers.
+
 ## DCK-4
 
 - The `.py` per-aircraft stop offset must apply to ALL non-deice gates including `.ini` gates — skipping it for `.ini` gates left every `.ini`-airport 777 parking ~5m short. → [gsx.md](../gsx.md)
+
+Corrected 2026-12-24: "with a GSX stop position" was added. The offset is counted from the stop position, so a stand that has none keeps its parking position, a datum position already. The stand's function is found by group and number (DCK-47).
 
 ## DCK-5
 
@@ -23,7 +27,15 @@ Corrected 2026-10-08: "this codebase" became "the docking and positioning code",
 
 ## DCK-16
 
-- Docking's forward distance math must stay datum-aligned — never reintroduce the per-aircraft `gsx.cfg` longitudinal door offset into the stop math; it describes door position on the airframe, not a stop offset, and parked a B777 ~26m short when subtracted. → [gsx.md](../gsx.md)
+- GSX's stop position (`parkingsystem_stopposition`, moved by the `.py` offset) is where the NOSEWHEEL stops. The simulator reports the aircraft datum, so `DockingStopResolver` puts the datum stop the nosewheel distance short of it. Never subtract the per-aircraft `gsx.cfg` door offset: it says where the door is on the airframe. A stand without a GSX stop position (the parking position is a datum position already) and a deice pad get no shift. With no nosewheel distance known, the datum never goes past the parking position, and the engage phrase says so. → [gsx.md](../gsx.md)
+
+Rewritten 2026-12-24. The rule used to say that the DATUM belongs on GSX's stop position. Measured that day on the Safedock display GSX draws, iniBuilds A350-900 at OTHH A7 (stop 17.40 m past `this_parking_pos`, offset 9.62 m, nosewheel 24.22 m): with the datum 17.40 + 9.62 - 24.22 = 2.80 m past the parking position the display read "OK 0.1"; with the datum on the old target, 22.98 m past it, "TOO FAR 20.2 mt". Three more readings agreed to 0.1 m. Two placements made by GSX agree as well: OMDB B1, A350-900, to 0.01 m, and PHNL parking 151, 777-300ER, to 0.2 m.
+
+Why the old reading looked right: a door offset had been subtracted, and a 777 then stopped about 26 m short of the old target. That was close to the correct place (a 777-300ER's nosewheel is 26.7 m ahead of its datum), but it was judged against a target one nosewheel distance too deep. The occupancy clamp (DCK-18) then hid most of the error.
+
+The distance is the LOADED aircraft's own (`GsxAirplaneProfile.GetNosewheel`), read from the files beside the aircraft.cfg the simulator names (`SimConnectManager.LoadedAircraftFile`, `LoadedAircraftFiles`): `nosegear` in its `gsx.cfg`, then the nosewheel contact point of its `flight_model.cfg`. Only an aircraft with neither goes by type: another aircraft's `gsx.cfg`, then 92 % of the published wheelbase, which errs short. Never by the reported type first: PMDG's 737-700 reports B738 and would stop about 3 m short.
+
+Not implemented, because it is known only from GSX's manual: at a gate whose profile gives it no stop function, GSX aligns the preferred door with the stop position, not the nosewheel. BA then stops up to about 2 m short of GSX's own place if `preferredexit` 1 is the first door, or 10 to 12 m short on a heavy if it is the second. The manual also says a deice pad's stop is a nosewheel position; nobody has measured one.
 
 ## DCK-26
 
@@ -36,3 +48,9 @@ Corrected 2026-10-08: "this codebase" became "the docking and positioning code",
 ## DCK-39
 
 - The Remote API does NOT publish the docking stop position (`stopPosition`/`objectPosition` are null on every parking) and exposes no method-invocation verb to compute one, so docking's stop geometry still comes from GSX's `.ini`/`.py` profile files (`GsxProfileLocator`/`GsxStopOffsetResolver`/`GsxPyOffsetEvaluator`/etc., all unchanged) — do NOT "finish the migration" by sourcing the stop from the API's `lat`/`lon`, which sit ~11.6 m from the real VDGS stop point, far outside docking's 0.3 m `StopToleranceMetres`. → [gsx.md](../gsx.md)
+
+## DCK-47
+
+- `GsxPyProfileReader` must read a GSX `.py` profile as Python would run it: whole-line comments are dropped, the last definition of a function counts, the last entry of a key counts, and a stand takes the function of its OWN group (`GATE_E : { ... }`, `E_PARKING : { ... }`, `PARKING : { ... }`), else that group's `None` entry, else no offset. The group is `ParkingSpot.GsxParkingGroup`, from the header of the `.ini` section the stop position came from, on both the file and the Remote API path. Never go by the letter alone: `[gate e 4]` and `[e parking 4]` are both concourse E, `[gate p 12]` and `[parking 12]` both P. Only a stand whose group is unknown goes by its letter: the one group there is, else the one that lists the number, else the groups without a letter, then the number alone.
+
+Added 2026-12-24. The lookup was by number alone, first entry wins: 2,094 of 9,983 stands in 84 installed profiles took another group's function (KATL A1, B1 and E1 took T1's, KSFO's E parkings the international gates'). A function commented out below a live one was read as part of it: 18 m for a 777 at Munich stands where GSX gives 0. Some profiles write the simulator's number for a group (LIMC's `14` is GATE_C, 0 to 37) or quote a stand with apostrophes (VRMM's `'3A'`). That a stand LISTED without a function inherits its group's `None` function is read from GSX's manual ("valid for all parking positions in that group, unless the parking position would further override"), not measured.

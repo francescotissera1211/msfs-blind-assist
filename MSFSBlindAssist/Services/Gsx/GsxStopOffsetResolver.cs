@@ -23,18 +23,20 @@ public sealed class GsxStopOffsetResolver
 
     /// <summary>
     /// Computes the stop offset for <paramref name="icao"/> gate <paramref name="number"/>
+    /// of the profile group <paramref name="group"/> (<c>ParkingSpot.GsxParkingGroup</c>; null: by
+    /// <paramref name="concourse"/>, the letter of <c>ParkingSpot.Name</c>)
     /// (+ optional <paramref name="suffix"/>) and aircraft <paramref name="ac"/>. Returns
     /// <see cref="GsxOffset.Zero"/> if no <c>.py</c> profile exists for the airport, the gate
     /// has no offset function, or anything else fails.
     /// </summary>
-    public GsxOffset Resolve(string? icao, int number, string? suffix, GsxAircraftId? ac)
+    public GsxOffset Resolve(string? icao, string? group, string? concourse, int number, string? suffix, GsxAircraftId? ac)
     {
         if (string.IsNullOrWhiteSpace(icao) || ac == null) return GsxOffset.Zero;
         try
         {
             var reader = GetReader(icao!);
             if (reader == null) return GsxOffset.Zero;
-            return GsxPyOffsetEvaluator.Evaluate(reader, number, suffix, ac);
+            return GsxPyOffsetEvaluator.Evaluate(reader, group, concourse, number, suffix, ac);
         }
         catch
         {

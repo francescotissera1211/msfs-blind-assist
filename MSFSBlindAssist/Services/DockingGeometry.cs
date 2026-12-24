@@ -295,12 +295,15 @@ public static class DockingGeometry
     /// distance (KBOS E13: both 25 m), so a strict <c>baseStopAlong &gt; threshold</c> test
     /// rejects exactly the gate we want to fix the moment float/coordinate noise pushes the
     /// computed gap a hair over the threshold. 1 m keeps that knife-edge on the CLAMP side
-    /// while still cleanly excluding genuinely VDGS-reliant stands (EDDF A66: gap 25.1 m vs
-    /// threshold 15 m — 10 m clear). Worst-case extra pull-short of the bar is margin + this = 3 m.
+    /// while still excluding a small aircraft at a deep stop (EDDF A66, an A320: 16.7 m vs
+    /// threshold 15 m). Worst-case extra pull-short of the bar is margin + this = 3 m.
     /// </summary>
     public const double ClampBaseStopToleranceMetres = 1.0;
 
     /// <summary>
+    /// Every point here is a DATUM point: the caller has taken the nosewheel distance off GSX's
+    /// stop position ([DCK-16]). The figures from 2026-06 below predate that and lie one nosewheel
+    /// distance too deep; with it, KBOS E13 (B772) lands about 7.6 m out and needs no clamp.
     /// Occupancy-safe clamp of the (already-.py-shifted) docking stop point so the aircraft
     /// DATUM cannot end OUTSIDE GSX's static occupancy region — a circle of radius
     /// ≈ <paramref name="gateDistanceThreshold"/> centred on this_parking_pos
@@ -316,11 +319,9 @@ public static class DockingGeometry
     /// shifted datum would land outside it. It then pulls the stop back ALONG the gate heading
     /// to (threshold − <see cref="OccupancyClampMarginMetres"/>), FLOORED AT 0 so a malformed
     /// profile with threshold &lt; margin can never park the datum behind this_parking_pos,
-    /// leaving the lateral component untouched. At gates whose stop already sits BEYOND the
-    /// threshold (e.g. EDDF A66:
-    /// threshold 15 &lt; gap 25.1) it is a strict NO-OP — those stands are accepted only via
-    /// GSX's dynamic VDGS approach-dock, and clamping would pull the datum far short of the bar
-    /// and break jetway reach. Also a NO-OP when the datum is already inside the circle, so
+    /// leaving the lateral component untouched. At gates whose base stop already sits BEYOND the
+    /// threshold it is a strict NO-OP: the profile's own stop is out there, and clamping would pull
+    /// the datum short of it. Also a NO-OP when the datum is already inside the circle, so
     /// currently-working docks are byte-identical (minimal blast radius: only datums that would
     /// otherwise land outside their circle are moved).
     /// </para>
@@ -344,7 +345,7 @@ public static class DockingGeometry
         clampedAlong  = desiredAlong;
 
         // (a) Base stop sits clearly beyond the static circle → VDGS-reliant gate; clamping
-        // would pull the datum well short of the bar (EDDF A66: gap 25.1 m, threshold 15 m).
+        // would pull the datum short of the profile's own stop.
         // The tolerance keeps the author-set-threshold-==-stop-distance knife-edge (KBOS E13:
         // both 25 m) on the CLAMP side despite float/coordinate noise. (b) Datum already inside
         // the circle → nothing to fix. Either case: no-op.
@@ -369,7 +370,7 @@ public static class DockingGeometry
     /// (<paramref name="pLat"/>,<paramref name="pLon"/>). Equirectangular, same bearing
     /// convention as <see cref="ShiftStopMetres"/> (north = cos(hdg), east = sin(hdg)).
     /// </summary>
-    private static double AlongTrackFrom(
+    public static double AlongTrackFrom(
         double originLat, double originLon, double pLat, double pLon, double headingTrueDeg)
     {
         double northM = (pLat - originLat) * MetresPerDegLat;

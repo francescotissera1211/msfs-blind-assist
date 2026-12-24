@@ -13,6 +13,8 @@ Moved 2026-10-10 from gsx-stands-docking.md (split for the rule budget).
 
 - `DockingGeometry.ClampStopToOccupancy` must never be removed or simplified to clamp on `gatedistancethreshold` unconditionally, and must clamp only the `.py`-shifted stop, never the navdata base point — it must remain a no-op for deice pads, navdata-only gates, already-inside-circle datums, and VDGS-reliant gates whose stop sits beyond the threshold. → [gsx.md](../gsx.md)
 
+Corrected 2026-12-24: the circle is about the DATUM, so the clamp is given datum points, the stop position less the nosewheel distance (DCK-16). The old target lay one nosewheel distance too deep and the clamp hid it at hundreds of gates; now it moves almost nothing: over the installed profiles, 647 stands to 1 for an A350-900 and 638 to 0 for a 777-300ER at gates with a stop function. The "VDGS-reliant" gates were mostly that same error: EDDF A66 (stop 25.1 m, threshold 15 m) puts a 777-300ER's datum 3.7 m past the parking position. The exception stays for a small aircraft at a deep stop (an A320 there: 16.7 m).
+
 Moved 2026-10-10 from gsx-stands-docking.md (split for the rule budget).
 
 ## DCK-19

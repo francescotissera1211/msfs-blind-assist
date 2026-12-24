@@ -211,6 +211,8 @@ public static class GsxStopPositionJoiner
             spot.StopLatitude = match.StopLatitude;
             spot.StopLongitude = match.StopLongitude;
             spot.StopHeading = match.StopHeading;
+            // The .py function that shifts this stop is listed under the same section's group ([DCK-47]).
+            spot.GsxParkingGroup = match.ParkingGroup.Length > 0 ? match.ParkingGroup : null;
         }
 
         // Heading recovery: only ever fills a gap GsxRemoteParkingReader left as NaN. A heading

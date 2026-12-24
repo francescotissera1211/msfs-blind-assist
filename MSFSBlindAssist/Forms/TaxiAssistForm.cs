@@ -6139,11 +6139,11 @@ public class TaxiAssistForm : Form
     /// <summary>
     /// Computes the GSX <c>.py</c> per-aircraft stop offset for <paramref name="spot"/> and
     /// feeds it to docking, so the stop moves to where GSX's VDGS would stop this airframe.
-    /// Applies to ALL non-deice gates — <c>.ini</c> gates INCLUDED: the <c>.py</c>
-    /// <c>customOffset</c> is GSX's per-aircraft adjustment layered ON TOP of the static
-    /// <c>.ini</c>/navdata base (EDDF A66: 777 = 5.3 m, A380 = 6.3 m, base = 1.65 m), so a
-    /// <c>.ini</c> stop position is NOT aircraft-exact on its own. Deice pads stay
-    /// datum-aligned (no offset). Resolves the aircraft id from SimConnect ICAO + wingspan.
+    /// Asked for at every non-deice gate: the <c>.py</c> <c>customOffset</c> is GSX's
+    /// per-aircraft adjustment, counted from the gate's stop position (EDDF A66: 777 = 5.3 m,
+    /// A380 = 6.3 m). <see cref="Services.DockingStopResolver"/> applies it, together with the
+    /// nosewheel distance, and leaves it out at a gate without a stop position to count from.
+    /// Resolves the aircraft id from SimConnect ICAO + wingspan.
     /// Any miss (no profile / unknown aircraft / parse fail) yields
     /// <see cref="Services.Gsx.GsxOffset.Zero"/> — the safe base position. Never throws.
     /// </summary>
@@ -6160,14 +6160,8 @@ public class TaxiAssistForm : Form
         bool dStopLatSet = spot?.StopLatitude != null;
         try
         {
-            // Apply for BOTH navdata/.py gates (StopLatitude == null, base = parking centre)
-            // AND .ini gates (StopLatitude set, base = the .ini gate position). The .py
-            // customOffset is GSX's PER-AIRCRAFT stop adjustment, which GSX adds on top of the
-            // static gate base regardless of source — that's why the same gate yields different
-            // offsets per airframe (EDDF A66: 777=5.3 m, A380=6.3 m, base=1.65 m). The earlier
-            // `StopLatitude == null` guard wrongly assumed the .ini base was already aircraft-
-            // exact, so at every .ini airport (EDDF, etc.) the 777 parked ~5 m short of GSX's
-            // real VDGS stop. Deice pads stay datum-aligned (no per-aircraft offset).
+            // Every non-deice gate, .ini gates included ([DCK-4]): the same gate gives each airframe
+            // its own offset, so the .ini stop position is not aircraft-exact on its own.
             if (spot != null
                 && !spot.IsDeiceArea
                 && _simConnectManager != null)
@@ -6190,7 +6184,7 @@ public class TaxiAssistForm : Form
                     // evaluate with whatever id it produced regardless of the bool.
                     Services.Gsx.GsxAircraftIdMap.TryResolve(icaoType, wingspanM, out var acId);
                     dAcId = $"{acId.Icao}/maj{acId.IdMajor}/min{acId.IdMinor}";
-                    offset = _stopOffsetResolver.Resolve(_currentIcao, spot.Number, spot.Suffix, acId);
+                    offset = _stopOffsetResolver.Resolve(_currentIcao, spot.GsxParkingGroup, spot.Name, spot.Number, spot.Suffix, acId);
                 }
             }
         }

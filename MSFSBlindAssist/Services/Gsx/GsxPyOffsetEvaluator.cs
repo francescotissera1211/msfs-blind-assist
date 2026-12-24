@@ -12,11 +12,19 @@ public static class GsxPyOffsetEvaluator
 {
     public static GsxOffset Evaluate(
         GsxPyProfileReader profile, int number, string? suffix, GsxAircraftId ac)
+        => Evaluate(profile, null, null, number, suffix, ac);
+
+    /// <summary>
+    /// The offset for a stand of a profile group (<paramref name="group"/>, <c>ParkingSpot.GsxParkingGroup</c>,
+    /// with the stand's letter for when that is not known): several groups share stand numbers.
+    /// </summary>
+    public static GsxOffset Evaluate(
+        GsxPyProfileReader profile, string? group, string? concourse, int number, string? suffix, GsxAircraftId ac)
     {
         if (profile == null || ac == null)
             return GsxOffset.Zero;
 
-        if (!profile.TryGetOffsetFunctionName(number, suffix, out string funcName))
+        if (!profile.TryGetOffsetFunctionName(group, concourse, number, suffix, out string funcName))
             return GsxOffset.Zero;
 
         var fn = profile.GetFunction(funcName);
@@ -65,6 +73,8 @@ public static class GsxPyOffsetEvaluator
         {
             if (entry.SubTable.TryGetValue(ac.IdMinor, out var v))
                 return ToOffset(v);
+            if (ac.AlternateIdMinor is { } other && entry.SubTable.TryGetValue(other, out var alternate))
+                return ToOffset(alternate);
             if (entry.SubTable.TryGetValue(entry.FallbackKey, out var fb))
                 return ToOffset(fb);
             // Both miss -> Python returns None -> Distance.fromMeters(None) -> 0 (base).

@@ -12,7 +12,7 @@ paths:
 Loaded when Claude reads matching code. Background: docs/gsx.md. Full text of each rule: docs/invariants/gsx-docking.md.
 
 - [DCK-17] The docking lateral cue must use the heading-error angle, never `CalculateCrossTrackError`, which yields +/-180 deg garbage when docking from behind. Full: docs/invariants/gsx-docking.md#dck-17
-- [DCK-18] Never remove `DockingGeometry.ClampStopToOccupancy` or make it clamp on `gatedistancethreshold` unconditionally; it clamps only the `.py`-shifted stop, never the navdata base point, and stays a no-op for deice pads and navdata-only gates (more: see full). Full: docs/invariants/gsx-docking.md#dck-18
+- [DCK-18] Never remove `DockingGeometry.ClampStopToOccupancy` or clamp on `gatedistancethreshold` unconditionally; it takes DATUM points (stop less the nosewheel distance), moves only a `.py`-shifted stop, and stays a no-op for deice pads and navdata-only gates (more: see full). Full: docs/invariants/gsx-docking.md#dck-18
 - [DCK-19] Docking's lateral tone must use the runway-lineup PRECISION profile (`UpdateHeadingErrorWithThresholds`), never the width-scaled overload, whose MIN_SCALE clamp is too loose for parking. Full: docs/invariants/gsx-docking.md#dck-19
 - [DCK-20] `DockingCompleted` must fire `taxiGuidanceManager.StopGuidance()` exactly once, with the event raised outside the docking lock, or taxi guidance stays stuck in LiningUp. Full: docs/invariants/gsx-docking.md#dck-20
 - [DCK-21] Arrival ownership stays ENGAGE-LATCHED (docking `IsActive` = Docking or Stopped), never widened back to gate-set semantics, which left pilots silent when docking never engaged. Full: docs/invariants/gsx-docking.md#dck-21

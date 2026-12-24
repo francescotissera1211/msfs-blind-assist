@@ -67,14 +67,19 @@ public sealed class GsxPyProfileReader
     private readonly string _text;
     // Normalized gate key ("66" / "66A") -> function name.
     private readonly Dictionary<string, string> _gateToFunc = new(StringComparer.OrdinalIgnoreCase);
+    // Group name as the profile writes it ("GATE_E", "E_PARKING", "PARKING", "0") -> stand key, or
+    // GroupDefaultKey for the group's None entry -> function name ("" = listed without one).
+    private readonly Dictionary<string, Dictionary<string, string>> _groups = new(StringComparer.OrdinalIgnoreCase);
+    private const string GroupDefaultKey = "None";
     // Function name -> raw body text (lazily classified/cached).
     private readonly Dictionary<string, string> _funcBodies = new(StringComparer.Ordinal);
     private readonly Dictionary<string, OffsetFunction> _classifiedCache = new(StringComparer.Ordinal);
 
     private GsxPyProfileReader(string text)
     {
-        _text = text;
+        _text = CommentLineRegex.Replace(text, string.Empty);
         ParseGateMap();
+        ParseGroups();
         IndexFunctionBodies();
     }
 
@@ -111,6 +116,64 @@ public sealed class GsxPyProfileReader
 
         funcName = string.Empty;
         return false;
+    }
+
+    /// <summary>
+    /// Resolves a stand to its offset-function name inside its own group: a profile numbers the
+    /// stands of every group from 1 (KATL's GATE_T, GATE_A ...; WSSS's GATE_E and E_PARKING), so
+    /// neither the number nor the letter names one stand. A stand its group does not list, or lists
+    /// without a function, takes the group's <c>None</c> entry, as GSX does ("valid for all parking
+    /// positions in that group, unless the parking position would further override"). A group the
+    /// profile does not have shifts nothing. Without a <paramref name="groupName"/> the letter leaves
+    /// up to two groups: the only one there is, else the one that lists the number. Without a letter,
+    /// or with one the profile has no group for, the groups without a letter are asked for the number
+    /// first, then all of them.
+    /// </summary>
+    public bool TryGetOffsetFunctionName(string? groupName, string? concourse, int number, string? suffix, out string funcName)
+    {
+        funcName = string.Empty;
+        if (!string.IsNullOrEmpty(groupName) && _groups.Count > 0)
+            return _groups.TryGetValue(groupName, out var own) && TryGetFromGroup(own, number, suffix, out funcName);
+
+        string letter = (concourse ?? string.Empty).Trim().ToUpperInvariant();
+        string[] names = letter switch
+        {
+            "P" => ["GATE_P", "PARKING"],
+            "DOCK" => ["DOCK"],
+            _ => ["GATE_" + letter, letter + "_PARKING"],
+        };
+        var present = Present(names);
+        bool lettered = letter.Length > 0 && present.Count > 0;
+        if (!lettered) present = Present("GATE", "PARKING", "0");
+        var chosen = lettered && present.Count == 1
+            ? present[0] : present.FirstOrDefault(group => Lists(group, number, suffix));
+        if (chosen != null) return TryGetFromGroup(chosen, number, suffix, out funcName);
+        return !lettered && TryGetOffsetFunctionName(number, suffix, out funcName);
+    }
+
+    private List<Dictionary<string, string>> Present(params string[] names)
+        => names.Where(_groups.ContainsKey).Select(name => _groups[name]).ToList();
+
+    private static (string Full, string Bare) StandKeys(int number, string? suffix)
+    {
+        string bare = number.ToString(CultureInfo.InvariantCulture);
+        return (bare + (suffix ?? string.Empty).Trim().ToUpperInvariant(), bare);
+    }
+
+    private static bool Lists(Dictionary<string, string> group, int number, string? suffix)
+    {
+        var (full, bare) = StandKeys(number, suffix);
+        return group.ContainsKey(full) || group.ContainsKey(bare);
+    }
+
+    private static bool TryGetFromGroup(
+        Dictionary<string, string> group, int number, string? suffix, out string funcName)
+    {
+        var (full, bare) = StandKeys(number, suffix);
+        if (!group.TryGetValue(full, out string? own) && !group.TryGetValue(bare, out own))
+            own = string.Empty;
+        funcName = own.Length > 0 ? own : group.GetValueOrDefault(GroupDefaultKey, string.Empty);
+        return funcName.Length > 0;
     }
 
     /// <summary>All distinct (gateKey -&gt; functionName) entries — used by the sweep probe.</summary>
@@ -156,8 +219,54 @@ public sealed class GsxPyProfileReader
     // closing paren that names a function. We capture the whole tuple body then pull
     // the function name out, because the first element can itself be a call with commas.
     private static readonly Regex GateEntryRegex = new(
-        """^\s*(?:"(?<k>\d+[A-Za-z]*)"|(?<k>\d+))\s*:\s*\((?<body>.*?)\)\s*,?\s*$""",
+        """^\s*(?:"(?<k>\d+[A-Za-z]*)"|'(?<k>\d+[A-Za-z]*)'|(?<k>\d+))\s*:\s*\((?<body>.*?)\)\s*,?\s*$""",
         RegexOptions.Compiled | RegexOptions.Multiline);
+
+    // A line that is only a comment. A "#" further along may stand inside a name ("Gate #A").
+    private static readonly Regex CommentLineRegex = new(
+        @"^[ \t]*#.*$", RegexOptions.Compiled | RegexOptions.Multiline);
+
+    // The header of one group inside parkings: "GATE_A : {", "PARKING : {", or the simulator's number
+    // for it ("14 : {" is GATE_C, see GroupName).
+    private static readonly Regex GroupHeaderRegex = new(
+        @"^\s*(?<name>GATE_[A-Z]{1,2}|GATE|PARKING|DOCK|[NSEW]{1,2}_PARKING|\d{1,2})\s*:\s*\{",
+        RegexOptions.Compiled | RegexOptions.Multiline);
+
+    private static readonly Regex GroupDefaultRegex = new(
+        @"^\s*None\s*:\s*\((?<body>.*?)\)\s*,?\s*$",
+        RegexOptions.Compiled | RegexOptions.Multiline);
+
+    // The simulator's parking names 1 to 11; 12 to 37 are GATE_A to GATE_Z. 0 keeps its number: a stand without a name.
+    private static readonly string[] NumberedGroups =
+        ["0", "PARKING", "N_PARKING", "NE_PARKING", "E_PARKING", "SE_PARKING", "S_PARKING", "SW_PARKING", "W_PARKING", "NW_PARKING", "GATE", "DOCK"];
+
+    private static string GroupName(string written)
+    {
+        if (!int.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out int number)) return written;
+        if (number < NumberedGroups.Length) return NumberedGroups[number];
+        return number <= 37 ? "GATE_" + (char)('A' + number - 12) : written;
+    }
+
+    private void ParseGroups()
+    {
+        var headers = GroupHeaderRegex.Matches(_text);
+        for (int i = 0; i < headers.Count; i++)
+        {
+            int start = headers[i].Index + headers[i].Length;
+            int end = i + 1 < headers.Count ? headers[i + 1].Index : _text.Length;
+            string region = _text.Substring(start, end - start);
+            // A key written twice, group or stand, keeps its last value, as in Python.
+            var group = _groups[GroupName(headers[i].Groups["name"].Value)] = new(StringComparer.OrdinalIgnoreCase);
+
+            foreach (Match m in GateEntryRegex.Matches(region))
+                group[NormalizeGateKey(m.Groups["k"].Value)] =
+                    ExtractFunctionNameFromTupleBody(m.Groups["body"].Value) ?? string.Empty;
+
+            Match none = GroupDefaultRegex.Match(region);
+            if (none.Success && ExtractFunctionNameFromTupleBody(none.Groups["body"].Value) is { } general)
+                group[GroupDefaultKey] = general;
+        }
+    }
 
     private void ParseGateMap()
     {
@@ -280,8 +389,7 @@ public sealed class GsxPyProfileReader
             int bodyStart = defs[i].Index;
             int bodyEnd = (i + 1 < defs.Count) ? defs[i + 1].Index : _text.Length;
             // Trim back from the next def to drop a preceding decorator line (@...).
-            if (!_funcBodies.ContainsKey(name))
-                _funcBodies[name] = _text.Substring(bodyStart, bodyEnd - bodyStart);
+            _funcBodies[name] = _text.Substring(bodyStart, bodyEnd - bodyStart); // the last definition counts, as in Python
         }
     }
 
