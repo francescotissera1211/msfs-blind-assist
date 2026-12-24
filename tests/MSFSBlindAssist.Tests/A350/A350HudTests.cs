@@ -109,7 +109,8 @@ public class A350HudTests
     {
         var lines = Read("v2_hud_cpt_flight_turn");
         Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
-        Assert.Contains("FMA lateral: HDG APPR1, green", lines);
+        Assert.Contains("FMA lateral: HDG, green", lines);
+        Assert.Contains("FMA approach: APPR1, green", lines);   // the PFD's own column; "HDG APPR1" before
         Assert.Contains("Minimum: BARO 229, green", lines);
         Assert.Contains("Selected heading: 300, green", lines);
         Assert.Contains("Selected altitude: 3000, green", lines);
