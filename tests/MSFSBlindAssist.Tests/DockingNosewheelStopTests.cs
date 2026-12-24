@@ -108,6 +108,17 @@ public class DockingNosewheelStopTests
     public void The_occupancy_clamp_holds_behind_the_parking_position_too(double gap, double offset, double threshold, double expected)
         => Assert.Equal(expected, DatumAlong(Stand(gap, threshold), new GsxOffset(offset, 0), 26.7), 0.05);
 
+    // A profile that sets no threshold leaves GSX's own 25 m (RJAA's unset stands, read from its Remote API).
+    [Theory]
+    [InlineData(8.4, -18.3)]    // RJAA 18, a 777-300ER: inside
+    [InlineData(-5.0, -23.0)]   // 31.7 m behind: brought to 2 m inside
+    public void A_stand_without_a_threshold_has_the_one_gsx_gives_it(double gap, double expected)
+    {
+        ParkingSpot stand = Stand(gap);
+        stand.GateDistanceThreshold = null;
+        Assert.Equal(expected, DatumAlong(stand, GsxOffset.Zero, 26.7), 0.05);
+    }
+
     // 104 stands (VCBI, WSSL, KATL ...) have their "stop position" on the parking position: nobody measured a
     // nosewheel there, and a 777-300ER would stop 26.7 m behind the stand.
     [Theory]

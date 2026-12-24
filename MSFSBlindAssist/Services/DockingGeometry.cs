@@ -289,6 +289,9 @@ public static class DockingGeometry
     /// </summary>
     public const double OccupancyClampMarginMetres = 2.0;
 
+    /// <summary>The <c>gatedistancethreshold</c> of a stand whose profile sets none: what GSX's Remote API gives for one (RJAA, KSAN).</summary>
+    public const double UnsetOccupancyMetres = 25.0;
+
     /// <summary>
     /// Tolerance (m) for treating the base stop as "inside the static circle" in the clamp's
     /// gate (a). Scenery authors routinely set <c>gatedistancethreshold</c> equal to the stop

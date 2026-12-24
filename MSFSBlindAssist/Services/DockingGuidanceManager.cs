@@ -287,7 +287,7 @@ public sealed class DockingGuidanceManager : IDisposable
                 if (stop.Clamped && !_occupancyClampLogged)
                 {
                     _occupancyClampLogged = true;
-                    LogOccupancyClamp(_gate.GateDistanceThreshold ?? 0,
+                    LogOccupancyClamp(_gate.GateDistanceThreshold ?? DockingGeometry.UnsetOccupancyMetres,
                         stop.BaseStopAlong, stop.DesiredAlong, stop.ClampedAlong, sLat, sLon);
                 }
 

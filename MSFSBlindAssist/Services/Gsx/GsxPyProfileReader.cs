@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace MSFSBlindAssist.Services.Gsx;
 
@@ -14,7 +13,6 @@ namespace MSFSBlindAssist.Services.Gsx;
 /// </summary>
 public sealed class GsxPyProfileReader
 {
-    private readonly string _text;
     private readonly GsxPython _python;
     // Normalized gate key ("66" / "66A") -> its stop functions.
     private readonly Dictionary<string, string[]> _gateToFunc = new(StringComparer.OrdinalIgnoreCase);
@@ -25,9 +23,7 @@ public sealed class GsxPyProfileReader
 
     private GsxPyProfileReader(string text)
     {
-        _text = CommentLineRegex.Replace(text, string.Empty);
         _python = GsxPython.Parse(text);
-        ParseGateMap();
         ParseGroups();
     }
 
@@ -113,30 +109,6 @@ public sealed class GsxPyProfileReader
 
     // ---- gate map parsing -------------------------------------------------
 
-    // Matches a single gate->function entry within a parkings dict body:
-    //   66 : (Terminal1AN, customOffsetA54A58A62A66, )
-    //   "66A" : (Terminal1AN, customOffsetA54586266A, )
-    //   22  : (AutoGateNames(Intl),Gate_22),
-    // Captures the key (number or "numSuffix") and the whole tuple body, because the first
-    // element can itself be a call with commas.
-    private static readonly Regex GateEntryRegex = new(
-        """^\s*(?:"(?<k>\d+[A-Za-z]*)"|'(?<k>\d+[A-Za-z]*)'|(?<k>\d+))\s*:\s*\((?<body>.*?)\)\s*,?\s*$""",
-        RegexOptions.Compiled | RegexOptions.Multiline);
-
-    // A line that is only a comment. A "#" further along may stand inside a name ("Gate #A").
-    private static readonly Regex CommentLineRegex = new(
-        @"^[ \t]*#.*$", RegexOptions.Compiled | RegexOptions.Multiline);
-
-    // The header of one group inside parkings: "GATE_A : {", "PARKING : {", or the simulator's number
-    // for it ("14 : {" is GATE_C, see GroupName).
-    private static readonly Regex GroupHeaderRegex = new(
-        @"^\s*(?<name>GATE_[A-Z]{1,2}|GATE|PARKING|DOCK|[NSEW]{1,2}_PARKING|\d{1,2})\s*:\s*\{",
-        RegexOptions.Compiled | RegexOptions.Multiline);
-
-    private static readonly Regex GroupDefaultRegex = new(
-        @"^\s*None\s*:\s*\((?<body>.*?)\)\s*,?\s*$",
-        RegexOptions.Compiled | RegexOptions.Multiline);
-
     // The simulator's parking names 1 to 11; 12 to 37 are GATE_A to GATE_Z. 0 keeps its number: a stand without a name.
     private static readonly string[] NumberedGroups =
         ["0", "PARKING", "N_PARKING", "NE_PARKING", "E_PARKING", "SE_PARKING", "S_PARKING", "SW_PARKING", "W_PARKING", "NW_PARKING", "GATE", "DOCK"];
@@ -148,116 +120,62 @@ public sealed class GsxPyProfileReader
         return number <= 37 ? "GATE_" + (char)('A' + number - 12) : written;
     }
 
+    // The header of a group: "GATE_A : {", "PARKING : {", or the simulator's number for it ("14 : {" is GATE_C).
+    private static bool IsGroup(string name)
+        => name is "GATE" or "PARKING" or "DOCK" || name.Length is 1 or 2 && name.All(char.IsAsciiDigit)
+            || name.StartsWith("GATE_", StringComparison.Ordinal) && name.Length is 6 or 7
+            || name.EndsWith("_PARKING", StringComparison.Ordinal) && name.Length is 9 or 10;
+
+    // Reads every "stand : (names, stop function, ...)" in the file, however many stand on a line; a stand
+    // belongs to the last group header before it.
     private void ParseGroups()
     {
-        var headers = GroupHeaderRegex.Matches(_text);
-        for (int i = 0; i < headers.Count; i++)
-        {
-            int start = headers[i].Index + headers[i].Length;
-            int end = i + 1 < headers.Count ? headers[i + 1].Index : _text.Length;
-            string region = _text.Substring(start, end - start);
-            // A key written twice, group or stand, keeps its last value, as in Python.
-            var group = _groups[GroupName(headers[i].Groups["name"].Value)] = new(StringComparer.OrdinalIgnoreCase);
-
-            foreach (Match m in GateEntryRegex.Matches(region))
-                group[NormalizeGateKey(m.Groups["k"].Value)] = FunctionsOf(m.Groups["body"].Value);
-
-            Match none = GroupDefaultRegex.Match(region);
-            if (none.Success) group[GroupDefaultKey] = FunctionsOf(none.Groups["body"].Value);
-        }
-    }
-
-    private void ParseGateMap()
-    {
-        // Only scan inside the parkings = { ... } region(s). Some profiles define more
-        // than one (rare) — process every match line in the file; the regex is anchored
-        // to the gate-entry shape so non-gate lines are ignored.
-        foreach (Match m in GateEntryRegex.Matches(_text))
-        {
-            string key = m.Groups["k"].Value;
-            string body = m.Groups["body"].Value;
-            string[] functions = FunctionsOf(body);
-            if (functions.Length == 0)
-                continue; // name-only entry (no offset func) -> base 0; skip.
-
-            string norm = NormalizeGateKey(key);
-            // First definition wins; later duplicates (commented-out re-adds rarely slip in) ignored.
-            if (!_gateToFunc.ContainsKey(norm))
-                _gateToFunc[norm] = functions;
-        }
-    }
-
-    private static string NormalizeGateKey(string key)
-    {
-        // Split leading digits from the suffix, uppercase the suffix.
-        int i = 0;
-        while (i < key.Length && char.IsDigit(key[i])) i++;
-        string num = key.Substring(0, i);
-        string suf = key.Substring(i).ToUpperInvariant();
-        return num + suf;
-    }
-
-    // A gate entry tuple is (categoryName, stopFunction, ...). The first element is the category (often
-    // itself a bare name, or a call) and never a function; every later one that is a function counts:
-    //   "Terminal1AN, customOffsetA54A58A62A66, "          -> [customOffsetA54A58A62A66]
-    //   "AutoGateNames(Intl), Gate_22"                     -> [Gate_22]
-    //   "TermC, offset_gatecGeneral, offset_heavyc02, "    -> both (EDDL, see GsxPyOffsetEvaluator)
-    //   "ManualGateNames(GA_32,\"Satena\"), "              -> none (-> base 0)
-    private string[] FunctionsOf(string body)
-        => SplitTopLevel(body).Skip(1).Select(p => p.Trim()).Where(p => IsBareIdentifier(p) && _python.Defines(p)).ToArray();
-
-    private static bool IsBareIdentifier(string s)
-    {
-        if (s.Length == 0) return false;
-        if (s.IndexOf('(') >= 0 || s.IndexOf('"') >= 0 || s.IndexOf('\'') >= 0)
-            return false;
-        if (!(char.IsLetter(s[0]) || s[0] == '_')) return false;
-        foreach (char c in s)
-            if (!(char.IsLetterOrDigit(c) || c == '_'))
-                return false;
-        // Exclude Python literals that aren't functions.
-        return s is not ("None" or "True" or "False");
-    }
-
-    private static List<string> SplitTopLevel(string s)
-    {
-        var result = new List<string>();
-        int depth = 0;
-        bool inStr = false;
-        char strCh = '\0';
-        int start = 0;
-        for (int i = 0; i < s.Length; i++)
-        {
-            char c = s[i];
-            if (inStr)
+        Dictionary<string, string[]>? group = null;
+        foreach (var (_, tokens) in _python.Lines)
+            for (int i = 0; i + 2 < tokens.Count; i++)
             {
-                if (c == strCh) inStr = false;
-                continue;
+                if (tokens[i + 1] is not { Kind: GsxPython.Kind.Operator, Text: ":" } || tokens[i + 2].Kind != GsxPython.Kind.Operator) continue;
+                string key = tokens[i].Text;
+                if (tokens[i + 2].Text == "{" && tokens[i].Kind != GsxPython.Kind.Text && IsGroup(key))
+                    // A key written twice, group or stand, keeps its last value, as in Python.
+                    group = _groups[GroupName(key)] = new(StringComparer.OrdinalIgnoreCase);
+                if (tokens[i + 2].Text != "(") continue;
+
+                bool none = tokens[i] is { Kind: GsxPython.Kind.Name, Text: GroupDefaultKey };
+                if (!none && !IsStand(key)) continue;
+                string[] functions = FunctionsOf(tokens, i + 3);
+                if (none) { if (group != null) group[GroupDefaultKey] = functions; continue; }
+                key = NormalizeGateKey(key);
+                if (group != null) group[key] = functions;
+                // Whatever the group: the first that has a function.
+                if (functions.Length > 0) _gateToFunc.TryAdd(key, functions);
             }
-            switch (c)
+    }
+
+    private static bool IsStand(string key) => key.Length > 0 && char.IsAsciiDigit(key[0]) && key.TrimStart("0123456789".ToCharArray()).All(char.IsAsciiLetter);
+
+    private static string NormalizeGateKey(string key) => key.ToUpperInvariant();
+
+    // A stand is (name, stop function, ...). The name may be a call and is never a function; every later part is:
+    //   (Terminal1AN, customOffsetA54A58A62A66, )          -> [customOffsetA54A58A62A66]
+    //   (AutoGateNames(Intl), Gate_22)                     -> [Gate_22]
+    //   (TermC, offset_gatecGeneral, offset_heavyc02, )    -> both (EDDL, see GsxPyOffsetEvaluator)
+    //   (ManualGateNames(GA_32,"Satena"), )                -> none (-> base 0)
+    // One that is more than a name is kept as it is written: no such function can be read, so its offset is unknown.
+    private string[] FunctionsOf(List<GsxPython.Token> tokens, int at)
+    {
+        var parts = new List<string> { string.Empty };
+        for (int depth = 0; at < tokens.Count; at++)
+        {
+            string text = tokens[at].Text;
+            if (tokens[at].Kind == GsxPython.Kind.Operator)
             {
-                case '"':
-                case '\'':
-                    inStr = true; strCh = c; break;
-                case '(':
-                case '[':
-                case '{':
-                    depth++; break;
-                case ')':
-                case ']':
-                case '}':
-                    if (depth > 0) depth--; break;
-                case ',':
-                    if (depth == 0)
-                    {
-                        result.Add(s.Substring(start, i - start));
-                        start = i + 1;
-                    }
-                    break;
+                if (depth == 0 && text == ")") break;
+                if (depth == 0 && text == ",") { parts.Add(string.Empty); continue; }
+                depth += text is "(" or "[" or "{" ? 1 : text is ")" or "]" or "}" ? -1 : 0;
             }
+            parts[^1] += text;
         }
-        if (start <= s.Length)
-            result.Add(s.Substring(start));
-        return result;
+        return parts.Skip(1).Where(p => p.Length > 0 && p != "None" && _python.MayBeFunction(p)).ToArray();
     }
 }

@@ -61,6 +61,7 @@ public sealed class GsxStopOffsetResolver
         lock (_lock)
         {
             if (_cache.TryGetValue(path, out var known) && known.Stamp == stamp && known.Parsed is T parsed) return parsed;
+            if (new FileInfo(path).Length > GsxPython.MaxFile) throw new InvalidDataException("GSX profile too large");
             T fresh = parse(path);
             _cache[path] = (stamp, fresh);
             return fresh;

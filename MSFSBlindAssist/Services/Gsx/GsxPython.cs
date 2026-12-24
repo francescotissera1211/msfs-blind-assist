@@ -1,53 +1,125 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace MSFSBlindAssist.Services.Gsx;
 
 /// <summary>
-/// Reads the small part of Python that GSX airport profiles write their stop offsets in (tables, ifs,
-/// try, nested functions), so an offset is worked out the way the author wrote it, not matched against
-/// known shapes. It is not a Python: there is no import, no file, no network, nothing outside the values
-/// given here, and steps, paths and depth are limited, because a profile is a downloaded file.
-/// <para>What it cannot know is <see cref="Unknown"/>, not a guess. A condition on it is followed both ways,
-/// and an offset counts only when every way gives the same one; otherwise the answer is null: "there is an
-/// offset, and it cannot be read" ([DCK-48]). An error the profile itself would raise names no offset.</para>
+/// Reads the few words of Python the installed GSX airport profiles write their stop offsets in (tables, ifs, try,
+/// small functions). Not a Python, on purpose: a profile is a downloaded file, so there is no import, no file, no
+/// way to change a table, and size, nesting, steps and time are limited.
+/// <para>Strict: a word it does not know is <see cref="Unreadable"/>, never an error and never a zero ([DCK-48]).
+/// A value it cannot know is <see cref="Unknown"/>; a condition on one is followed both ways, and an offset counts
+/// only when every way gives the same one. Add a word only when an installed profile needs it.</para>
 /// Free of other app code, so tools/GsxOffsetProbe can link it.
 /// </summary>
 public sealed class GsxPython
 {
-    private const int MaxSteps = 400_000, MaxPaths = 256;
+    public const int MaxFile = 1_000_000;
+    private const int MaxNesting = 40, MaxCalls = 20, MaxText = 200;
+    private const int MaxSteps = 500_000, MaxPaths = 256, MaxMilliseconds = 2_000;
     private const string SetOffset = "setStopPositionOffset";
 
-    private readonly List<Stmt> _module;
+    private readonly Dictionary<string, object?> _globals = new(StringComparer.Ordinal);
     // Every name and text a top-level function mentions, for what it can reach.
     private readonly Dictionary<string, HashSet<string>> _mentions = new(StringComparer.Ordinal);
-    private readonly bool _setsOffset;
+    private readonly bool _setsOffset, _setsOffsetOutside;   // anywhere; outside the top-level functions
+
+    /// <summary>The file's logical lines, for <see cref="GsxPyProfileReader"/>'s stand tables.</summary>
+    internal IReadOnlyList<Line> Lines { get; } = [];
 
     private GsxPython(string text)
     {
+        if (text.Length > MaxFile) throw new InvalidDataException("GSX profile too large");
         var lines = Lexer.Read(text);
-        _module = new Parser(lines, _mentions).Module();
-        _setsOffset = lines.Any(line => line.Tokens.Any(t => t.Kind is Kind.Name or Kind.Text && t.Text == SetOffset));
+        Lines = lines;
+        var parser = new Parser(lines);
+        var module = new Frame(new Run(null, null, _globals, null), null, _globals);
+        while (parser.Next(out var statement, out var tokens))
+        {
+            bool def = statement.Function != null;
+            var mentioned = tokens.Where(t => t.Kind is Kind.Name or Kind.Text).Select(t => t.Text).ToHashSet(StringComparer.Ordinal);
+            if (mentioned.Any(IsSetter)) { _setsOffset = true; _setsOffsetOutside |= !def; }
+            if (def) _mentions[statement.Function!] = mentioned;
+            try { statement.Exec(module); }
+            catch (Exception ex) when (ex is Unreadable or PythonError)
+            {
+                // It may have changed anything it names.
+                foreach (string name in def ? [statement.Function!] : mentioned) Spoil(name);
+            }
+        }
+        foreach (string name in ChangedNames(lines)) Spoil(name);
     }
 
-    /// <summary>Never throws: a statement it cannot read is unreadable only where it is used.</summary>
+    private static bool IsSetter(string text) => text.Contains(SetOffset, StringComparison.Ordinal);
+
+    // What a line may give a value to: all that stands before its last equals sign, or all of a line that binds names itself.
+    private static List<string> Given(List<Token> tokens)
+    {
+        int depth = 0, end = tokens[0].Text is "for" or "def" or "class" or "del" or "import" or "from" or "with" or "except" ? tokens.Count : 0;
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind != Kind.Operator) continue;
+            string text = tokens[i].Text;
+            depth += text is "(" or "[" or "{" ? 1 : text is ")" or "]" or "}" ? -1 : 0;
+            if (depth == 0 && text.EndsWith('=') && text is not ("==" or "!=" or "<=" or ">=") || text == ":=") end = Math.Max(end, i);
+        }
+        return tokens.Take(end).Select(t => t.Text).ToList();
+    }
+
+    // The names a function gives another value, or anything changes in place: what they hold depends on what ran before.
+    private static HashSet<string> ChangedNames(List<Line> lines)
+    {
+        HashSet<string> changed = new(StringComparer.Ordinal), global = new(StringComparer.Ordinal), inFunctions = new(StringComparer.Ordinal);
+        foreach (var (indent, tokens) in lines)
+        {
+            var given = Given(tokens);
+            bool inFunction = indent > 0, isGlobal = false;
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                isGlobal &= tokens[i].Text != ";";
+                if (tokens[i].Kind != Kind.Name) continue;
+                if (isGlobal) global.Add(tokens[i].Text);
+                if (i >= 2 && tokens[i - 1].Text == "." && Changes.Contains(tokens[i].Text)) changed.Add(tokens[i - 2].Text);
+                if (tokens[i].Text == "global") inFunction = isGlobal = true;
+            }
+            if (tokens[0].Text == "del" || given.Contains("[")) changed.UnionWith(given);   // "table[key] = value"
+            if (inFunction) inFunctions.UnionWith(given);
+        }
+        global.IntersectWith(inFunctions);
+        changed.UnionWith(global);
+        return changed;
+    }
+
+    private static readonly HashSet<string> Changes =
+        ["update", "setdefault", "pop", "popitem", "clear", "append", "extend", "insert", "remove", "discard", "add", "sort", "reverse"];
+
+    private void Spoil(string name)
+    {
+        var open = new Stack<object?>([_globals.GetValueOrDefault(name)]);
+        while (open.TryPop(out object? value))
+            if (value is Container { Spoiled: false } container)
+            {
+                container.Spoiled = true;
+                foreach (object? inner in container.Values) open.Push(inner);
+            }
+        _globals[name] = Spoiled;
+    }
+
+    /// <summary>A statement it cannot read is unreadable only where it is used. Throws only for a file too large.</summary>
     public static GsxPython Parse(string text) => new(text ?? string.Empty);
 
-    /// <summary>True for a function the file defines at its top level.</summary>
-    public bool Defines(string name) => _mentions.ContainsKey(name);
+    /// <summary>False only for a name the file gives a plain value: every other one may be a function.</summary>
+    public bool MayBeFunction(string name)
+        => !_globals.TryGetValue(name, out object? value) || value is Function or Unknown || value == Spoiled;
 
     /// <summary>What a stop function returns for an aircraft; null when it cannot be read.</summary>
     public GsxOffset? Offset(string function, GsxAircraftId aircraft)
-        => Single(Paths(aircraft, null, run =>
+        => Agreed([run =>
         {
-            var globals = run.Load(_module);
-            try { return (GsxOffset?)ToOffset(run.Call(globals.GetValueOrDefault(function, Unknown.Value), [run.Aircraft], null)); }
-            catch (PyError) { return GsxOffset.Zero; }   // it names no offset for this aircraft
-        }), out _);
+            try { return ToOffset(run.Call(_globals.GetValueOrDefault(function, Spoiled), [run.Aircraft], null)); }
+            catch (PythonError) { return GsxOffset.Zero; }   // it gives GSX nothing
+        }], aircraft, null, out _);
 
     /// <summary>The stand a handler script asks GSX for.</summary>
     public sealed record Stand(string Icao, string Letter, int Number, string Suffix);
@@ -61,188 +133,209 @@ public sealed class GsxPython
     {
         offset = null;
         if (!_setsOffset) return false;
-        var hooks = _mentions.Keys.Where(name => name.StartsWith("on", StringComparison.Ordinal) && Reaches(name, [])).ToList();
-        if (hooks.Count == 0) return true;
-        var results = hooks.SelectMany(hook => Paths(aircraft, stand, run =>
+        var mentionedBy = _mentions.SelectMany(m => m.Value.Select(name => (name, By: m.Key))).ToLookup(m => m.name, m => m.By);
+        var setters = _mentions.Where(m => m.Value.Any(IsSetter)).Select(m => m.Key).ToList();
+        var hooks = Walk(setters, name => mentionedBy[name]).Where(name => name.StartsWith("on", StringComparison.Ordinal)).ToList();
+        var reached = Walk(hooks, name => _mentions.GetValueOrDefault(name, []).Where(_mentions.ContainsKey));
+        if (hooks.Count == 0 || _setsOffsetOutside || !setters.All(reached.Contains)) return true;
+        offset = Agreed(hooks.Select(hook => (Func<Run, GsxOffset?>)(run =>
         {
-            var globals = run.Load(_module);
-            run.HandlerOffset = null;
-            try { run.Call(globals[hook], [Unknown.Value], null); }
-            catch (PyError) { }   // what was set before it stands
-            return run.HandlerOffset is { } set ? (GsxOffset?)ToOffset(set.Value) : null;
-        }, unset: true));
-        offset = Single(results, out bool unset);
-        return !unset;
+            object? function = _globals[hook];
+            run.Call(function, (function as Function)?.Parameters.Where(p => p is { Kind: ' ', Default: null }).Select(_ => (object?)Unknown.Value).ToArray() ?? [], null);
+            return run.HandlerOffset;
+        })), aircraft, stand, out bool none);
+        return !none;
     }
 
-    private bool Reaches(string name, HashSet<string> seen)
-        => seen.Add(name) && _mentions.TryGetValue(name, out var mentions)
-           && (mentions.Contains(SetOffset) || mentions.Any(m => Reaches(m, seen)));
-
-    // The offset all the paths agree on; null for none. unset: they agree that nothing was set.
-    private static GsxOffset? Single(IEnumerable<GsxOffset?> paths, out bool unset)
+    private static HashSet<string> Walk(IEnumerable<string> from, Func<string, IEnumerable<string>> next)
     {
-        unset = false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var open = new Stack<string>(from);
+        while (open.TryPop(out string? name))
+            if (seen.Add(name))
+                foreach (string other in next(name)) open.Push(other);
+        return seen;
+    }
+
+    // The offset every way through every one of the calls agrees on; null for none. none: all of them set nothing.
+    private GsxOffset? Agreed(IEnumerable<Func<Run, GsxOffset?>> calls, GsxAircraftId aircraft, Stand? stand, out bool none)
+    {
+        none = false;
         try
         {
-            bool any = false;
-            GsxOffset? first = null;
-            foreach (var path in paths)
+            var found = new HashSet<(bool Set, GsxOffset Offset)>();
+            var budget = new Budget();
+            foreach (var call in calls)
             {
-                if (!any) { first = path; any = true; }
-                else if (path != first) return null;
+                var decisions = new List<bool>();
+                for (int path = 1; ; path++)
+                {
+                    if (path > MaxPaths) return null;
+                    var offset = call(new Run(aircraft, stand, _globals, decisions, budget));
+                    found.Add((offset != null, offset ?? GsxOffset.Zero));
+                    if (found.Count > 1) return null;
+                    while (decisions.Count > 0 && decisions[^1]) decisions.RemoveAt(decisions.Count - 1);
+                    if (decisions.Count == 0) break;
+                    decisions[^1] = true;
+                }
             }
-            unset = any && first == null;
-            return first;
+            var (set, value) = found.Single();
+            none = !set;
+            return set ? value : null;
         }
-        catch (Exception ex) when (ex is Unreadable or InsufficientExecutionStackException) { return null; }
+        catch (Exception ex) when (ex is Unreadable or PythonError) { return null; }
     }
 
-    // Runs the file once for every way its unknown conditions can go. A null result is "nothing set".
-    private static IEnumerable<GsxOffset?> Paths(GsxAircraftId aircraft, Stand? stand, Func<Run, GsxOffset?> one, bool unset = false)
+    private static GsxOffset ToOffset(object? value) => value switch
     {
-        var decisions = new List<bool>();
-        int steps = 0;
-        for (int path = 0; ; path++)
-        {
-            if (path == MaxPaths) throw new Unreadable("too many paths");
-            var run = new Run(aircraft, stand, decisions, steps);
-            var result = one(run);
-            if (result == null && !unset) throw new Unreadable("no value");
-            yield return result;
-            steps = run.Steps;
-            while (decisions.Count > 0 && decisions[^1]) decisions.RemoveAt(decisions.Count - 1);
-            if (decisions.Count == 0) yield break;
-            decisions[^1] = true;
-        }
-    }
-
-    private static GsxOffset ToOffset(object? value)
-    {
-        switch (value)
-        {
-            case null: return GsxOffset.Zero;
-            case Distance d: return Finite(d.Metres, d.Lateral);
-            case PyTuple { Items.Length: 0 }: return GsxOffset.Zero;
-            case PyTuple t: return Finite(Metres(t.Items[0]), t.Items.Length > 1 ? Metres(t.Items[1]) : 0);
-            default: return Finite(Metres(value), 0);
-        }
-
-        static double Metres(object? v) => v switch
-        {
-            null => 0,
-            Distance d => d.Metres,
-            _ => AsNumber(v) ?? throw new Unreadable("not a distance"),
-        };
-        static GsxOffset Finite(double along, double lateral)
-            => double.IsFinite(along) && double.IsFinite(lateral) ? new(along, lateral) : throw new Unreadable("not finite");
-    }
+        null or false => GsxOffset.Zero,   // it returns nothing
+        Distance d => new(d.Metres, d.Lateral),
+        Sequence { Tuple: true, Items: [Distance { Lateral: 0 } along, Distance { Lateral: 0 } lateral] } => new(along.Metres, lateral.Metres),   // SKBO
+        _ => throw new Unreadable("not a distance"),
+    };
 
     // ---- values ------------------------------------------------------------
 
-    /// <summary>A condition, a name or a word of the language that cannot be read here.</summary>
+    /// <summary>What cannot be read here. Nothing in a profile can catch it.</summary>
     private sealed class Unreadable(string why) : Exception(why);
 
-    /// <summary>An error Python itself would raise; the profile's own <c>except</c> can catch it.</summary>
-    private sealed class PyError(string kind) : Exception(kind);
+    /// <summary>
+    /// The two errors of Python that profiles count on: a key a table does not have, and counting with the None
+    /// a table's get gave. Anything else that would be an error in Python is <see cref="Unreadable"/>.
+    /// </summary>
+    private sealed class PythonError(bool key) : Exception { public bool Key { get; } = key; }
 
     private sealed class Unknown { public static readonly Unknown Value = new(); }
 
-    /// <summary>One value profiles write in several ways: it matches a table under any of them, the first first.</summary>
+    /// <summary>The value of a name something unreadable may have changed.</summary>
+    private static readonly object Spoiled = new();
+
+    /// <summary>One value profiles write in several ways: it is equal to any of them, and matches a table under the first it lists.</summary>
     private sealed record Choice(object[] Ways);
 
     private sealed record Distance(double Metres, double Lateral);
 
-    private sealed class PyTuple(object?[] items) : IEquatable<PyTuple>
+    private abstract class Container
     {
-        public object?[] Items { get; } = items;
-        public bool Equals(PyTuple? other) => other != null && Items.Select(Key).SequenceEqual(other.Items.Select(Key));
-        public override bool Equals(object? obj) => Equals(obj as PyTuple);
-        public override int GetHashCode() => Items.Aggregate(Items.Length, (hash, item) => HashCode.Combine(hash, Key(item)));
+        public bool Spoiled;
+        public abstract IEnumerable<object?> Values { get; }
+        protected void Check() { if (Spoiled) throw new Unreadable("changed"); }
     }
 
-    private sealed class PyDict
+    /// <summary>A tuple, a list or a set: only its elements are ever asked for.</summary>
+    private sealed class Sequence(object?[] items, bool tuple) : Container
     {
-        public Dictionary<object, KeyValuePair<object?, object?>> Map { get; } = new();
-        /// <summary>A key that could not be read: what is not found may still be there.</summary>
-        public bool Incomplete { get; private set; }
+        public bool Tuple { get; } = tuple;
+        public object?[] Items { get { Check(); return items; } }
+        public override IEnumerable<object?> Values => items;
+    }
 
-        public void Set(object? key, object? value)
-        {
-            if (key is Unknown) { Incomplete = true; return; }
-            Map[Key(key)] = new(key is Choice c ? c.Ways[0] : key, value);
-        }
+    private sealed class Table(Dictionary<object, object?> map, bool incomplete) : Container
+    {
+        public override IEnumerable<object?> Values => map.Values;
+        public int Count { get { Check(); return incomplete ? throw new Unreadable("a key") : map.Count; } }
 
-        public bool TryGet(object? key, out object? value)
+        /// <summary>Null: it cannot be known, for the key or one in the table is not.</summary>
+        public bool? TryGet(object? key, out object? value)
         {
+            Check();
             value = Unknown.Value;
-            if (key is Unknown) return Map.Count > 0 || Incomplete;
+            if (incomplete || key is Unknown) return null;
             foreach (object? way in key is Choice c ? c.Ways : [key])
-                if (Map.TryGetValue(Key(way), out var found)) { value = found.Value; return true; }
-            return Incomplete;
+                if (map.TryGetValue(Key(way), out value)) return true;
+            return false;
         }
     }
 
+    /// <summary>The gate, the airport, the aircraft.</summary>
     private sealed class PyObject { public Dictionary<string, object?> Attributes { get; } = new(StringComparer.Ordinal); }
 
-    private delegate object? Builtin(Run run, object?[] args, Dictionary<string, object?>? named);
+    private delegate object? Builtin(Run run, object?[] args);
 
     private sealed record Parameter(string Name, Expr? Default, char Kind);
 
-    private sealed record Function(IReadOnlyList<Parameter> Parameters, object?[] Defaults, List<Stmt> Body, HashSet<string> Globals, Frame Outer);
+    private sealed record Function(List<Parameter> Parameters, object?[] Defaults, List<Stmt> Body, HashSet<string> Assigned, Frame? Outer);
 
     // 1, 1.0 and True are one key in Python.
     private static object Key(object? value) => value switch
     {
         null => typeof(void),
-        bool b => b ? 1.0 : 0.0,
-        long l => (double)l,
-        Choice c => Key(c.Ways[0]),
-        _ => value,
+        string => value,
+        _ => Number(value),
     };
 
-    private static double? AsNumber(object? value) => value switch
+    private static double Number(object? value) => value switch
     {
         long l => l,
         double d => d,
         bool b => b ? 1 : 0,
-        Distance d => d.Metres,
-        Choice c => AsNumber(c.Ways[0]),
-        _ => null,
+        _ => throw new Unreadable("not a number"),
     };
-
-    private static object? First(object? value) => value is Choice c ? c.Ways[0] : value;
 
     // ---- running -----------------------------------------------------------
 
-    private sealed class Frame(Run run, Dictionary<string, object?> locals, Frame? outer, HashSet<string>? globals)
+    /// <summary>What one question may cost, all its paths together.</summary>
+    private sealed class Budget
+    {
+        private readonly long _end = Environment.TickCount64 + MaxMilliseconds;
+        private int _steps, _nextLook;
+
+        public void Step(int count)
+        {
+            _steps += count;
+            if (_steps > MaxSteps) throw new Unreadable("too long");
+            if (_steps >= _nextLook)
+            {
+                _nextLook = _steps + 256;
+                if (Environment.TickCount64 > _end) throw new Unreadable("too long");
+            }
+            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw new Unreadable("too deep");
+        }
+    }
+
+    private sealed class Frame(Run run, Frame? outer, Dictionary<string, object?> names)
     {
         public Run Run { get; } = run;
-        public Dictionary<string, object?> Locals { get; } = locals;
+        public Dictionary<string, object?> Names { get; } = names;
         public object? Result;
 
         public object? Get(string name)
         {
-            for (Frame? f = this; f != null; f = f.Outer)
-                if (f.Locals.TryGetValue(name, out object? value)) return value;
-            return Run.Builtins.TryGetValue(name, out object? builtin) ? builtin : Unknown.Value;
+            object? value = null;
+            Frame? f = this;
+            while (f != null && !f.Names.TryGetValue(name, out value)) f = f.Outer;
+            if (f == null && !Run.Globals.TryGetValue(name, out value) && !Run.Builtins.TryGetValue(name, out value)) return Unknown.Value;
+            return value != Spoiled ? value : throw new Unreadable(name);
         }
-
-        public void Set(string name, object? value)
-            => (globals?.Contains(name) == true ? Run.Globals : Locals)[name] = value;
 
         private Frame? Outer { get; } = outer;
     }
 
     private sealed class Run
     {
-        private readonly List<bool> _decisions;
-        private int _decision;
+        private readonly List<bool>? _decisions;
+        private readonly Budget _budget;
+        private int _decision, _calls;
 
-        public Run(GsxAircraftId ac, Stand? stand, List<bool> decisions, int steps)
+        public Dictionary<string, object?> Globals { get; }
+        public Dictionary<string, object?> Builtins { get; } = new(StringComparer.Ordinal);
+        public PyObject Aircraft { get; } = new();
+        public GsxOffset? HandlerOffset { get; private set; }
+        /// <summary>Counts what the script did to the gate, the airport or the aircraft.</summary>
+        public int Effects;
+
+        /// <param name="ac">Null while the file itself is read, once for every aircraft.</param>
+        /// <param name="decisions">The ways taken at unknown conditions so far; null: such a condition cannot be read.</param>
+        public Run(GsxAircraftId? ac, Stand? stand, Dictionary<string, object?> globals, List<bool>? decisions, Budget? budget = null)
         {
+            Globals = globals;
             _decisions = decisions;
-            Steps = steps;
+            _budget = budget ?? new();
+            foreach (var (name, function) in Functions) Builtins[name] = function;
+            Builtins["Distance"] = DistanceType;
+            Builtins["tuple"] = TupleType;
+            if (ac == null) return;
+
             var groups = new List<object>();
             if (!string.IsNullOrEmpty(ac.ArcCode))
             {
@@ -254,494 +347,275 @@ public sealed class GsxPython
             Aircraft.Attributes["idMinor"] = ac.AlternateIdMinor is { } other ? new Choice([(long)ac.IdMinor, (long)other]) : (long)ac.IdMinor;
             Aircraft.Attributes["icaoTypeDesignator"] = Aircraft.Attributes["icaoType"] = ac.Icao ?? string.Empty;
             Aircraft.Attributes["aircraftGroup"] = new Choice(groups.ToArray());
-
             Builtins["aircraftData"] = Builtins["aircraft"] = Aircraft;
-            Builtins["Distance"] = DistanceType;
-            // Two helpers profiles call without defining them; what they do is read from the profiles that do.
-            Builtins["HandleAircraftOffsets"] = (Builtin)HandleAircraftOffsets;
-            Builtins["ICAOAircraftOffsets"] = (Builtin)IcaoAircraftOffsets;
-            foreach (var (name, function) in Functions) Builtins[name] = function;
             if (stand == null) return;
 
             var gate = new PyObject();
-            string name1 = stand.Letter.Length > 0 ? "Gate " + stand.Letter : "Gate ";
             gate.Attributes["number"] = (long)stand.Number;
             // Not published by GSX for a stand of a lettered group; the profiles that read it write the letter there.
             gate.Attributes["suffix"] = stand.Suffix.Length > 0 ? stand.Suffix : stand.Letter;
-            gate.Attributes["uiGateName"] = name1 + stand.Number.ToString(CultureInfo.InvariantCulture) + stand.Suffix;
-            gate.Attributes[SetOffset] = (Builtin)((_, args, named) =>
+            gate.Attributes["uiGateName"] = $"Gate {stand.Letter}{stand.Number.ToString(CultureInfo.InvariantCulture)}{stand.Suffix}";
+            gate.Attributes[SetOffset] = (Builtin)((run, args) =>
             {
-                object? along = args.Length > 0 ? args[0] : named?.GetValueOrDefault("offset", Unknown.Value) ?? Unknown.Value;
-                object? lateral = args.Length > 1 ? args[1] : named != null && named.TryGetValue("lateral", out object? l) ? l : 0L;
-                HandlerOffset = new(along is PyTuple ? along : new PyTuple([along, lateral]));
+                if (args.Length is not (1 or 2)) throw new Unreadable(SetOffset);
+                run.Effects++;
+                run.HandlerOffset = new(Number(args[0]), args.Length == 2 ? Number(args[1]) : 0);
                 return null;
             });
             var airport = new PyObject();
             airport.Attributes["icao"] = stand.Icao.ToUpperInvariant();
-            Builtins["getGate"] = (Builtin)((_, _, _) => gate);
-            Builtins["getAirport"] = (Builtin)((_, _, _) => airport);
+            Builtins["getGate"] = (Builtin)((_, _) => gate);
+            Builtins["getAirport"] = (Builtin)((_, _) => airport);
         }
 
-        public int Steps { get; private set; }
-        public int Depth;
-        public PyObject Aircraft { get; } = new();
-        public StrongBox<object?>? HandlerOffset;
-        public Dictionary<string, object?> Builtins { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, object?> Globals { get; } = new(StringComparer.Ordinal);
+        public void Step(int count = 1) => _budget.Step(count);
 
-        public void Step()
+        public object?[] Items(object? value)
         {
-            if (++Steps > MaxSteps) throw new Unreadable("too long");
-        }
-
-        /// <summary>One way of an unknown condition; <see cref="Paths"/> comes back for the other.</summary>
-        public bool Decide()
-        {
-            if (_decision == _decisions.Count) _decisions.Add(false);
-            return _decisions[_decision++];
-        }
-
-        public Dictionary<string, object?> Load(List<Stmt> module)
-        {
-            var frame = new Frame(this, Globals, null, null);
-            foreach (var statement in module)
+            object?[] items = value switch
             {
-                try { statement.Exec(frame); }
-                catch (Exception ex) when (ex is PyError or Unreadable)
-                {
-                    if (Steps > MaxSteps) throw;
-                    foreach (string name in statement.Names) Globals[name] = Unknown.Value;
-                }
+                Sequence s => s.Items,
+                string s when s.All(char.IsAscii) => s.Select(c => (object?)c.ToString()).ToArray(),
+                _ => throw new Unreadable("not a list"),
+            };
+            Step(items.Length);
+            return items;
+        }
+
+        public bool Truth(object? value)
+        {
+            switch (value)
+            {
+                case Unknown:
+                    if (_decisions == null) throw new Unreadable("a condition");
+                    if (_decision == _decisions.Count) _decisions.Add(false);
+                    return _decisions[_decision++];
+                case null: return false;
+                case string s: return s.Length > 0;
+                case Sequence s: return s.Items.Length > 0;
+                case Table t: return t.Count > 0;
+                case PyObject: return true;
+                default: return Number(value) != 0;
             }
-            return Globals;
         }
 
         public object? Call(object? callee, object?[] args, Dictionary<string, object?>? named)
         {
             Step();
-            RuntimeHelpers.EnsureSufficientExecutionStack();
-            switch (callee)
-            {
-                case Builtin builtin: return builtin(this, args, named);
-                case Function f:
-                    if (Depth > 60) throw new Unreadable("too deep");
-                    var frame = new Frame(this, Bind(f, args, named), f.Outer, f.Globals);
-                    Depth++;
-                    try { return Execute(f.Body, frame) == Flow.Return ? frame.Result : null; }
-                    finally { Depth--; }
-                case Unknown:
-                    // It may call the function it is given, now or later.
-                    if (args.Any(a => a is Function)) throw new Unreadable("a function given away");
-                    return Unknown.Value;
-                default: throw new PyError("TypeError");
-            }
+            if (callee is Builtin builtin && named == null) return builtin(this, args);
+            if (callee == DistanceType && args.Length == 0 && named == null) return new Distance(0, 0);
+            // Something of GSX's own: it may change what it is given, or call it.
+            if (callee is Unknown && args.Concat(named?.Values ?? Enumerable.Empty<object?>()).All(a => a is not (Function or Container or PyObject))) return callee;
+            if (callee is not Function f || _calls == MaxCalls) throw new Unreadable("a call");
+            var frame = new Frame(this, f.Outer, Bind(f, args, named));
+            _calls++;
+            try { return Execute(f.Body, frame) == Flow.Return ? frame.Result : null; }
+            finally { _calls--; }
         }
 
         private static Dictionary<string, object?> Bind(Function f, object?[] args, Dictionary<string, object?>? named)
         {
-            var locals = new Dictionary<string, object?>(StringComparer.Ordinal);
-            int next = 0;
-            var left = named == null ? new() : new Dictionary<string, object?>(named, StringComparer.Ordinal);
+            // Its own names hide those outside it from the start, as in Python.
+            var names = f.Assigned.ToDictionary(name => name, _ => (object?)Spoiled, StringComparer.Ordinal);
+            int next = 0, used = 0;
             for (int i = 0; i < f.Parameters.Count; i++)
             {
                 var p = f.Parameters[i];
-                if (p.Kind == '*') { locals[p.Name] = new PyTuple(args[next..]); next = args.Length; }
-                else if (p.Kind == 'k')
-                {
-                    var rest = new PyDict();
-                    foreach (var (key, value) in left) rest.Set(key, value);
-                    left.Clear();
-                    locals[p.Name] = rest;
-                }
-                else if (next < args.Length) locals[p.Name] = args[next++];
-                else if (left.Remove(p.Name, out object? value)) locals[p.Name] = value;
-                else if (p.Default != null) locals[p.Name] = f.Defaults[i];
-                else throw new PyError("TypeError");
+                if (p.Kind == '*') { names[p.Name] = new Sequence(args[next..], true); next = args.Length; }
+                else if (p.Kind == 'k') names[p.Name] = Unknown.Value;
+                else if (named != null && next == args.Length && named.TryGetValue(p.Name, out object? value)) { names[p.Name] = value; used++; }
+                else if (next < args.Length) names[p.Name] = args[next++];
+                else names[p.Name] = p.Default != null ? f.Defaults[i] : throw new Unreadable("an argument missing");
             }
-            if (next < args.Length || left.Count > 0) throw new PyError("TypeError");
-            return locals;
+            return next == args.Length && used == (named?.Count ?? 0) ? names : throw new Unreadable("too many arguments");
         }
     }
 
-    private enum Flow { Next, Return, Break, Continue }
+    private enum Flow { Next, Return }
 
-    private sealed record Stmt(Func<Frame, Flow> Exec, IReadOnlyCollection<string> Names);
+    /// <param name="Function">The name, for a def.</param>
+    private sealed record Stmt(Func<Frame, Flow> Exec, string? Function = null);
 
     private static Flow Execute(List<Stmt> body, Frame f)
     {
         foreach (var statement in body)
         {
             f.Run.Step();
-            var flow = statement.Exec(f);
-            if (flow != Flow.Next) return flow;
+            if (statement.Exec(f) == Flow.Return) return Flow.Return;
         }
         return Flow.Next;
     }
-
-    private static bool Truth(object? value, Run run) => value switch
-    {
-        Unknown => run.Decide(),
-        null => false,
-        bool b => b,
-        long l => l != 0,
-        double d => d != 0,
-        string s => s.Length > 0,
-        PyTuple t => t.Items.Length > 0,
-        List<object?> list => list.Count > 0,
-        PyDict { Incomplete: false } d => d.Map.Count > 0,
-        Choice c => Truth(c.Ways[0], run),
-        _ => true,
-    };
 
     // bool, or Unknown.
     private static object Same(object? a, object? b)
     {
         if (a is Unknown || b is Unknown) return Unknown.Value;
-        if (a is Choice ways) return ways.Ways.Any(w => Same(w, b) is true);
+        if (a is Choice ways) return ways.Ways.Any(way => Same(way, b) is true);
         if (b is Choice) return Same(b, a);
-        return Equals(Key(a), Key(b));
+        if (a == null || b == null) return a == b;
+        if (a is string s && b is string t) return s == t;
+        if (a is string || b is string) { Number(a is string ? b : a); return false; }
+        return Number(a) == Number(b);
     }
 
-    private static object Contains(object? container, object? item)
+    private static object Contains(Run run, object? container, object? item)
     {
-        switch (container)
+        if (container is Unknown) return container;
+        if (container is Table table)
         {
-            case PyDict d: return d.TryGet(item, out object? found) ? (item is Unknown || (d.Incomplete && found is Unknown) ? Unknown.Value : true) : false;
-            case string s: return item is Unknown ? Unknown.Value : First(item) is string part ? s.Contains(part, StringComparison.Ordinal) : throw new PyError("TypeError");
-            case Unknown: return Unknown.Value;
-            default:
-                bool unknown = false;
-                foreach (object? element in Items(container))
-                {
-                    object same = Same(element, item);
-                    if (same is true) return true;
-                    unknown |= same is Unknown;
-                }
-                return unknown ? Unknown.Value : false;
+            return table.TryGet(item, out _) is { } found ? found : Unknown.Value;
         }
+        if (container is not Sequence) throw new Unreadable("in");
+        object result = false;
+        foreach (object? element in run.Items(container))
+        {
+            object same = Same(element, item);
+            if (same is true) return true;
+            if (same is Unknown) result = same;
+        }
+        return result;
     }
 
-    private static IReadOnlyList<object?> Items(object? value) => value switch
+    private static object Compare(Run run, string op, object? a, object? b)
     {
-        PyTuple t => t.Items,
-        List<object?> list => list.ToArray(),
-        PyDict { Incomplete: false } d => d.Map.Values.Select(entry => entry.Key).ToArray(),
-        string s => s.Select(c => (object?)c.ToString()).ToArray(),
-        Choice c => Items(c.Ways[0]),
-        Unknown or PyDict => throw new Unreadable("a loop over something unknown"),
-        _ => throw new PyError("TypeError"),
+        object result = op switch
+        {
+            "is" or "is not" when b != null => throw new Unreadable(op),
+            "==" or "is" or "!=" or "is not" => Same(a, b),
+            "in" or "not in" => Contains(run, b, a),
+            _ when a is Unknown || b is Unknown => Unknown.Value,
+            "<" => Number(a) < Number(b),
+            ">" => Number(a) > Number(b),
+            "<=" => Number(a) <= Number(b),
+            _ => Number(a) >= Number(b),
+        };
+        return result is bool known && op is "!=" or "is not" or "not in" ? !known : result;
+    }
+
+    private static object Arithmetic(string op, object? a, object? b)
+    {
+        if (op == "%" && a is string text)   // a text to print
+        {
+            string rest = text.Replace("%s", "").Replace("%r", "").Replace("%d", "");
+            int wanted = (text.Length - rest.Length) / 2, given = b is Sequence { Tuple: true } many ? many.Items.Length : 1;
+            return wanted == given && !rest.Contains('%') ? Unknown.Value : throw new Unreadable(op);
+        }
+        if (a is Unknown || b is Unknown) return Unknown.Value;
+        if (op == "+" && a is string s && b is string t) return s.Length + t.Length <= MaxText ? s + t : throw new Unreadable("a long text");
+        if (a == null && b is long or double || b == null && a is long or double) throw new PythonError(key: false);
+        double x = Number(a), y = Number(b);
+        double result = op switch { "+" => x + y, "-" => x - y, "*" => x * y, _ => throw new Unreadable(op) };
+        return a is double || b is double ? result : Math.Abs(result) < 1e15 ? (long)result : throw new Unreadable("a large number");
+    }
+
+    private static object? Index(object? target, object? key) => target switch
+    {
+        Unknown => target,
+        Table table => table.TryGet(key, out object? value) switch
+        {
+            true => value,
+            false => throw new PythonError(key: true),
+            null => throw new Unreadable("a key"),   // it may be missing
+        },
+        Sequence s when key is long i && i >= 0 && i < s.Items.Length => s.Items[i],
+        _ => throw new Unreadable("an index"),
     };
-
-    private static object Compare(string op, object? a, object? b)
-    {
-        switch (op)
-        {
-            case "==": return Same(a, b);
-            case "!=": return Same(a, b) is bool same ? !same : Unknown.Value;
-            case "in": return Contains(b, a);
-            case "not in": return Contains(b, a) is bool within ? !within : Unknown.Value;
-            case "is": return Same(a, b);
-            case "is not": return Same(a, b) is bool identical ? !identical : Unknown.Value;
-        }
-        if (a is Unknown || b is Unknown) return Unknown.Value;
-        int order;
-        if (First(a) is string x && First(b) is string y) order = string.CompareOrdinal(x, y);
-        else if (AsNumber(a) is { } m && AsNumber(b) is { } n) order = m.CompareTo(n);
-        else throw new PyError("TypeError");
-        return op switch { "<" => order < 0, ">" => order > 0, "<=" => order <= 0, _ => order >= 0 };
-    }
-
-    private static object? Arithmetic(string op, object? a, object? b)
-    {
-        if (a is Unknown || b is Unknown) return Unknown.Value;
-        a = First(a);
-        b = First(b);
-        if (a is string s) return op == "+" && b is string t ? s + t : op == "%" ? Unknown.Value : throw new PyError("TypeError");
-        if (op == "+" && a is PyTuple p && b is PyTuple q) return new PyTuple([.. p.Items, .. q.Items]);
-        if (op == "+" && a is List<object?> l && b is List<object?> r) return new List<object?>([.. l, .. r]);
-        if (AsNumber(a) is not { } x || AsNumber(b) is not { } y) throw new PyError("TypeError");
-        if (op is "/" or "//" or "%" && y == 0) throw new PyError("ZeroDivisionError");
-        double result = op switch
-        {
-            "+" => x + y, "-" => x - y, "*" => x * y, "/" => x / y,
-            "//" => Math.Floor(x / y), "%" => x - y * Math.Floor(x / y), "**" => Math.Pow(x, y),
-            _ => throw new Unreadable("operator " + op),
-        };
-        if (a is Distance || b is Distance) return new Distance(result, 0);
-        return a is double || b is double || op == "/" ? result : Whole(result);
-    }
-
-    private static object Whole(double value) => Math.Abs(value) < 9e15 && Math.Floor(value) == value ? (long)value : value;
-
-    private static object? Index(object? target, object? key)
-    {
-        switch (First(target))
-        {
-            case Unknown: return Unknown.Value;
-            case PyDict d: return d.TryGet(key, out object? value) ? value : throw new PyError("KeyError");
-            case PyTuple or List<object?> or string:
-                if (key is Unknown) return Unknown.Value;
-                var items = Items(target);
-                if (AsNumber(key) is not { } n) throw new PyError("TypeError");
-                int i = (int)Math.Clamp(n, -1e6, 1e6);
-                if (i < 0) i += items.Count;
-                return i >= 0 && i < items.Count ? items[i] : throw new PyError("IndexError");
-            default: throw new PyError("TypeError");
-        }
-    }
-
-    private static object? Slice(object? target, object? from, object? to)
-    {
-        if (target is Unknown || from is Unknown || to is Unknown) return Unknown.Value;
-        var items = Items(target);
-        int start = Bound(from, 0), end = Bound(to, items.Count);
-        var part = start < end ? items.Skip(start).Take(end - start).ToArray() : [];
-        return First(target) switch
-        {
-            string => string.Concat(part),
-            PyTuple => new PyTuple(part),
-            _ => new List<object?>(part),
-        };
-
-        int Bound(object? value, int none)
-        {
-            if (value == null) return none;
-            double n = AsNumber(value) ?? throw new PyError("TypeError");
-            return (int)Math.Clamp(n < 0 ? n + items.Count : n, 0, items.Count);
-        }
-    }
 
     // ---- what the profiles call --------------------------------------------
 
-    private static readonly PyObject DistanceType = MakeDistanceType();
-
-    private static PyObject MakeDistanceType()
+    private static readonly PyObject DistanceType = new()
     {
-        var type = new PyObject();
-        type.Attributes["()"] = (Builtin)((_, args, _) => args.Length == 0 ? new Distance(0, 0) : Measure(args[0], 1));
-        type.Attributes["fromMeters"] = (Builtin)((_, args, _) => args.Length == 1 ? Measure(args[0], 1) : throw new PyError("TypeError"));
-        type.Attributes["fromFeet"] = (Builtin)((_, args, _) => args.Length == 1 ? Measure(args[0], 0.3048) : throw new PyError("TypeError"));
-        return type;
-
-        static object Measure(object? value, double scale)
+        Attributes =
         {
-            if (value is Unknown || value is PyTuple t && t.Items.Any(i => i is Unknown)) return Unknown.Value;
-            if (value is PyTuple { Items.Length: > 1 } pair)
-                return new Distance(Of(pair.Items[0]) * scale, Of(pair.Items[1]) * scale);
-            return new Distance(Of(value) * scale, 0);
-        }
-        static double Of(object? v) => AsNumber(v) ?? throw new PyError("TypeError");
-    }
+            ["fromMeters"] = (Builtin)((_, args) =>
+            {
+                if (args is [Unknown]) return Unknown.Value;
+                if (args is [null]) return new Distance(0, 0);   // no entry for the aircraft
+                if (args is [Sequence { Tuple: true, Items: [var along, var lateral] }])
+                    return along is Unknown || lateral is Unknown ? Unknown.Value : new Distance(Finite(along), Finite(lateral));
+                return args.Length == 1 ? new Distance(Finite(args[0]), 0) : throw new Unreadable("fromMeters");
+            }),
+        },
+    };
 
-    // (sub, fallback) = specificTables[idMajor]: sub.get(idMinor), else sub.get(fallback); a type not in it: table.get(idMajor, 0)
-    private static object? HandleAircraftOffsets(Run run, object?[] args, Dictionary<string, object?>? named)
-    {
-        if (args.Length != 3 || args[1] is not PyDict specific || args[2] is not PyDict general) return Unknown.Value;
-        if (!specific.TryGet(run.Aircraft.Attributes["idMajor"], out object? entry))
-            return general.TryGet(run.Aircraft.Attributes["idMajor"], out object? value) ? value : 0L;
-        if (entry is not PyTuple { Items: [PyDict sub, var fallback] }) return Unknown.Value;
-        return sub.TryGet(run.Aircraft.Attributes["idMinor"], out object? own) && own != null ? own
-            : sub.TryGet(fallback, out object? other) ? other : null;
-    }
+    private static readonly PyObject TupleType = new();
 
-    // TableIcao.get(icao, aircraftValues.get(idMajor, TableGroup.get(group, 0)))
-    private static object? IcaoAircraftOffsets(Run run, object?[] args, Dictionary<string, object?>? named)
-    {
-        if (args.Length != 4 || args[1] is not PyDict major || args[2] is not PyDict icao || args[3] is not PyDict group) return Unknown.Value;
-        return icao.TryGet(run.Aircraft.Attributes["icaoTypeDesignator"], out object? value)
-            || major.TryGet(run.Aircraft.Attributes["idMajor"], out value)
-            || group.TryGet(run.Aircraft.Attributes["aircraftGroup"], out value) ? value : 0L;
-    }
+    private static double Finite(object? value) => Number(value) is var n && double.IsFinite(n) ? n : throw new Unreadable("not finite");
 
     private static readonly Dictionary<string, Builtin> Functions = new(StringComparer.Ordinal)
     {
-        ["print"] = (_, _, _) => null,
-        ["len"] = (_, args, _) => One(args) is Unknown ? Unknown.Value : (long)Items(args[0]).Count,
-        ["str"] = (_, args, _) => args.Length == 0 ? string.Empty : Text(args[0]),
-        ["int"] = (_, args, _) => One(args) switch
+        ["print"] = (_, _) => null,
+        ["isinstance"] = (_, args) => args.Length != 2 || args[1] != TupleType ? throw new Unreadable("isinstance")
+            : args[0] is Unknown ? args[0] : args[0] is Sequence { Tuple: true },
+        ["len"] = (_, args) => args is [Sequence s] ? (long)s.Items.Length : args is [Table t] ? (long)t.Count : args is [Unknown] ? args[0] : throw new Unreadable("len"),
+        ["bool"] = (run, args) => args is [Unknown] ? args[0] : args.Length == 1 ? run.Truth(args[0]) : throw new Unreadable("bool"),
+        ["str"] = (_, args) => args switch
         {
-            Unknown => Unknown.Value,
-            string s => long.TryParse(s.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long n) ? n : throw new PyError("ValueError"),
-            var v => AsNumber(v) is { } n ? Whole(Math.Truncate(n)) : throw new PyError("TypeError"),
+            [string or Unknown] => args[0],
+            [long l] => l.ToString(CultureInfo.InvariantCulture),
+            _ => throw new Unreadable("str"),
         },
-        ["float"] = (_, args, _) => One(args) switch
+        ["int"] = (_, args) => args switch
         {
-            Unknown => Unknown.Value,
-            string s => double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n) ? n : throw new PyError("ValueError"),
-            var v => AsNumber(v) is { } n ? n : throw new PyError("TypeError"),
+            [long or Unknown] => args[0],
+            [string s] when s.Length is > 0 and < 10 && s.All(char.IsAsciiDigit) => long.Parse(s, CultureInfo.InvariantCulture),
+            _ => throw new Unreadable("int"),
         },
-        ["bool"] = (run, args, _) => One(args) is Unknown ? Unknown.Value : Truth(args[0], run),
-        ["abs"] = (_, args, _) => One(args) is Unknown ? Unknown.Value : AsNumber(args[0]) is { } n ? args[0] is double ? Math.Abs(n) : Whole(Math.Abs(n)) : throw new PyError("TypeError"),
-        ["round"] = (_, args, _) =>
-        {
-            if (args.Any(a => a is Unknown)) return Unknown.Value;
-            if (args.Length == 0 || AsNumber(args[0]) is not { } n) throw new PyError("TypeError");
-            int digits = args.Length > 1 && AsNumber(args[1]) is { } d ? (int)Math.Clamp(d, 0, 15) : 0;
-            double rounded = Math.Round(n, digits, MidpointRounding.ToEven);
-            return args.Length > 1 ? rounded : Whole(rounded);
-        },
-        ["min"] = (_, args, _) => Extreme(args, -1),
-        ["max"] = (_, args, _) => Extreme(args, 1),
-        ["any"] = (_, args, _) => Combine(One(args), true),
-        ["all"] = (_, args, _) => Combine(One(args), false),
-        ["dict"] = (_, args, named) =>
-        {
-            var result = new PyDict();
-            if (args.Length > 0) Update(result, args[0]);
-            foreach (var (key, value) in named ?? new()) result.Set(key, value);
-            return result;
-        },
-        ["tuple"] = (_, args, _) => new PyTuple(args.Length == 0 ? [] : Items(args[0]).ToArray()),
-        ["list"] = (_, args, _) => new List<object?>(args.Length == 0 ? [] : Items(args[0])),
-        ["set"] = (_, args, _) => new List<object?>(args.Length == 0 ? [] : Items(args[0])),
-        ["range"] = (_, args, _) =>
-        {
-            var n = args.Select(a => a is Unknown ? throw new Unreadable("range") : AsNumber(a) ?? throw new PyError("TypeError")).ToArray();
-            if (n.Length is 0 or > 3) throw new PyError("TypeError");
-            double from = n.Length == 1 ? 0 : n[0], to = n.Length == 1 ? n[0] : n[1], step = n.Length == 3 ? n[2] : 1;
-            if (step == 0) throw new PyError("ValueError");
-            if (Math.Abs((to - from) / step) > 10_000) throw new Unreadable("range");
-            var result = new List<object?>();
-            for (double v = from; step > 0 ? v < to : v > to; v += step) result.Add((long)v);
-            return result;
-        },
-        ["getattr"] = (run, args, _) =>
-        {
-            if (args.Length < 2) throw new PyError("TypeError");
-            if (First(args[1]) is not string name) return Unknown.Value;
-            return args[0] == null && args.Length > 2 ? args[2] : Attribute(args[0], name);
-        },
-        ["hasattr"] = (_, args, _) => args is [PyObject o, string name] && o.Attributes.ContainsKey(name) ? true : Unknown.Value,
-        ["isinstance"] = (_, _, _) => Unknown.Value,
+        ["all"] = (run, args) => args is [Unknown] ? args[0] : args.Length == 1 ? run.Items(args[0]).All(run.Truth) : throw new Unreadable("all"),
+        ["getattr"] = (_, args) => args is [_, string] or [_, string, _]
+            ? Attribute(args[0], (string)args[1]!) : throw new Unreadable("getattr"),
     };
-
-    private static object? One(object?[] args) => args.Length > 0 ? args[0] : throw new PyError("TypeError");
-
-    private static object Text(object? value) => value switch
-    {
-        null => "None",
-        string s => s,
-        bool b => b ? "True" : "False",
-        long l => l.ToString(CultureInfo.InvariantCulture),
-        Choice c => Text(c.Ways[0]),
-        _ => Unknown.Value,
-    };
-
-    private static object? Extreme(object?[] args, int sign)
-    {
-        var items = args.Length == 1 ? Items(args[0]) : args;
-        if (items.Any(i => i is Unknown)) return Unknown.Value;
-        if (items.Count == 0) throw new PyError("ValueError");
-        return items.Aggregate((best, item) => Compare(sign > 0 ? ">" : "<", item, best) is true ? item : best);
-    }
-
-    // any (stop on true) and all (stop on false)
-    private static object Combine(object? items, bool stop)
-    {
-        if (items is Unknown) return Unknown.Value;
-        bool unknown = false;
-        foreach (object? item in Items(items))
-        {
-            if (item is Unknown) unknown = true;
-            else if (Truth(item, null!) == stop) return stop;
-        }
-        return unknown ? Unknown.Value : !stop;
-    }
-
-    private static void Update(PyDict target, object? source)
-    {
-        if (source is not PyDict other) throw new Unreadable("update");
-        foreach (var entry in other.Map.Values) target.Set(entry.Key, entry.Value);
-        if (other.Incomplete) target.Set(Unknown.Value, null);
-    }
 
     private static object? Attribute(object? target, string name)
     {
         switch (target)
         {
-            case Unknown: return Unknown.Value;
+            // On a gate that is not known here the call would be missed.
+            case Unknown when name != SetOffset: return target;
             case PyObject o: return o.Attributes.TryGetValue(name, out object? value) ? value : Unknown.Value;
-            case Distance d: return name is "meters" or "metres" ? d.Metres : Unknown.Value;
-            case PyDict dict: return DictMethod(dict, name);
-            case List<object?> list: return ListMethod(list, name);
-            case string or Choice: return TextMethod(target, name);
-            default: throw new PyError("AttributeError");
+            case Table table when name == "get":
+                return (Builtin)((_, args) => args.Length is not (1 or 2) ? throw new Unreadable("get")
+                    : table.TryGet(args[0], out object? found) != false ? found : args.Length == 2 ? args[1] : null);
+            case string s: return (Builtin)((run, args) => TextMethod(run, s, name, args));
+            default: throw new Unreadable(name);
         }
     }
 
-    private static Builtin DictMethod(PyDict d, string name) => name switch
+    private static object? TextMethod(Run run, string s, string name, object?[] args)
     {
-        "get" => (_, args, _) => d.TryGet(One(args), out object? value) ? value : args.Length > 1 ? args[1] : null,
-        "keys" => (_, _, _) => new List<object?>(Items(d)),
-        "values" => (_, _, _) => d.Incomplete ? Unknown.Value : d.Map.Values.Select(entry => entry.Value).ToList(),
-        "items" => (_, _, _) => d.Incomplete ? Unknown.Value : d.Map.Values.Select(entry => (object?)new PyTuple([entry.Key, entry.Value])).ToList(),
-        "copy" => (_, _, _) => { var copy = new PyDict(); Update(copy, d); return copy; },
-        "update" => (_, args, _) => { Update(d, One(args)); return null; },
-        _ => throw new Unreadable("dict." + name),
-    };
-
-    private static Builtin ListMethod(List<object?> list, string name) => name switch
-    {
-        "append" or "add" => (_, args, _) => { list.Add(One(args)); return null; },
-        "extend" or "update" => (_, args, _) => { list.AddRange(Items(One(args))); return null; },
-        _ => throw new Unreadable("list." + name),
-    };
-
-    private static object? TextMethod(object? target, string name)
-    {
-        if (target is Choice c)
+        if (name == "join" && args is [Unknown]) return args[0];
+        if (name == "join" && args.Length == 1)
         {
-            if (name is not ("upper" or "lower" or "strip")) return TextMethod(c.Ways[0], name);
-            return (Builtin)((run, args, named) => new Choice(c.Ways.Select(way => run.Call(TextMethod(way, name), args, named)!).ToArray()));
+            object?[] parts = run.Items(args[0]);
+            if (parts.Any(p => p is Unknown)) return Unknown.Value;
+            return parts.All(p => p is string) && parts.Sum(p => (long)((string)p!).Length + s.Length) <= MaxText ? string.Join(s, parts) : throw new Unreadable(name);
         }
-        if (target is not string s) throw new PyError("AttributeError");
+        if (args.Length > 0 || !s.All(char.IsAscii)) throw new Unreadable(name);
         return name switch
         {
-            "upper" => (Builtin)((_, _, _) => s.ToUpperInvariant()),
-            "lower" => (Builtin)((_, _, _) => s.ToLowerInvariant()),
-            "strip" => (Builtin)((_, args, _) => args.Length == 0 ? s.Trim() : args[0] is string set ? s.Trim(set.ToCharArray()) : Unknown.Value),
-            "lstrip" => (Builtin)((_, args, _) => args.Length == 0 ? s.TrimStart() : args[0] is string set ? s.TrimStart(set.ToCharArray()) : Unknown.Value),
-            "rstrip" => (Builtin)((_, args, _) => args.Length == 0 ? s.TrimEnd() : args[0] is string set ? s.TrimEnd(set.ToCharArray()) : Unknown.Value),
-            "isdigit" => (Builtin)((_, _, _) => s.Length > 0 && s.All(char.IsDigit)),
-            "isalpha" => (Builtin)((_, _, _) => s.Length > 0 && s.All(char.IsLetter)),
-            "isalnum" => (Builtin)((_, _, _) => s.Length > 0 && s.All(char.IsLetterOrDigit)),
-            "startswith" => (Builtin)((_, args, _) => Affix(One(args), part => s.StartsWith(part, StringComparison.Ordinal))),
-            "endswith" => (Builtin)((_, args, _) => Affix(One(args), part => s.EndsWith(part, StringComparison.Ordinal))),
-            "replace" => (Builtin)((_, args, _) => args is [string { Length: > 0 } from, string to] ? s.Replace(from, to, StringComparison.Ordinal) : Unknown.Value),
-            "split" => (Builtin)((_, args, _) => args.Length == 0
-                ? s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList<object?>()
-                : args is [string { Length: > 0 } by] ? s.Split(by).ToList<object?>() : Unknown.Value),
-            "join" => (Builtin)((_, args, _) =>
-            {
-                if (One(args) is Unknown) return Unknown.Value;
-                var parts = Items(args[0]);
-                return parts.Any(p => p is Unknown) ? Unknown.Value
-                    : parts.All(p => p is string) ? string.Join(s, parts) : throw new PyError("TypeError");
-            }),
-            _ => Unknown.Value,
-        };
-
-        static object Affix(object? parts, Func<string, bool> test) => parts switch
-        {
-            string part => test(part),
-            PyTuple { Items: var items } when items.All(i => i is string) => items.Any(i => test((string)i!)),
-            _ => Unknown.Value,
+            "upper" => s.ToUpperInvariant(),
+            "lower" => s.ToLowerInvariant(),
+            "strip" => s.Trim(),
+            "isdigit" => s.Length > 0 && s.All(char.IsAsciiDigit),
+            "isalpha" => s.Length > 0 && s.All(char.IsAsciiLetter),
+            "isalnum" => s.Length > 0 && s.All(char.IsAsciiLetterOrDigit),
+            _ => throw new Unreadable(name),
         };
     }
 
     // ---- lines and tokens --------------------------------------------------
 
-    private enum Kind { Name, Number, Text, Operator, End }
+    internal enum Kind { Name, Number, Text, Operator, End }
 
-    private readonly record struct Token(Kind Kind, string Text, object? Value = null);
+    internal readonly record struct Token(Kind Kind, string Text, object? Value = null);
 
     /// <summary>One logical line: brackets and triple quotes already joined, comments gone.</summary>
-    private sealed record Line(int Indent, List<Token> Tokens);
+    internal sealed record Line(int Indent, List<Token> Tokens);
 
     private static class Lexer
     {
         private static readonly string[] Operators =
-            ["**=", "//=", "...", "**", "//", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "->", ":=", "<<", ">>"];
+            ["**=", "//=", "<<=", ">>=", "...", "**", "//", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "@=", "->", ":=", "<<", ">>"];
 
         public static List<Line> Read(string text)
         {
@@ -791,21 +665,17 @@ public sealed class GsxPython
             {
                 while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_')) i++;
                 string word = text[start..i];
-                if (i < text.Length && text[i] is '"' or '\'' && word.Length <= 2 && word.All(ch => "rRbBuUfF".Contains(ch)))
-                    return Quoted(text, ref i, raw: word.Contains('r', StringComparison.OrdinalIgnoreCase),
-                        formatted: word.Contains('f', StringComparison.OrdinalIgnoreCase));
-                return new(Kind.Name, word);
+                return i < text.Length && text[i] is '"' or '\'' && word.Length <= 2 ? Quoted(text, ref i, word) : new(Kind.Name, word);
             }
-            if (c is '"' or '\'') return Quoted(text, ref i, raw: false, formatted: false);
+            if (c is '"' or '\'') return Quoted(text, ref i, string.Empty);
             if (char.IsAsciiDigit(c) || c == '.' && i + 1 < text.Length && char.IsAsciiDigit(text[i + 1]))
             {
-                while (i < text.Length && (char.IsAsciiLetterOrDigit(text[i]) || text[i] is '.' or '_'
-                       || text[i] is '+' or '-' && text[i - 1] is 'e' or 'E')) i++;
-                string digits = text[start..i].Replace("_", string.Empty);
-                if (long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out long whole)) return new(Kind.Number, digits, whole);
-                if (double.TryParse(digits, NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out double number))
-                    return new(Kind.Number, digits, number);
-                return new(Kind.Number, digits, Unknown.Value);
+                while (i < text.Length && (char.IsAsciiLetterOrDigit(text[i]) || text[i] is '.' or '_')) i++;
+                string digits = text[start..i];
+                return new(Kind.Number, digits,
+                    digits.Length > 15 ? null
+                    : long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out long whole) ? whole
+                    : double.TryParse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number) ? number : null);
             }
             foreach (string op in Operators)
                 if (string.CompareOrdinal(text, i, op, 0, op.Length) == 0) { i += op.Length; return new(Kind.Operator, op); }
@@ -813,93 +683,108 @@ public sealed class GsxPython
             return new(Kind.Operator, c.ToString());
         }
 
-        private static Token Quoted(string text, ref int i, bool raw, bool formatted)
+        // Value: the text, Unknown for one written in a way not read here, null for one never closed or with code in it (f"...").
+        private static Token Quoted(string text, ref int i, string prefix)
         {
             char quote = text[i];
             bool triple = i + 2 < text.Length && text[i + 1] == quote && text[i + 2] == quote;
+            bool plain = prefix.Length == 0, closed = false;
             i += triple ? 3 : 1;
             var value = new StringBuilder();
             for (; i < text.Length; i++)
             {
                 char c = text[i];
-                if (c == '\\' && i + 1 < text.Length)
-                {
-                    char next = text[++i];
-                    if (raw) value.Append(c).Append(next);
-                    else if (next is not ('\n' or '\r')) value.Append(next switch { 'n' => '\n', 't' => '\t', _ => next });
-                }
-                else if (c == quote && (!triple || i + 2 < text.Length && text[i + 1] == quote && text[i + 2] == quote)) { i += triple ? 3 : 1; break; }
-                else if (!triple && c is '\n' or '\r') break;   // not closed: Python would refuse the file
+                if (c == '\\' && i + 1 < text.Length) { value.Append(text[++i]); plain &= text[i] is '\\' or '"' or '\''; }
+                else if (c == quote && (!triple || i + 2 < text.Length && text[i + 1] == quote && text[i + 2] == quote)) { i += triple ? 3 : 1; closed = true; break; }
+                else if (!triple && c is '\n' or '\r') break;
                 else value.Append(c);
             }
             string read = value.ToString();
-            return new(Kind.Text, read, formatted && read.Contains('{') ? Unknown.Value : read);
+            return new(Kind.Text, read, !closed || prefix.Contains('f', StringComparison.OrdinalIgnoreCase) ? null : plain && read.Length <= MaxText ? read : Unknown.Value);
         }
     }
 
     // ---- parsing -----------------------------------------------------------
 
-    /// <summary><c>Assign</c> is null for what cannot stand left of an equals sign.</summary>
-    private sealed record Expr(Func<Frame, object?> Eval, Action<Frame, object?>? Assign = null, string[]? Names = null);
-
-    private sealed class Parser(List<Line> lines, Dictionary<string, HashSet<string>> mentions)
+    /// <param name="Names">What it gives a value to when it stands left of an equals sign; null: it cannot stand there.</param>
+    /// <param name="Store">The same for "gate.name", the only other thing that can.</param>
+    private sealed record Expr(Func<Frame, object?> Read, string[]? Names = null, bool Tuple = false, Action<Frame, object?>? Store = null)
     {
-        private int _line;
+        public object? Eval(Frame f) { f.Run.Step(); return Read(f); }
+
+        public void Assign(Frame f, object? value)
+        {
+            if (Store != null) { Store(f, value); return; }
+            if (!Tuple) { f.Names[Names![0]] = value; return; }
+            object?[]? items = value is Unknown ? null : f.Run.Items(value);
+            if (items != null && items.Length != Names!.Length) throw new Unreadable("unpacking");
+            for (int i = 0; i < Names!.Length; i++) f.Names[Names[i]] = items == null ? value : items[i];
+        }
+    }
+
+    private sealed class Parser(List<Line> lines)
+    {
+        private static readonly HashSet<string> Keywords =
+        [
+            "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for",
+            "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield",
+        ];
+
+        private int _line, _nesting, _at;
         private List<Token> _tokens = [];
-        private int _at;
-        private HashSet<string> _globals = new(StringComparer.Ordinal);
+        // What the function being read gives a value to; null at the top level.
+        private HashSet<string>? _assigned;
 
         private Token Now => _at < _tokens.Count ? _tokens[_at] : new(Kind.End, string.Empty);
         private bool Is(string text) => Now.Kind is Kind.Operator or Kind.Name && Now.Text == text;
         private bool Take(string text) { if (!Is(text)) return false; _at++; return true; }
         private void Need(string text) { if (!Take(text)) throw new Unreadable("expected " + text); }
-        private string Name() => Now.Kind == Kind.Name ? _tokens[_at++].Text : throw new Unreadable("expected a name");
+        private string Name()
+            => Now.Kind == Kind.Name && !Keywords.Contains(Now.Text) ? _tokens[_at++].Text : throw new Unreadable("expected a name");
 
-        public List<Stmt> Module()
+        // One level of brackets, blocks or signs: the limit keeps reading and running it from the end of the stack.
+        private T Nested<T>(Func<T> read)
         {
-            var body = new List<Stmt>();
-            while (_line < lines.Count)
-            {
-                int start = _line;
-                var statement = Statement();
-                body.AddRange(statement);
-                int def = lines[start].Tokens.FindIndex(t => t.Kind == Kind.Name && t.Text == "def");
-                if (def is 0 or 1 && lines[start].Tokens.Count > def + 1)
-                    mentions[lines[start].Tokens[def + 1].Text] = lines.Skip(start).Take(_line - start).SelectMany(l => l.Tokens)
-                        .Skip(def + 2).Where(t => t.Kind is Kind.Name or Kind.Text).Select(t => t.Text).ToHashSet(StringComparer.Ordinal);
-            }
-            return body;
+            if (_nesting == MaxNesting) throw new Unreadable("too deep");
+            _nesting++;
+            try { return read(); }
+            finally { _nesting--; }
+        }
+
+        /// <summary>The next top-level statement, with all its tokens.</summary>
+        public bool Next(out Stmt statement, out IEnumerable<Token> tokens)
+        {
+            int start = _line;
+            statement = start < lines.Count ? Statement() : null!;
+            tokens = lines.Skip(start).Take(_line - start).SelectMany(line => line.Tokens);
+            return start < lines.Count;
         }
 
         // One statement and its block. What cannot be read becomes a statement that says so when it runs.
-        private List<Stmt> Statement()
+        private Stmt Statement()
         {
             int start = _line;
             var line = lines[_line++];
             _tokens = line.Tokens;
             _at = 0;
-            try
-            {
-                RuntimeHelpers.EnsureSufficientExecutionStack();
-                var statement = Compound(line.Indent);
-                return statement != null ? [statement] : Simple();
-            }
-            catch (Exception ex) when (ex is Unreadable or InsufficientExecutionStackException)
+            try { return Nested(() => Compound(line.Indent) ?? Simple()); }
+            catch (Unreadable ex)
             {
                 _line = start + 1;
                 while (_line < lines.Count && lines[_line].Indent > line.Indent) _line++;
-                int equals = line.Tokens.FindIndex(t => t.Kind == Kind.Operator && t.Text.EndsWith('='));
-                var names = line.Tokens.Take(equals < 0 ? 2 : equals).Where(t => t.Kind == Kind.Name).Select(t => t.Text).ToHashSet();
-                return [new(_ => throw new Unreadable(ex.Message), names)];
+                string? def = line.Tokens is [{ Kind: Kind.Name, Text: "def" }, { Kind: Kind.Name } name, ..] ? name.Text : null;
+                // It may give any of its names a value, and a name given one anywhere in a function is the function's own.
+                _assigned?.UnionWith(def != null ? [def] : lines.Skip(start).Take(_line - start).SelectMany(l => Given(l.Tokens)));
+                return new(_ => throw new Unreadable(ex.Message), def);
             }
         }
 
         private List<Stmt> Block(int indent)
         {
             Need(":");
-            if (Now.Kind != Kind.End) return Simple();
+            if (Now.Kind != Kind.End) return [Simple()];
             var body = new List<Stmt>();
-            while (_line < lines.Count && lines[_line].Indent > indent) body.AddRange(Statement());
+            while (_line < lines.Count && lines[_line].Indent > indent) body.Add(Statement());
             return body.Count > 0 ? body : throw new Unreadable("an empty block");
         }
 
@@ -911,142 +796,86 @@ public sealed class GsxPython
             return true;
         }
 
-        private static string[] NamesOf(params List<Stmt>?[] blocks)
-            => blocks.Where(b => b != null).SelectMany(b => b!).SelectMany(s => s.Names).Distinct().ToArray();
-
         private Stmt? Compound(int indent)
         {
             if (Take("if"))
             {
-                var test = Expression();
-                var yes = Block(indent);
-                List<Stmt> no = [];
-                if (_line < lines.Count && lines[_line].Indent == indent && lines[_line].Tokens[0] is { Kind: Kind.Name, Text: "elif" })
+                var ways = new List<(Expr Test, List<Stmt> Body)>();
+                do ways.Add((Expression(), Block(indent))); while (Continues(indent, "elif"));
+                List<Stmt> no = Continues(indent, "else") ? Block(indent) : [];
+                return new(f =>
                 {
-                    // An elif is an if of its own in the else.
-                    lines[_line].Tokens[0] = new(Kind.Name, "if");
-                    no = Statement();
-                }
-                else if (Continues(indent, "else")) no = Block(indent);
-                return new(f => Execute(Truth(test.Eval(f), f.Run) ? yes : no, f), NamesOf(yes, no));
+                    foreach (var (test, body) in ways)
+                        if (f.Run.Truth(test.Eval(f))) return Execute(body, f);
+                    return Execute(no, f);
+                });
             }
             if (Take("for"))
             {
-                var target = Targets("in");
+                var target = Target(Names());
                 Need("in");
-                var items = ExpressionList();
-                var body = Block(indent);
-                var after = Continues(indent, "else") ? Block(indent) : [];
-                return new(f =>
-                {
-                    foreach (object? item in Items(items.Eval(f)))
-                    {
-                        f.Run.Step();
-                        target.Assign!(f, item);
-                        var flow = Execute(body, f);
-                        if (flow == Flow.Break) return Flow.Next;
-                        if (flow == Flow.Return) return flow;
-                    }
-                    return Execute(after, f);
-                }, [.. target.Names!, .. NamesOf(body, after)]);
-            }
-            if (Take("while"))
-            {
-                var test = Expression();
+                var items = Expression();
                 var body = Block(indent);
                 return new(f =>
                 {
-                    while (Truth(test.Eval(f), f.Run))
+                    foreach (object? item in f.Run.Items(items.Eval(f)))
                     {
-                        f.Run.Step();
-                        var flow = Execute(body, f);
-                        if (flow == Flow.Break) break;
-                        if (flow == Flow.Return) return flow;
+                        target.Assign(f, item);
+                        if (Execute(body, f) == Flow.Return) return Flow.Return;
                     }
                     return Flow.Next;
-                }, NamesOf(body));
+                });
             }
             if (Take("try")) return Try(indent);
             if (Take("def")) return Def(indent);
-            if (Take("@"))
-            {
-                Expression();   // a decorator tells GSX how to count the offset, not what it is
-                return new(_ => Flow.Next, []);
-            }
-            if (Is("class") || Is("with") || Is("async")) throw new Unreadable(Now.Text);
+            if (Take("@")) return Name() == "AlternativeStopPositions" && Now.Kind == Kind.End ? new(_ => Flow.Next) : throw new Unreadable("a decorator");
             return null;
         }
 
         private Stmt Try(int indent)
         {
             var body = Block(indent);
-            var handlers = new List<(HashSet<string>? Kinds, string? Name, List<Stmt> Body)>();
-            while (Continues(indent, "except"))
-            {
-                HashSet<string>? kinds = null;
-                string? name = null;
-                if (!Is(":"))
-                {
-                    kinds = [];
-                    for (; !Is(":") && !Is("as"); _at++)
-                    {
-                        if (Now.Kind == Kind.End) throw new Unreadable("except");
-                        if (Now.Kind == Kind.Name) kinds.Add(Now.Text);
-                    }
-                    if (Take("as")) name = Name();
-                }
-                handlers.Add((kinds, name, Block(indent)));
-            }
-            var otherwise = Continues(indent, "else") ? Block(indent) : [];
-            var last = Continues(indent, "finally") ? Block(indent) : [];
+            if (!Continues(indent, "except")) throw new Unreadable("try");
+            string kind = Is(":") ? "Exception" : Name();
+            if (kind is not ("Exception" or "KeyError")) throw new Unreadable("another error");
+            var error = Take("as") ? Target(Variable(Name())) : null;
+            var handler = Block(indent);
             return new(f =>
             {
-                Flow flow;
-                try
+                try { return Execute(body, f); }
+                catch (PythonError ex) when (ex.Key || kind == "Exception")
                 {
-                    flow = Execute(body, f);
-                    if (flow == Flow.Next) flow = Execute(otherwise, f);
+                    error?.Assign(f, Unknown.Value);
+                    return Execute(handler, f);
                 }
-                catch (PyError error)
-                {
-                    var handler = handlers.FirstOrDefault(h => h.Kinds == null || h.Kinds.Contains("Exception") || h.Kinds.Contains("BaseException")
-                        || h.Kinds.Contains(error.Message) || h.Kinds.Contains("LookupError") && error.Message is "KeyError" or "IndexError");
-                    if (handler.Body == null) { Execute(last, f); throw; }
-                    if (handler.Name != null) f.Set(handler.Name, Unknown.Value);
-                    flow = Execute(handler.Body, f);
-                }
-                var end = Execute(last, f);
-                return end == Flow.Next ? flow : end;
-            }, [.. NamesOf([body, otherwise, last, .. handlers.Select(h => h.Body)]), .. handlers.Where(h => h.Name != null).Select(h => h.Name!)]);
+            });
         }
 
         private Stmt Def(int indent)
         {
             string name = Name();
+            var self = Target(Variable(name));
             Need("(");
             var parameters = new List<Parameter>();
             while (!Take(")"))
             {
                 char kind = Take("**") ? 'k' : Take("*") ? '*' : ' ';
-                string parameter = Name();
-                if (Take(":")) Expression();
-                parameters.Add(new(parameter, Take("=") ? Expression() : null, kind));
+                parameters.Add(new(Name(), Take("=") ? Expression() : null, kind));
                 if (!Is(")")) Need(",");
             }
-            if (Take("->")) Expression();
-            var outer = _globals;
-            var globals = _globals = new(StringComparer.Ordinal);
+            var outer = _assigned;
+            var assigned = _assigned = new(StringComparer.Ordinal);
             List<Stmt> body;
             try { body = Block(indent); }
-            finally { _globals = outer; }
+            finally { _assigned = outer; }
             return new(f =>
             {
-                f.Set(name, new Function(parameters, parameters.Select(p => p.Default?.Eval(f)).ToArray(), body, globals, f));
+                self.Assign(f, new Function(parameters, parameters.Select(p => p.Default?.Eval(f)).ToArray(), body, assigned, outer == null ? null : f));
                 return Flow.Next;
-            }, [name]);
+            }, name);
         }
 
-        private List<Stmt> Simple()
+        private Stmt Simple()
         {
             var statements = new List<Stmt>();
             while (Now.Kind != Kind.End)
@@ -1054,418 +883,304 @@ public sealed class GsxPython
                 statements.Add(Small());
                 if (Now.Kind != Kind.End) Need(";");
             }
-            return statements;
+            return statements.Count == 1 ? statements[0] : new(f => Execute(statements, f));
         }
 
         private Stmt Small()
         {
+            if (Take("pass")) return new(_ => Flow.Next);
             if (Take("return"))
             {
-                var value = Now.Kind == Kind.End || Is(";") ? null : ExpressionList();
-                return new(f => { f.Result = value?.Eval(f); return Flow.Return; }, []);
+                var result = Now.Kind == Kind.End || Is(";") ? null : ExpressionList();
+                return new(f => { f.Result = result?.Eval(f); return Flow.Return; });
             }
-            if (Take("pass")) return new(_ => Flow.Next, []);
-            if (Take("break")) return new(_ => Flow.Break, []);
-            if (Take("continue")) return new(_ => Flow.Continue, []);
-            if (Take("global") || Take("nonlocal"))
+            if (Take("global"))
             {
-                do _globals.Add(Name()); while (Take(","));
-                return new(_ => Flow.Next, []);
+                do Name(); while (Take(","));   // see ChangedNames
+                return new(_ => Flow.Next);
             }
-            if (Take("raise"))
-            {
-                string kind = Now.Kind == Kind.Name ? Now.Text : "Exception";
-                if (Now.Kind != Kind.End) ExpressionList();
-                if (Take("from")) Expression();
-                return new(_ => throw new PyError(kind), []);
-            }
-            if (Is("import") || Is("from"))
-            {
-                bool from = Is("from");
-                var names = new HashSet<string>();
-                bool named = !from;
-                for (_at++; Now.Kind != Kind.End && !Is(";"); _at++)
-                {
-                    if (from && Is("import")) named = true;
-                    else if (named && Now.Kind == Kind.Name) names.Add(Now.Text);
-                }
-                return new(f => { foreach (string name in names) f.Set(name, Unknown.Value); return Flow.Next; }, names);
-            }
-
-            var first = ExpressionList();
-            if (Now.Kind == Kind.Operator && Now.Text is "+=" or "-=" or "*=" or "/=" or "//=" or "%=" or "**=")
-            {
-                string op = _tokens[_at++].Text[..^1];
-                var by = ExpressionList();
-                if (first.Assign == null) throw new Unreadable("assignment");
-                return new(f => { first.Assign(f, Arithmetic(op, first.Eval(f), by.Eval(f))); return Flow.Next; }, first.Names ?? []);
-            }
-            if (Take(":")) Expression();   // an annotation
-            if (!Is("=")) return new(f => { first.Eval(f); return Flow.Next; }, []);
             var targets = new List<Expr>();
-            while (Take("="))
-            {
-                if (first.Assign == null) throw new Unreadable("assignment");
-                targets.Add(first);
-                first = ExpressionList();
-            }
+            var last = ExpressionList();
+            for (; Take("="); last = ExpressionList()) targets.Add(Target(last));
             return new(f =>
             {
-                object? value = first.Eval(f);
-                foreach (var target in targets) target.Assign!(f, value);
+                object? value = last.Eval(f);
+                foreach (var target in targets) target.Assign(f, value);
                 return Flow.Next;
-            }, targets.SelectMany(t => t.Names ?? []).ToArray());
+            });
         }
+
+        private Expr Target(Expr target)
+        {
+            if (target.Names == null && target.Store == null) throw new Unreadable("assignment");
+            _assigned?.UnionWith(target.Names ?? []);
+            return target;
+        }
+
+        private static Expr Variable(string name) => new(f => f.Get(name), [name]);
 
         // The names of a for, up to its "in".
-        private Expr Targets(string end)
+        private Expr Names()
         {
-            var items = new List<Expr>();
-            bool tuple = false;
-            do
-            {
-                if (Is(end)) break;
-                items.Add(Postfix());
-                tuple |= Is(",");
-            } while (Take(","));
-            var target = items.Count == 1 && !tuple ? items[0] : Tuple(items);
-            return target.Assign != null && target.Names != null ? target : throw new Unreadable("for");
+            var names = new List<Expr>();
+            do names.Add(Variable(Name())); while (Take(","));
+            return names.Count == 1 ? names[0] : TupleOf(names);
         }
 
+        private static Expr TupleOf(List<Expr> items)
+            => new(f => new Sequence(items.Select(i => i.Eval(f)).ToArray(), true),
+                items.Count > 0 && items.All(i => i is { Names: not null, Tuple: false }) ? items.Select(i => i.Names![0]).ToArray() : null, true);
+
+        // "a" or "a, b", up to what cannot start another
         private Expr ExpressionList()
         {
             var first = Expression();
             if (!Is(",")) return first;
             var items = new List<Expr> { first };
-            while (Take(","))
-            {
-                if (Now.Kind == Kind.End || Is("=") || Is(")") || Is(";") || Is(":")) break;
-                items.Add(Expression());
-            }
-            return Tuple(items);
+            while (Take(",") && Now.Kind != Kind.End && !Is("=") && !Is(")") && !Is(";")) items.Add(Expression());
+            return TupleOf(items);
         }
 
-        private static Expr Tuple(List<Expr> items)
+        private Expr Expression() => Nested(() =>
         {
-            bool assignable = items.Count > 0 && items.All(i => i.Assign != null);
-            return new(f => new PyTuple(items.Select(i => i.Eval(f)).ToArray()),
-                !assignable ? null : (f, value) =>
-                {
-                    if (value is Unknown) { foreach (var item in items) item.Assign!(f, Unknown.Value); return; }
-                    var values = Items(value);
-                    if (values.Count != items.Count) throw new PyError("ValueError");
-                    for (int i = 0; i < items.Count; i++) items[i].Assign!(f, values[i]);
-                },
-                assignable ? items.SelectMany(i => i.Names ?? []).ToArray() : null);
-        }
-
-        private Expr Expression()
-        {
-            RuntimeHelpers.EnsureSufficientExecutionStack();
-            if (Is("lambda") || Is("yield") || Is("await")) throw new Unreadable(Now.Text);
             var value = Or();
             if (!Take("if")) return value;
             var test = Or();
             Need("else");
             var other = Expression();
-            return new(f => Truth(test.Eval(f), f.Run) ? value.Eval(f) : other.Eval(f));
-        }
-
-        private Expr Or()
-        {
-            var left = And();
-            while (Take("or")) left = Either(left, And(), true);
-            return left;
-        }
-
-        private Expr And()
-        {
-            var left = Not();
-            while (Take("and")) left = Either(left, Not(), false);
-            return left;
-        }
-
-        // or (stops at a true left side) and and (at a false one)
-        private static Expr Either(Expr left, Expr right, bool stop) => new(f =>
-        {
-            object? a = left.Eval(f);
-            if (a is not Unknown) return Truth(a, f.Run) == stop ? a : right.Eval(f);
-            object? b;
-            try { b = right.Eval(f); }
-            catch (PyError) { return Unknown.Value; }   // the left side may be what guards it
-            return b is bool known && known == stop ? b : Unknown.Value;
+            return new Expr(f => (f.Run.Truth(test.Eval(f)) ? value : other).Eval(f));
         });
+
+        private Expr Or() => Logic("or", () => Logic("and", Not));
+
+        private Expr Logic(string word, Func<Expr> operand)
+        {
+            var first = operand();
+            if (!Is(word)) return first;
+            var all = new List<Expr> { first };
+            while (Take(word)) all.Add(operand());
+            return new(f =>
+            {
+                object? value = null;
+                bool maybe = false;   // whether the rest is looked at is not known
+                int effects = 0;
+                foreach (var one in all)
+                {
+                    try { value = one.Eval(f); }
+                    catch (PythonError) when (maybe) { throw new Unreadable("an error that may be"); }
+                    if (maybe && effects != f.Run.Effects) throw new Unreadable("done or not");
+                    effects = f.Run.Effects;
+                    if (value is Unknown) maybe = true;
+                    else if (f.Run.Truth(value) == (word == "or")) break;
+                }
+                return maybe ? Unknown.Value : value;
+            });
+        }
 
         private Expr Not()
         {
             if (!Take("not")) return Comparison();
-            var value = Not();
-            return new(f => value.Eval(f) is var v && v is Unknown ? v : !Truth(v, f.Run));
+            var value = Nested(Not);
+            return new(f => value.Eval(f) is var v && v is Unknown ? v : !f.Run.Truth(v));
         }
 
         private Expr Comparison()
         {
             var first = Sum();
-            var chain = new List<(string Op, Expr Right)>();
-            while (true)
-            {
-                string? op = Now.Kind switch
-                {
-                    Kind.Operator when Now.Text is "==" or "!=" or "<" or ">" or "<=" or ">=" => Now.Text,
-                    Kind.Name when Now.Text is "in" or "is" or "not" => Now.Text,
-                    _ => null,
-                };
-                if (op == null) break;
-                _at++;
-                if (op == "not") { Need("in"); op = "not in"; }
-                else if (op == "is" && Take("not")) op = "is not";
-                chain.Add((op, Sum()));
-            }
-            if (chain.Count == 0) return first;
-            return new(f =>
-            {
-                f.Run.Step();
-                object? left = first.Eval(f);
-                object result = true;
-                foreach (var (op, expression) in chain)
-                {
-                    object? right = expression.Eval(f);
-                    object one = Compare(op, left, right);
-                    if (one is false) return false;
-                    if (one is Unknown) result = one;
-                    left = right;
-                }
-                return result;
-            });
+            if (Now is not ({ Kind: Kind.Operator, Text: "==" or "!=" or "<" or ">" or "<=" or ">=" } or { Kind: Kind.Name, Text: "in" or "is" or "not" })) return first;
+            string op = _tokens[_at++].Text;
+            if (op == "not") { Need("in"); op = "not in"; }
+            else if (op == "is" && Take("not")) op = "is not";
+            var second = Sum();
+            return new(f => Compare(f.Run, op, first.Eval(f), second.Eval(f)));
         }
 
-        private Expr Sum() => Binary(Product, "+", "-");
-        private Expr Product() => Binary(Unary, "*", "/", "//", "%");
+        private Expr Sum() => Binary(() => Binary(Unary, "*", "%"), "+", "-");
 
         private Expr Binary(Func<Expr> operand, params string[] operators)
         {
-            var left = operand();
-            while (Now.Kind == Kind.Operator && operators.Contains(Now.Text))
+            var first = operand();
+            var rest = new List<(string Op, Expr Right)>();
+            while (Now.Kind == Kind.Operator && operators.Contains(Now.Text)) rest.Add((_tokens[_at++].Text, operand()));
+            return rest.Count == 0 ? first : new(f =>
             {
-                string op = _tokens[_at++].Text;
-                var (a, b) = (left, operand());
-                left = new(f => Arithmetic(op, a.Eval(f), b.Eval(f)));
-            }
-            return left;
+                object? value = first.Eval(f);
+                foreach (var (op, right) in rest) value = Arithmetic(op, value, right.Eval(f));
+                return value;
+            });
         }
 
         private Expr Unary()
         {
-            RuntimeHelpers.EnsureSufficientExecutionStack();
-            bool minus = Is("-");
-            if (Take("-") || Take("+"))
-            {
-                var value = Unary();
-                return new(f => Arithmetic(minus ? "-" : "+", value.Eval(f) is Distance ? new Distance(0, 0) : 0L, value.Eval(f)));
-            }
-            var power = Postfix();
-            if (!Take("**")) return power;
-            var by = Unary();
-            return new(f => Arithmetic("**", power.Eval(f), by.Eval(f)));
+            if (!Is("-") && !Is("+")) return Postfix();
+            string sign = _tokens[_at++].Text;
+            var value = Nested(Unary);
+            return new(f => Arithmetic(sign, 0L, value.Eval(f)));
         }
 
         private Expr Postfix()
         {
-            var value = Atom();
+            var first = Atom();
+            var rest = new List<Func<Frame, object?, object?>>();
+            string? attribute = null;
             while (true)
             {
-                var target = value;
                 if (Take("."))
                 {
-                    string name = Name();
-                    value = new(f => Attribute(target.Eval(f), name),
-                        (f, v) =>
-                        {
-                            switch (target.Eval(f))
-                            {
-                                case PyObject o when o != DistanceType: o.Attributes[name] = v; break;
-                                case Unknown: break;
-                                default: throw new PyError("AttributeError");
-                            }
-                        });
+                    string name = attribute = Name();
+                    rest.Add((_, value) => Attribute(value, name));
+                    continue;
                 }
-                else if (Take("[")) value = Subscript(target);
-                else if (Take("(")) value = Call(target);
-                else return value;
+                if (Take("["))
+                {
+                    var key = Expression();
+                    Need("]");
+                    rest.Add((f, value) => Index(value, key.Eval(f)));
+                }
+                else if (Take("(")) rest.Add(Arguments());
+                else break;
+                attribute = null;
+            }
+            return rest.Count == 0 ? first : new(f => Up(f, rest.Count), null, false, attribute == null ? null : (f, value) =>
+            {
+                object? target = Up(f, rest.Count - 1);
+                f.Run.Effects++;
+                if (target is PyObject o && o != DistanceType && o != TupleType) o.Attributes[attribute] = value;
+                else if (target is not Unknown) throw new Unreadable("assignment");
+            });
+
+            object? Up(Frame f, int count)
+            {
+                object? value = first.Eval(f);
+                for (int i = 0; i < count; i++) { f.Run.Step(); value = rest[i](f, value); }
+                return value;
             }
         }
 
-        private Expr Subscript(Expr target)
+        private Func<Frame, object?, object?> Arguments()
         {
-            var from = Is(":") ? null : ExpressionList();
-            if (Take(":"))
-            {
-                var to = Is("]") ? null : Expression();
-                Need("]");
-                return new(f => Slice(target.Eval(f), from?.Eval(f), to?.Eval(f)));
-            }
-            Need("]");
-            return new(f => Index(target.Eval(f), from!.Eval(f)), (f, value) =>
-            {
-                if (target.Eval(f) is PyDict d) d.Set(from!.Eval(f), value);
-                else throw new Unreadable("assignment");
-            }, target.Names);
-        }
-
-        private Expr Call(Expr target)
-        {
-            var args = new List<(Expr Value, string? Name, bool Spread)>();
+            var args = new List<Expr>();
+            var named = new List<(string Name, Expr Value)>();
             while (!Take(")"))
             {
-                if (Take("**")) throw new Unreadable("**");
-                bool spread = Take("*");
-                string? name = null;
-                if (Now.Kind == Kind.Name && _at + 1 < _tokens.Count && _tokens[_at + 1] is { Kind: Kind.Operator, Text: "=" }) { name = Name(); Need("="); }
-                var value = Expression();
-                if (Is("for")) value = Comprehension(value, null);
-                args.Add((value, name, spread));
+                if (Now.Kind == Kind.Name && _at + 1 < _tokens.Count && _tokens[_at + 1] is { Kind: Kind.Operator, Text: "=" })
+                {
+                    string name = Name();
+                    Need("=");
+                    named.Add((name, Expression()));
+                }
+                else if (named.Count > 0) throw new Unreadable("an argument after a named one");
+                else args.Add(Element(out _));
                 if (!Is(")")) Need(",");
             }
-            return new(f =>
-            {
-                object? callee = target.Eval(f);
-                var values = new List<object?>();
-                Dictionary<string, object?>? named = null;
-                foreach (var (value, name, spread) in args)
-                {
-                    object? v = value.Eval(f);
-                    if (name != null) (named ??= new(StringComparer.Ordinal))[name] = v;
-                    else if (spread) values.AddRange(Items(v));
-                    else values.Add(v);
-                }
-                if (callee == DistanceType) callee = DistanceType.Attributes["()"];
-                return f.Run.Call(callee, values.ToArray(), named);
-            });
+            return (f, callee) => f.Run.Call(callee, args.Select(a => a.Eval(f)).ToArray(),
+                named.Count == 0 ? null : named.ToDictionary(n => n.Name, n => n.Value.Eval(f), StringComparer.Ordinal));
         }
 
-        // "x for a in b if c", eager: a list, or with a second value a dict.
-        private Expr Comprehension(Expr value, Expr? second)
+        // An expression, or "x for a in b if c": read at once, to a list.
+        private Expr Element(out bool made)
         {
-            var steps = new List<(Expr? Target, Expr Value)>();
-            while (true)
-            {
-                if (Take("for"))
-                {
-                    var target = Targets("in");
-                    Need("in");
-                    steps.Add((target, Or()));
-                }
-                else if (steps.Count > 0 && Take("if")) steps.Add((null, Or()));
-                else break;
-            }
+            var value = Expression();
+            made = Take("for");
+            if (!made) return value;
+            var target = Names();
+            Need("in");
+            var over = Or();
+            var test = Take("if") ? Or() : null;
             return new(f =>
             {
-                var inner = new Frame(f.Run, new(StringComparer.Ordinal), f, null);
+                var inner = new Frame(f.Run, f, new(StringComparer.Ordinal));
                 var list = new List<object?>();
-                var dict = new PyDict();
-                bool known = Each(0);
-                return !known ? Unknown.Value : second == null ? list : dict;
-
-                bool Each(int step)
+                object? items = over.Eval(f);
+                bool known = items is not Unknown;
+                int effects = f.Run.Effects;
+                foreach (object? item in known ? f.Run.Items(items) : [items])
                 {
-                    if (step == steps.Count)
-                    {
-                        if (second == null) list.Add(value.Eval(inner));
-                        else dict.Set(value.Eval(inner), second.Eval(inner));
-                        return true;
-                    }
-                    var (target, over) = steps[step];
-                    object? v = over.Eval(inner);
-                    if (v is Unknown) return false;
-                    if (target == null) return !Truth(v, f.Run) || Each(step + 1);
-                    foreach (object? item in Items(v))
-                    {
-                        f.Run.Step();
-                        target.Assign!(inner, item);
-                        if (!Each(step + 1)) return false;
-                    }
-                    return true;
+                    target.Assign(inner, item);
+                    object? wanted = test == null ? true : test.Eval(inner);
+                    known &= wanted is not Unknown;
+                    try { if (wanted is Unknown || f.Run.Truth(wanted)) list.Add(value.Eval(inner)); }
+                    catch (PythonError) when (!known) { throw new Unreadable("an error that may be"); }
                 }
+                if (known) return new Sequence(list.ToArray(), false);
+                return effects == f.Run.Effects ? Unknown.Value : throw new Unreadable("done for each");
             });
         }
 
         private Expr Atom()
         {
             var token = Now;
-            _at++;
-            switch (token.Kind)
+            if (token.Kind == Kind.Name)
             {
-                case Kind.Number: return new(_ => token.Value);
-                case Kind.Text:
-                    object? text = token.Value;
-                    for (; Now.Kind == Kind.Text; _at++) text = text is string a && Now.Value is string b ? a + b : Unknown.Value;
-                    return new(_ => text);
-                case Kind.Name:
-                    switch (token.Text)
-                    {
-                        case "None": return new(_ => null);
-                        case "True": return new(_ => true);
-                        case "False": return new(_ => false);
-                        case "if" or "else" or "for" or "in" or "and" or "or" or "not" or "is" or "import" or "def" or "class" or "with" or "assert" or "del":
-                            throw new Unreadable(token.Text);
-                    }
-                    return new(f => f.Get(token.Text), (f, value) => f.Set(token.Text, value), [token.Text]);
-                case Kind.Operator when token.Text == "(":
-                    if (Take(")")) return Tuple([]);
-                    var inner = ExpressionListIn(")", out bool tuple, out _);
-                    return tuple ? Tuple(inner) : inner[0];
-                case Kind.Operator when token.Text == "[":
-                    if (Take("]")) return new(_ => new List<object?>());
-                    var items = ExpressionListIn("]", out _, out bool comprehension);
-                    return comprehension ? items[0] : new(f => items.Select(i => i.Eval(f)).ToList());
-                case Kind.Operator when token.Text == "{": return Braces();
+                string name = Name();
+                return name switch { "None" => new(_ => null), "True" => new(_ => true), "False" => new(_ => false), _ => Variable(name) };
+            }
+            _at++;
+            if (token.Kind is Kind.Number or Kind.Text)
+            {
+                object value = token.Value ?? throw new Unreadable("a value");
+                for (; Now.Kind == Kind.Text; _at++) value = Unknown.Value;   // texts put together
+                return new(_ => value);
+            }
+            switch (token.Text)
+            {
+                case "(":
+                    if (Take(")")) return TupleOf([]);
+                    var inner = ExpressionList();
+                    Need(")");
+                    return inner;
+                case "[":
+                    if (Take("]")) return ListOf([]);
+                    var element = Element(out bool made);
+                    if (!made) return ListOf(Rest(element, "]"));
+                    Need("]");
+                    return element;
+                case "{": return Braces();
                 default: throw new Unreadable("unexpected " + token.Text);
             }
         }
 
-        private List<Expr> ExpressionListIn(string end, out bool comma, out bool comprehension)
+        private static Expr SetOf(List<Expr> items) => new(f =>
         {
-            comma = comprehension = false;
-            var items = new List<Expr> { Expression() };
-            if (Is("for")) { comprehension = true; items[0] = Comprehension(items[0], null); }
-            while (Take(","))
-            {
-                comma = true;
-                if (Is(end)) break;
-                items.Add(Expression());
-            }
+            var values = items.Select(i => i.Eval(f)).ToArray();
+            foreach (object? value in values)
+                if (value is not Unknown) Key(value);   // only what a set can hold
+            return new Sequence(values, false);
+        });
+
+        private static Expr ListOf(List<Expr> items) => new(f => new Sequence(items.Select(i => i.Eval(f)).ToArray(), false));
+
+        private List<Expr> Rest(Expr first, string end)
+        {
+            var items = new List<Expr> { first };
+            while (Take(",") && !Is(end)) items.Add(Expression());
             Need(end);
             return items;
         }
 
+        // A table, or a set.
         private Expr Braces()
         {
-            if (Take("}")) return new(_ => new PyDict());
-            var key = Expression();
-            if (!Take(":"))
+            var entries = new List<(Expr Key, Expr Value)>();
+            while (!Take("}"))
             {
-                // A set, kept as a list: only membership is asked of it.
-                if (Is("for")) { var all = Comprehension(key, null); Need("}"); return all; }
-                var members = new List<Expr> { key };
-                while (Take(",") && !Is("}")) members.Add(Expression());
-                Need("}");
-                return new(f => members.Select(m => m.Eval(f)).ToList());
-            }
-            var value = Expression();
-            if (Is("for")) { var all = Comprehension(key, value); Need("}"); return all; }
-            var entries = new List<(Expr Key, Expr Value)> { (key, value) };
-            while (Take(",") && !Is("}"))
-            {
-                key = Expression();
+                var key = Expression();
+                if (entries.Count == 0 && !Is(":")) return SetOf(Rest(key, "}"));
                 Need(":");
                 entries.Add((key, Expression()));
+                if (!Is("}")) Need(",");
             }
-            Need("}");
             return new(f =>
             {
-                var dict = new PyDict();
-                foreach (var (k, v) in entries) dict.Set(k.Eval(f), v.Eval(f));
-                return dict;
+                var map = new Dictionary<object, object?>();
+                bool incomplete = false;
+                foreach (var (key, value) in entries)
+                {
+                    object? k = key.Eval(f), v = value.Eval(f);
+                    if (k is Unknown) incomplete = true;
+                    else map[Key(k)] = v;
+                }
+                return new Table(map, incomplete);
             });
         }
     }

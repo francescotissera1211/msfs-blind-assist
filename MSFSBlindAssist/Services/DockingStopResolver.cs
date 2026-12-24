@@ -62,8 +62,7 @@ public static class DockingStopResolver
             return new DockingStop(lat, lon, heading, true, false, false, 0, 0, 0);
         }
 
-        if (gate.GateDistanceThreshold is not { } threshold)
-            return new DockingStop(lat, lon, heading, false, false, false, 0, 0, 0);
+        double threshold = gate.GateDistanceThreshold ?? DockingGeometry.UnsetOccupancyMetres;
 
         // Keep the datum inside the circle in which GSX counts the aircraft as parked ([DCK-18]).
         bool clamped = DockingGeometry.ClampStopToOccupancy(

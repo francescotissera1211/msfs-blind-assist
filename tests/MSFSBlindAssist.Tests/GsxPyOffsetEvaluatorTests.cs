@@ -27,9 +27,6 @@ public class GsxPyOffsetEvaluatorTests
         Assert.Equal(GsxOffset.Zero, off);
     }
 
-    // Gate-map entries must each sit on their OWN line ("66 : (Cat, func, ),") -- the
-    // GsxPyProfileReader.GateEntryRegex is anchored per-line and does not match a
-    // "parkings = { 66 : (...), }" one-liner (mirrors real GSX .py formatting).
     private const string GateOnlyPy =
         "parkings = {\n" +
         "66 : (Cat, offset66, ),\n" +
@@ -94,7 +91,15 @@ public class GsxPyOffsetEvaluatorTests
 
     // --- HandleAircraftOffsets idiom ---------------------------------------------
 
-    private const string HandlePy =
+    // The profiles that use it bring it themselves, in these words.
+    private const string HandleDef =
+        "def HandleAircraftOffsets(aircraftData, specificTables, genericTable):\n" +
+        "    major_id = aircraftData.idMajor\n    minor_id = aircraftData.idMinor\n" +
+        "    if major_id in specificTables:\n        specific_table, fallback_key = specificTables[major_id]\n" +
+        "        result = specific_table.get(minor_id)\n        if result is None:\n            result = specific_table.get(fallback_key)\n" +
+        "    else:\n        result = genericTable.get(major_id, 0)\n    return result\n";
+
+    private const string HandlePy = HandleDef +
         "parkings = {\n" +
         "20 : (Cat, offsetHandle, ),\n" +
         "}\n" +
@@ -356,7 +361,7 @@ public class GsxPyOffsetEvaluatorTests
     {
         Assert.True(GsxAircraftIdMap.TryResolve("B748", 68.4, out var ac));
         var profile = GsxPyProfileReader.FromText(
-            "parkings = {\n\tGATE_A : {\n\t\t1 : (Names, f, ),\n\t},\n}\n" +
+            HandleDef + "parkings = {\n\tGATE_A : {\n\t\t1 : (Names, f, ),\n\t},\n}\n" +
             $"def f(ad):\n    table = {{0: 0}}\n    table747 = {table}\n" +
             "    return Distance.fromMeters(HandleAircraftOffsets(aircraftData, {747: (table747, 400)}, table))\n");
         Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, "GATE_A", "A", 1, "", ac)!.Value.LongitudinalMetres);

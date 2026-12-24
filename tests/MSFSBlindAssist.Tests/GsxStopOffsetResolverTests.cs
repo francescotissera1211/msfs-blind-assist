@@ -116,6 +116,31 @@ public sealed class GsxStopOffsetResolverTests : IDisposable
         Assert.Null(Along("EDDM", "GATE", "", 1, "", B77W));
     }
 
+    [Theory]
+    [InlineData("def onGateSelected(self, gate):\n    gate.setStopPositionOffset(4)\n")]
+    [InlineData("def onGateSelected(self):\n    self.getGate().setStopPositionOffset(4)\n")]
+    [InlineData("def onGateSelected(self):\n    gsx.getGate().setStopPositionOffset(4)\n")]
+    [InlineData("def onGateSelected(self):\n    getattr(gsx.gate, 'setStopPositionOffset')(4)\n")]
+    [InlineData("def onGateSelected(self, *, gate):\n    getGate().setStopPositionOffset(4)\n")]
+    [InlineData("def onGateSelected(self):\n    [getGate().setStopPositionOffset(4) for x in gsx.things]\n")]
+    [InlineData("def onGateSelected(self):\n    log(f'{getGate().setStopPositionOffset(4)}')\n")]
+    [InlineData("def onGateSelected(self):\n    gsx.later(getGate())\n    note = 'setStopPositionOffset'\n")]
+    [InlineData("class Handler:\n    def onGateSelected(self):\n        getGate().setStopPositionOffset(4)\n")]
+    public void A_handler_offset_on_a_gate_that_is_not_known_is_unknown(string handler)
+    {
+        Write("eddm-x.py", Stands("GATE : {\n\t\t1 : (Names, own, ),\n\t}") + "def own(aircraftData):\n    return Distance.fromMeters(1)\n");
+        Write("eddm-x_handler.py", handler);
+        Assert.Null(Along("EDDM", "GATE", "", 1, "", B77W));
+    }
+
+    [Fact]
+    public void A_hook_with_more_than_one_argument_is_run()
+    {
+        Write("eddm-x.py", Stands("GATE : {\n\t\t1 : (Names, ),\n\t}"));
+        Write("eddm-x_handler.py", "def onGateSelected(self, gate, quiet=False):\n    getGate().setStopPositionOffset(4)\n");
+        Assert.Equal(4.0, Along("EDDM", "GATE", "", 1, "", B77W));
+    }
+
     // Both ways of a condition nobody can answer give the same offset: it is known all the same.
     [Fact]
     public void An_unknown_that_does_not_change_the_offset_does_not_matter()
@@ -153,13 +178,14 @@ public sealed class GsxStopOffsetResolverTests : IDisposable
     [InlineData("    a, b = (2, 4.5)\n    if aircraftData.icaoTypeDesignator in ['B77W', \"B772\"] or aircraftData.idMajor in (787, 350):\n        return Distance.fromMeters(b)\n    elif aircraftData.idMajor == 320:\n        return Distance.fromMeters(a)\n    return Distance()\n", 4.5, 2.0)]
     [InlineData("\ttable = {\n\t\t777: BASE + 1,\t# the long one\n\t\t0: -2.5,\n\t}\n\treturn Distance.fromMeters(table.get(aircraftData.idMajor, table[0]))\n", 11.0, -2.5)]
     [InlineData("    return Distance.fromMeters(6.1 if aircraftData.aircraftGroup == \"ARC-E\" else 0 if aircraftData.aircraftGroup != 'ARC-C' else 1)\n", 6.1, 1.0)]
-    [InlineData("    return Distance.fromFeet(10)\n", 3.048, 3.048)]
+    [InlineData("    def both(r):\n        if isinstance(r, tuple):\n            return (Distance.fromMeters(r[0]), Distance.fromMeters(r[1]))\n        return Distance.fromMeters(r)\n    return both({777: (13.6, -3.5)}.get(aircraftData.idMajor, 2))\n", 13.6, 2.0)]   // SKBO 34
     [InlineData("    return helper(aircraftData, {777: 8}, other={320: 9})\n", 8.0, 9.0)]
-    [InlineData("    return Distance.fromMeters(aircraftData.idMajor.nothing.at.all)\n", 0.0, 0.0)]   // the profile's own mistake
+    [InlineData("    try:\n        return Distance.fromMeters({777: 4}.get(aircraftData.idMajor) - 0.25)\n    except:\n        return Distance()\n", 3.75, 0.0)]   // EGPH: None - 0.25
+    [InlineData("    return Distance.fromMeters({777: 4}[aircraftData.idMajor])\n", 4.0, 0.0)]   // it fails in GSX too, and moves nothing
     public void The_function_is_worked_out_as_written(string body, double b77w, double a320)
     {
         Write("eddm-x.py", Stands("GATE : {\n\t\t1 : (Names, own, ),\n\t}")
-            + "BASE = 10\ndef helper(ad, table, other=None):\n    table = dict(table)\n    table.update(other or {})\n    return Distance.fromMeters(table.get(ad.idMajor, 0))\n"
+            + "BASE = 10\ndef helper(ad, table, other=None):\n    return Distance.fromMeters(table.get(ad.idMajor, (other or {}).get(ad.idMajor, 0)))\n"
             + "@AlternativeStopPositions\ndef own(aircraftData):\n" + body);
         Assert.Equal(b77w, Along("EDDM", "GATE", "", 1, "", B77W)!.Value, 6);
         Assert.Equal(a320, Along("EDDM", "GATE", "", 1, "", A320)!.Value, 6);
@@ -181,12 +207,127 @@ public sealed class GsxStopOffsetResolverTests : IDisposable
         Assert.Null(Along("EDDM", "GATE", "", 1, "", B77W));
     }
 
-    [Fact]
-    public void Deep_nesting_does_not_end_the_app()
+    private double? Own(string body, string before = "")
     {
-        Write("eddm-x.py", Stands("GATE : {\n\t\t1 : (Names, own, ),\n\t}")
-            + "def own(aircraftData):\n    return " + new string('(', 200_000) + "1" + new string(')', 200_000) + "\n");
-        Assert.Null(Along("EDDM", "GATE", "", 1, "", B77W));
+        Write("eddm-x.py", Stands("GATE : {\n\t\t1 : (Names, own, ),\n\t}") + before + "def own(aircraftData):\n" + body);
+        return Along("EDDM", "GATE", "", 1, "", B77W);
+    }
+
+    // Each of these once ended the app, or took seconds and gigabytes: a stack overflow cannot be caught.
+    [Fact]
+    public void A_hostile_file_neither_ends_the_app_nor_holds_it_up()
+    {
+        static string Times(string s, int n) => string.Concat(Enumerable.Repeat(s, n));
+        string give = "    return Distance.fromMeters({0})\n";
+        long before = GC.GetAllocatedBytesForCurrentThread(), start = Environment.TickCount64;
+
+        foreach (string value in new[]
+        {
+            Times("(", 200_000) + "1" + Times(")", 200_000),
+            Times("[", 100_000), Times("-", 300_000) + "1", Times("not ", 100_000) + "1",
+            "x" + Times("[x", 100_000), Times("1 if 1 else ", 50_000) + "1", "{1: 2}.get(" + Times("(", 30_000) + "1," + Times(")", 30_000) + ")",
+        })
+            Assert.Null(Own(give.Replace("{0}", value)));
+        Assert.Null(Own("    " + Times("x = ", 100_000) + "1\n    return y.z.w()\n    return x[0][1]\n" + Times(" ", 60) + "\n    x = '\n" + give.Replace("{0}", "nothing.at.all")));
+        Assert.Null(Own("    a = 'xxxxxxxxxxxxxxxx'\n" + Times("    a = a + a\n", 40) + give.Replace("{0}", "len(a)")));
+        Assert.Null(Own("    for a in many:\n        for b in many:\n            for c in many:\n                if -1 in many:\n                    pass\n" + give.Replace("{0}", "1"),
+            "many = [" + Times("7,", 2_000) + "]\n"));
+        Assert.Null(Own("    return own2(aircraftData)\n", "def own2(a):\n    return own(a)\n"));
+        // A value as deep as the file is long, in a table that a later line changes.
+        Assert.Null(Own(give.Replace("{0}", "{x: 1}.get(x, 0)"), "x = 1\n" + Times("x = (x,)\n", 30_000) + "x.append(1)\n"));
+        Assert.Null(Own(give.Replace("{0}", "{x: 1}.get(x, 0)"), "x = 1\n" + Times("x = (x,)\n", 30_000)));
+
+        Assert.True(Environment.TickCount64 - start < 20_000);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 2_000_000_000);
+    }
+
+    // One after another, not inside one another: no depth, so they are simply counted.
+    [Fact]
+    public void A_long_sum_is_a_sum()
+        => Assert.Equal(20_000.0, Own("    return Distance.fromMeters(1" + string.Concat(Enumerable.Repeat("+1", 19_999)) + ")\n"));
+
+    [Fact]
+    public void A_file_too_large_is_not_read()
+        => Assert.Null(Own("    return Distance.fromMeters(1)\n", "#" + new string('x', GsxPython.MaxFile) + "\n"));
+
+    // Python that is right, and that is not read here: unknown, never an error taken for a zero, and never a wrong number.
+    [Theory]
+    [InlineData("([7]*3)[0]")]
+    [InlineData("len({1, 2} - {2})")]
+    [InlineData("(4, 5).index(5)")]
+    [InlineData("meters=6")]
+    [InlineData("10 / 4")]
+    [InlineData("2 ** 3")]
+    [InlineData("max([1, 5], key=lambda x: -x)")]
+    [InlineData("round(1234.5, -1)")]
+    [InlineData("3 if [1] == [1] else 4")]
+    [InlineData("3 if (1, 2) == (1, 2) else 4")]
+    [InlineData("3 if 1 is 1.0 else 4")]
+    [InlineData("[1, 2, 3][1:][0]")]
+    [InlineData("[1, 2][-1]")]
+    [InlineData("aircraftData.idMajor.nothing.at.all")]
+    [InlineData("0x10")]
+    [InlineData("3 if {[1], 2} else 4")]
+    [InlineData("3 if '%s' % (1, 2) else 3")]
+    [InlineData("three(1, a=2)")]
+    [InlineData("three(1, 2, 3, 4)")]
+    [InlineData("three()")]
+    public void Python_that_is_not_read_here_is_unknown(string value)
+        => Assert.Null(Own("    return Distance.fromMeters(" + value + ")\n", "def three(a, b=1, c=2):\n    return a\n"));
+
+    [Theory]
+    [InlineData("    return Distance(meters=6)\n")]
+    [InlineData("    return Distance.fromMeters((1, 2)) + Distance.fromMeters((3, 4))\n")]
+    [InlineData("    try:\n        x = {}[1]\n    except ArithmeticError:\n        return Distance()\n    except:\n        return Distance.fromMeters(3)\n")]
+    [InlineData("    try:\n        x = {}[1]\n    except KeyError:\n        x = 1\n    finally:\n        return Distance.fromMeters(3)\n")]
+    [InlineData("    x = 1\n    def inner():\n        nonlocal x\n        x = 2\n    inner()\n    return Distance.fromMeters(x)\n")]
+    [InlineData("    x = 1\n    with open(aircraftData) as x:\n        x = 2\n    return Distance.fromMeters(x)\n")]
+    [InlineData("    x = 1\n    x += 1\n    return Distance.fromMeters(x)\n")]
+    [InlineData("    return Distance.fromMeters(three(1))\n    three += 1\n")]
+    public void A_statement_that_is_not_read_here_is_unknown(string body) => Assert.Null(Own(body, "def three(a):\n    return a\n"));
+
+    // What something not read here may have changed is not trusted any more.
+    [Theory]
+    [InlineData("T.update(more)\n")]
+    [InlineData("T.setdefault(777, 2)\n")]
+    [InlineData("T.pop(777)\n")]
+    [InlineData("T[777] = 2\n")]
+    [InlineData("T[777] += 2\n")]
+    [InlineData("del T[777]\n")]
+    [InlineData("U = T\nU.update({777: 2})\n")]
+    [InlineData("U = (1, T)\nU[1].clear()\nU.clear()\n")]
+    [InlineData("for x in y:\n    T = {}\n")]
+    [InlineData("change(T)\n")]
+    [InlineData("with open('x') as f:\n    T = f\n")]
+    [InlineData("def onLoad(self):\n    T.clear()\n")]
+    [InlineData("def onLoad(self):\n    global T\n    T = {}\n")]
+    [InlineData("def onLoad(self):\n    global T; T = {}\n")]
+    [InlineData("from other import T\n")]
+    [InlineData("class T:\n    pass\n")]
+    public void A_table_that_may_have_changed_is_unknown(string change)
+    {
+        Assert.Null(Own("    return Distance.fromMeters(T.get(aircraftData.idMajor, 0))\n", "T = {777: 1}\n" + change));
+        Assert.Equal(1.0, Own("    global T\n    return Distance.fromMeters(T.get(aircraftData.idMajor, 0))\n", "T = {777: 1}\n"));
+    }
+
+    // KMIA writes a whole pier on one line.
+    [Fact]
+    public void Several_stands_on_one_line_are_all_read()
+    {
+        Write("kmia-x.py", "parkings = { GATE_D: { None: (Names,), \"60B\": (Names(1, 'a:(b'), own), \"60C\": (Names, other), 61: (Names, ), # 62: (Names, own)\n } }\n"
+            + "def own(a):\n    return Distance.fromMeters(2)\ndef other(a):\n    return Distance.fromMeters(3)\n");
+        Assert.Equal(2.0, Along("KMIA", "GATE_D", "D", 60, "B", B77W));
+        Assert.Equal(3.0, Along("KMIA", "GATE_D", "D", 60, "C", B77W));
+        Assert.Equal(0.0, Along("KMIA", "GATE_D", "D", 61, "", B77W));
+        Assert.Equal(0.0, Along("KMIA", "GATE_D", "D", 62, "", B77W));
+    }
+
+    [Fact]
+    public void A_stop_function_that_is_not_a_plain_name_is_unknown()
+    {
+        Write("kmia-x.py", Stands("GATE_D : {\n\t\t1 : (Names, make(3)),\n\t\t2 : (Names, missing),\n\t}"));
+        Assert.Null(Along("KMIA", "GATE_D", "D", 1, "", B77W));
+        Assert.Null(Along("KMIA", "GATE_D", "D", 2, "", B77W));
     }
 
     [Fact]
