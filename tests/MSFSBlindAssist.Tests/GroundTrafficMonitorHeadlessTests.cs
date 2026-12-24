@@ -154,6 +154,37 @@ public class GroundTrafficMonitorHeadlessTests
         Assert.Contains(h.Said.All, m => m.StartsWith("Move up."));
     }
 
+    // Unseen for 12 s an aircraft is forgotten, and with it the "Stop" said for it: paused long enough, the pilot was never told
+    // that the aircraft they had stopped for had gone ([TRF-14]).
+    [Theory]
+    [InlineData(20)]
+    [InlineData(300)]
+    public void Paused_a_stop_for_an_aircraft_that_leaves_is_answered_after(int pausedSeconds)
+    {
+        bool paused = false;
+        var h = Monitor(East(2000), null, ownEastM: 0, ownGs: 10, departure: false);
+        h.Monitor.PausedCheck = () => paused;
+        var ahead = Ac(1, 110, 0, 0, "British Airways", "BAW1");
+        h.Sim.Traffic.Add(ahead);
+        h.Tick(3);
+        Assert.Contains(h.Said.All, m => m.StartsWith("Stop"));
+        h.Sim.Position = Own(5, 0);
+        h.Tick(3);
+
+        paused = true;
+        h.Said.All.Clear();
+        h.Tick(3);
+        h.Sim.Traffic.Remove(ahead);
+        h.Tick(pausedSeconds);
+        Assert.Empty(h.Said.All);
+
+        paused = false;
+        h.Tick(8);
+        Assert.StartsWith("Clear of ", Assert.Single(h.Said.All));
+        h.Tick(30);
+        Assert.Single(h.Said.All);
+    }
+
     // The pilot's own request is answered while paused, once; the changes after it wait.
     [Fact]
     public void Paused_the_answer_to_the_pilots_own_request_is_still_said()

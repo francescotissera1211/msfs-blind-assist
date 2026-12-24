@@ -128,6 +128,7 @@ public sealed class GroundTrafficMonitor : IDisposable
     public Func<bool>? PausedCheck { get; set; }
     private bool _pauseHoldActive;
     private int _pauseHoldDropped;
+    private DateTime _lastPausedUtc = DateTime.MinValue;
 
     /// <summary>The taxi route in progress (route ahead, runways, hold facts), or null.</summary>
     public Func<GroundTrafficRouteContext?>? RouteContextProvider { get; set; }
@@ -1100,8 +1101,13 @@ public sealed class GroundTrafficMonitor : IDisposable
     {
         lock (_lock)
         {
-            var cutoff = _utcNow().AddMilliseconds(-PRUNE_AGE_MS);
-            var stale = _tracked.Where(kv => kv.Value.LastSeenTime < cutoff)
+            var now = _utcNow();
+            var cutoff = now.AddMilliseconds(-PRUNE_AGE_MS);
+            // A "Stop" is answered once [TRF-14], and in a pause nothing is: an aircraft it was said for is kept until the
+            // pause has been over for as long as any other is kept unseen.
+            if (PausedCheck?.Invoke() == true) _lastPausedUtc = now;
+            bool keepStopped = _lastPausedUtc >= cutoff;
+            var stale = _tracked.Where(kv => kv.Value.LastSeenTime < cutoff && !(keepStopped && kv.Value.StopSpokenUtc != null))
                                  .Select(kv => kv.Key).ToList();
             foreach (var id in stale) _tracked.Remove(id);
         }

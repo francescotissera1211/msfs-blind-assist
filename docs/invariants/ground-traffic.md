@@ -233,6 +233,7 @@ Added 2026-11-27.
 - Measured 2026-12-24 in active pause: "Move up. 35 metres to the traffic ahead." at 12:47:15, 12:47:36 and 12:47:57. The monitor knew nothing of a pause; its clock runs on and the aircraft stands still, so every reminder came due again.
 - Only MSFS 2024 is measured. FS2020 may report a pause by the full-pause bit alone (`SimStateTracker`), which is ignored, and the callouts then go on: the guide promises the silence for MSFS 2024 only.
 - "Stop" and "Slow down" are held too: the aircraft cannot move, and either is due again at the first evaluation after the pause.
+- A "Stop" said before the pause is still answered after it ([TRF-14]). An aircraft unseen for 12 s is forgotten (`PruneStaleAircraft`), and one that left during a longer pause took its unanswered "Stop" with it, so nothing was said on resuming. A record with `StopSpokenUtc` set is now kept until 12 s after the pause, and "Clear of ..." comes then (`Paused_a_stop_for_an_aircraft_that_leaves_is_answered_after`).
 - What the pilot asks for is answered: the Alt+G summary, and the first line of a watch ("Watching ..." or "Cannot watch ...", `TrafficCallout.Answers`). That watch's later lines wait.
 - `ground_traffic.log` says `ev=pause-hold start`, then `ev=pause-hold end held=…` with the number of lines held back.
 
