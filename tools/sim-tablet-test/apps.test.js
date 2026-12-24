@@ -1065,7 +1065,7 @@ test('a box the page focuses by itself after a press, late, is handed back after
   log.length = 0;
   q.focus();                                   // later, from the server's answer
   assert.deepStrictEqual(log, ['mask', 'unmask'], 'masked by the page, then handed back');
-  assert.notStrictEqual(document.activeElement, q);
+  assert.ok(document.activeElement !== q);
 });
 
 test('a box the pilot focuses with the mouse, or long after a press, is left alone', () => {
