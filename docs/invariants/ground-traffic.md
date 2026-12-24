@@ -231,6 +231,7 @@ Added 2026-11-27.
 
 - While the simulator is paused, by the Esc menu or by active pause (`SimStateTracker.Paused`, bits 8 and 4 of `Pause_EX1`; never the full-pause bit 1, [SIM-21]), the ground-traffic monitor says nothing by itself. `HoldWhilePaused` drops the candidates before `TrafficSpeechPolicy.Plan`, unspoken and so neither latched nor counted, the way the fast landing exit's filter does ([TRF-1]). The evaluation itself goes on, so what still holds after the pause is said then, and what no longer does is not.
 - Measured 2026-12-24 in active pause: "Move up. 35 metres to the traffic ahead." at 12:47:15, 12:47:36 and 12:47:57. The monitor knew nothing of a pause; its clock runs on and the aircraft stands still, so every reminder came due again.
+- Only MSFS 2024 is measured. FS2020 may report a pause by the full-pause bit alone (`SimStateTracker`), which is ignored, and the callouts then go on: the guide promises the silence for MSFS 2024 only.
 - "Stop" and "Slow down" are held too: the aircraft cannot move, and either is due again at the first evaluation after the pause.
 - What the pilot asks for is answered: the Alt+G summary, and the first line of a watch ("Watching ..." or "Cannot watch ...", `TrafficCallout.Answers`). That watch's later lines wait.
 - `ground_traffic.log` says `ev=pause-hold start`, then `ev=pause-hold end held=…` with the number of lines held back.
