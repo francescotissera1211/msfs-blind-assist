@@ -1126,7 +1126,8 @@ public sealed class GsxService : IDisposable
             return;
 
         _lastAnnouncedMessage = text;
-        if (GsxMessageAnnounceGate.IsFlicker(_spokenMessage, _spokenMessageUtc, text, nowUtc)) return;
+        if (GsxMessageAnnounceGate.IsFlicker(_spokenMessage, _spokenMessageUtc, text, nowUtc)
+            || GsxMessageAnnounceGate.IsProgressTick(_spokenMessage, text)) return;
         _spokenMessage = text;
         _spokenMessageUtc = nowUtc;
         if (!_messageBaselined)
@@ -1489,6 +1490,16 @@ internal static class GsxMessageAnnounceGate
     // standalone-digit-run change is a tick, not news.
     public static bool ShouldAnnounce(string lastSpoken, string current) =>
         GsxPhraseGate.ShouldAnnounce(lastSpoken, current);
+
+    // "Baggage loading progress 37%", "40/286 passengers boarded": a share or a count out of a total.
+    private static readonly System.Text.RegularExpressions.Regex ProgressFigure =
+        new(@"\b\d+\s*(?:%|/\s*\d+\b)", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Whether a banner is the progress figure last said, moved on or not. GSX shows one, blanks it and shows it again
+    /// every 15 s, and the blank made each of them news: "Baggage loading progress 37%" four times over (OMDB, 2026-12-24). The
+    /// typed pax and bags announcers carry the figures; an instruction with a number in it has no share or total ([GSX-26]).</summary>
+    public static bool IsProgressTick(string lastSaid, string current) =>
+        ProgressFigure.IsMatch(current) && GsxPhraseGate.IsDigitRunOnlyChange(lastSaid, current);
 
     /// <summary>How soon the same banner, back after a blank, is still the one just said and no reminder. GSX showed its
     /// SimBrief error five times in five seconds as a flight loaded, 0.2 to 3.7 s apart (2026-12-24).</summary>

@@ -35,6 +35,14 @@ public class GsxStatusNarrationTests
         "rear stairs in position\nfront loader raising belt\nrear loader raising belt\n" +
         "front train on the way\nrear train on the way, ETA 33 secs\nbus idle\npax 0/93";
 
+    // Heard at OMDB, 2026-12-24.
+    [Theory]
+    [InlineData("waiting for BaggageTrainEmptyRear to clear the way", "waiting for baggage train empty rear to clear the way")]
+    [InlineData("front loader waiting for train", "front loader waiting for train")]
+    [InlineData("FedEx truck on the way", "FedEx truck on the way")]
+    public void An_object_name_run_together_reads_as_words(string gsx, string spoken) =>
+        Assert.Equal(new[] { spoken }, GsxStatusNarration.VehicleLines(gsx));
+
     [Fact]
     public void Every_vehicle_line_of_the_live_capture_is_narration()
     {

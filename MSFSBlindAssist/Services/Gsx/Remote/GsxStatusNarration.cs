@@ -68,6 +68,15 @@ internal static class GsxStatusNarration
     private static readonly Regex ClauseSeparator =
         new(@",\s*(?!\d)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    // GSX's own object names inside a sentence: "waiting for BaggageTrainEmptyRear to clear the way" (OMDB, 2026-12-24).
+    // Three humps or more, so a brand of two ("FedEx", "EasyJet") stays as it is written.
+    private static readonly Regex ObjectName =
+        new(@"\b[A-Z][a-z]+(?:[A-Z][a-z]+){2,}\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>The clause with GSX's run-together object names as words.</summary>
+    internal static string Spelled(string clause) =>
+        ObjectName.Replace(clause, m => Regex.Replace(m.Value, "(?<=[a-z])(?=[A-Z])", " ").ToLowerInvariant());
+
     /// <summary>The narration lines of one row's status block, in GSX's own order, with the
     /// quantity lines the typed announcers own removed.</summary>
     public static IReadOnlyList<string> VehicleLines(string? statusText)
@@ -89,7 +98,7 @@ internal static class GsxStatusNarration
                 string clause = raw.Trim();
                 if (clause.Length == 0) continue;
                 if (QuantityLine.IsMatch(clause) || BusLine.IsMatch(clause)) continue;
-                lines.Add(clause);
+                lines.Add(Spelled(clause));
             }
         }
         return lines;

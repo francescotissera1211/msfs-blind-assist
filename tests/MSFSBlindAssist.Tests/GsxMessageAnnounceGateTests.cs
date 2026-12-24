@@ -57,6 +57,18 @@ public class GsxMessageAnnounceGateTests
     }
 
     // GSX showed one error five times as a flight loaded, 0.2 to 3.7 s apart, a blank between each (2026-12-24).
+    // OMDB, 2026-12-24: the slot showed the figure, went blank and showed it again, every 15 s for minutes.
+    [Theory]
+    [InlineData("Baggage loading progress 37%", "Baggage loading progress 37%", true)]
+    [InlineData("Baggage loading progress 37%", "Baggage loading progress 55%", true)]
+    [InlineData("10/286 passengers boarded", "20/286 passengers boarded", true)]
+    [InlineData("10/286 passengers boarded", "Baggage loading progress 37%", false)]   // the first of its kind
+    [InlineData("Passengers boarding starting", "10/286 passengers boarded", false)]
+    [InlineData("Release parking brake", "Release parking brake", false)]              // a reminder
+    [InlineData("Waiting for your action: open R Entry 5", "Waiting for your action: open R Entry 5", false)]
+    public void A_progress_figure_shown_again_is_a_tick_and_an_instruction_is_not(string said, string text, bool tick) =>
+        Assert.Equal(tick, GsxMessageAnnounceGate.IsProgressTick(said, text));
+
     [Theory]
     [InlineData("SimBrief Error", 0.3, true)]
     [InlineData("SimBrief Error", 4.9, true)]
