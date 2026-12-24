@@ -14,8 +14,19 @@ namespace MSFSBlindAssist.Forms
     /// focused). Windows swap their multiline TextBox for this and call
     /// <see cref="SetLines"/>/<see cref="SetText"/> instead of DisplayText.SetPreserveCaret.
     /// </summary>
-    public class DisplayListBox : ListBox
+    public class DisplayListBox : ListBox, MSFSBlindAssist.Controls.ITypedWordTarget
     {
+        private bool _takesTypedWords = true;
+
+        /// <summary>Whether letters typed one after another go to the row that starts with all of them
+        /// (<see cref="MSFSBlindAssist.Controls.ListTypeAhead"/>); never while <see cref="SuppressTypeAhead"/>.</summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool TakesTypedWords
+        {
+            get => _takesTypedWords && !SuppressTypeAhead;
+            set => _takesTypedWords = value;
+        }
+
         public DisplayListBox()
         {
             SelectionMode = SelectionMode.One;
@@ -40,33 +51,6 @@ namespace MSFSBlindAssist.Forms
             base.OnKeyPress(e); // caller KeyPress handlers run first (RMP digit routing)
             if (SuppressTypeAhead && !e.Handled)
                 e.Handled = true;
-            if (!e.Handled)
-                e.Handled = TypeAhead(e.KeyChar, Environment.TickCount64);
-        }
-
-        private string _typed = "";
-        private long _typedAt;
-
-        /// <summary>Letters typed one after another go to the row that starts with all of them, as in the app's drop-down
-        /// lists (<see cref="Controls.ComboTypeAhead"/>): "34R" in the A350's runway list went to 3, then to RETURN. The first
-        /// letter, and letters no row starts with, stay Windows'. True when the row was chosen here.</summary>
-        internal bool TypeAhead(char typed, long now)
-        {
-            if (char.IsControl(typed)) { _typed = ""; return false; }
-            bool goesOn = _typed.Length > 0 && now - _typedAt < MSFSBlindAssist.Controls.ComboTypeAhead.PauseMs;
-            _typedAt = now;
-            if (goesOn)
-            {
-                int found = MSFSBlindAssist.Controls.ComboTypeAhead.Find(Items.Cast<object>().Select(i => i.ToString() ?? "").ToList(), SelectedIndex, _typed + typed);
-                if (found >= 0)
-                {
-                    _typed += typed;
-                    if (found != SelectedIndex) SelectedIndex = found;
-                    return true;
-                }
-            }
-            _typed = typed.ToString();
-            return false;
         }
 
         /// <summary>Reconcile the items to <paramref name="lines"/> in place. No-ops when unchanged.</summary>

@@ -242,7 +242,7 @@ public class FBWA380MCDUForm : Form
         Controls.Add(_statusLabel);
         y += 82;
 
-        _display = new ListBox
+        _display = new MSFSBlindAssist.Controls.FirstLetterListBox
         {
             Location = new Point(10, y),
             Size = new Size(620, 380),

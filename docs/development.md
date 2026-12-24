@@ -82,6 +82,7 @@ See [Access GSX](gsx.md) for the full feature reference.
 - **`Forms/GateTeleportForm.cs`**: Gate selection dialog
 - **`Forms/Settings/AnnouncementsPanel.cs`**: the Announcements settings panel (announcement mode, nearest-city interval, seconds in time readouts, 1,000-foot altitude crossings)
 - **`Controls/AccessiblePanel.cs`**: Accessible navigation control
+- **`Controls/ListTypeAhead.cs`**: letters typed one after another ("34L") choose the item that starts with all of them, in every `DropDownList` combo box and every single-choice `ListBox`, `DisplayListBox` included. It is a message filter added in `Program.cs`, so a form needs nothing for it, and it raises the events Windows raises for a letter. A letter it takes never reaches the control's `KeyPress`: a control whose letters mean something else opts out, a plain list as `FirstLetterListBox` (the MCDU and CDU screens, the A380 checklist, the GSX choices), a `DisplayListBox` by `SuppressTypeAhead` or `TakesTypedWords = false`, any other through `ITypedWordTarget`. A `CheckedListBox` is left alone.
 
 ### Input Management
 
@@ -136,8 +137,6 @@ and unobserved task exceptions. Startup diagnostics are wired through `Log.Chann
 which writes to `%APPDATA%\MSFSBlindAssist\logs\startup.log`, so **managed** crashes leave a stack trace there.
 A crash with **no** logged exception is almost certainly **native** (WebView2 / Coherent / SimConnect) — check Windows Event Viewer →
 Application for the faulting module. Full procedure in [tooling.md §8](tooling.md#8-crash-diagnosis).
-
-- **Type-ahead in drop-down lists**: `Controls/ComboTypeAhead` (a message filter added in `Program.cs`) lets every `DropDownList` box of the app take a typed word; it chooses with both of the box's events, as Windows does for a key. A form needs nothing for it. `Forms/DisplayListBox.TypeAhead` does the same for the rows of the display windows' lists.
 
 ## Dependencies
 
