@@ -242,6 +242,15 @@ public class A350FoStructureTests
         Assert.True(ids.IndexOf("AL_FLAPS_UP") < ids.IndexOf("AL_LANDING_OFF"), "the Captain hears the flaps first");
     }
 
+    // OTHH 2026-12-24: "Captain action required: Flaps: up", and at the end five seconds' wait, "Timed out waiting for: Flaps: 0".
+    // The Captain's own action gets two minutes, as on the 757.
+    [Fact]
+    public void After_landing_gives_the_captain_two_minutes_for_the_flaps()
+    {
+        var check = A350FlowDefinitions.Build().Single(f => f.Id == "AFTER_LANDING").Steps.Single(s => s.Id == "AL_FLAPS_CHECK");
+        Assert.True(check.TimeoutSeconds >= 120, $"waits {check.TimeoutSeconds} s");
+    }
+
     // ---- The 2.0.0 controls (plan v2-06, Task 7) ----
 
     private static readonly A350ControlMap Map = A350ControlMap.Load();

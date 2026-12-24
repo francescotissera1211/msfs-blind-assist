@@ -42,6 +42,10 @@ public static class A350FlowDefinitions
     /// (live 2026-10-30, both engines, twice), so 180 s is well clear of it.</summary>
     internal const int EngineStartTimeoutSeconds = 180;
 
+    /// <summary>How long After Landing waits for the flaps the Captain was asked to bring up, as the 757's does. With 5 s a Captain
+    /// who followed the prompt a little late heard it timed out and skipped (OTHH, 2026-12-24).</summary>
+    internal const int CaptainFlapsSeconds = 120;
+
     private static Flow BuildCockpitPrep() => new()
     {
         Id = "COCKPIT_PREP", Name = "Cockpit Preparation",
@@ -314,8 +318,8 @@ public static class A350FlowDefinitions
             Skip(Wait("AL_APU_DWELL", "Waiting before APU start", 3), s => s.IsOn(A350StateEvaluator.ApuAvailField)),
             Skip(SW("AL_APU_START", "APU start", "A350_APU_START", 1), s => s.IsOn(A350StateEvaluator.ApuAvailField)),
             Done(WaitForField("AL_APU_AVAIL", "Waiting for APU available", A350StateEvaluator.ApuAvailField, v => v > 0.5, 180), "ALC_APU"),
-            // LAST: the Captain has had the lights and the APU's start to bring the flaps up (5 s after the reminder it always timed out, live).
-            Done(Skip(WaitForField("AL_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, 5), s => s.IsPosition("A350_FLAPS", 0)), "ALC_FLAPS"),
+            // LAST: the Captain has had the lights and the APU's start to bring the flaps up, and two minutes more.
+            Done(Skip(WaitForField("AL_FLAPS_CHECK", "Flaps: 0", "A350_FLAPS", v => v < 0.5, CaptainFlapsSeconds),s => s.IsPosition("A350_FLAPS", 0)), "ALC_FLAPS"),
         }
     };
 
