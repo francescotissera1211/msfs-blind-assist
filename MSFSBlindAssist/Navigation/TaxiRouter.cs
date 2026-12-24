@@ -1485,21 +1485,25 @@ public class TaxiRouter
     /// flown 2026-12-24: 230 m and two turns an A350 cannot make, for 106 m straight in). So where the leg changes lanes over an
     /// edge carrying another taxiway's name, it ends at the node before that change nearest the destination, when going on is both
     /// <see cref="OTHER_LANE_MIN_RATIO"/> times and <see cref="OTHER_LANE_MIN_SAVING_M"/> longer than the way from there. An
-    /// unnamed hop is a navdata gap in the one taxiway and stays; so does a leg to a node of the taxiway itself, and one that
-    /// would end where it began (a cleared taxiway is never dropped whole).
+    /// unnamed hop is a navdata gap in the one taxiway and stays; so does a hop that leads to no lane beside the first
+    /// (<see cref="RunsBesideTheLaneLeft"/>: a junction piece named after the crossing taxiway), a leg to a node of the taxiway
+    /// itself, one that would end where it began (a cleared taxiway is never dropped whole), and one that goes round a runway the
+    /// shorter way crosses or enters.
     /// </summary>
     private List<int> LeaveBeforeTheParallelLane(
         List<int> leg, string taxiway, int endNodeId, Dictionary<int, double> distToDestination, string who)
     {
         if (leg.Count < 2 || leg[^1] == endNodeId || _graph.GetNodesOnTaxiway(taxiway).Contains(endNodeId)) return leg;
+        if (!distToDestination.TryGetValue(leg[^1], out double fromEnd)) return leg;
         int change = -1;
         for (int i = 0; i + 1 < leg.Count && change == -1; i++)
             if (_graph.Adjacency.TryGetValue(leg[i], out var edges)
                 && edges.Where(e => e.ToNodeId == leg[i + 1]).ToList() is { Count: > 0 } hop
                 && hop.All(e => !string.IsNullOrEmpty(e.TaxiwayName)
-                    && !e.TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase)))
+                    && !e.TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase))
+                && RunsBesideTheLaneLeft(leg, i, taxiway))
                 change = i;
-        if (change == -1 || !distToDestination.TryGetValue(leg[^1], out double fromEnd)) return leg;
+        if (change == -1) return leg;
 
         int leave = -1;
         double nearest = double.MaxValue;
@@ -1507,14 +1511,83 @@ public class TaxiRouter
             if (distToDestination.TryGetValue(leg[i], out double d) && d < nearest)
                 (leave, nearest) = (i, d);
         if (leave < 1) return leg;
-        double goingOn = PathMeters(leg.Skip(leave).ToList()) + fromEnd;
+        var along = leg.Skip(leave).ToList();
+        double goingOn = PathMeters(along) + fromEnd;
         if (goingOn < nearest * OTHER_LANE_MIN_RATIO || goingOn < nearest + OTHER_LANE_MIN_SAVING_M) return leg;
+
+        // From where the leg ends the way to the stand is free, over a runway too.
+        var wayFromHere = AStarSearch(leg[leave], endNodeId, null);
+        var wayFromEnd = AStarSearch(leg[^1], endNodeId, null);
+        if (wayFromHere == null || wayFromEnd == null) return leg;
+        List<TaxiNode?> Nodes(IEnumerable<int> path) => path.Select(id => (TaxiNode?)_graph.Nodes[id]).ToList();
+        if (RunwayRouteClassifier.MeetsMoreRunways(
+                Nodes(wayFromHere), Nodes(along.Concat(wayFromEnd.Skip(1))), _graph.RunwayCenterlines))
+        {
+            Log($"{who}: '{taxiway}' is driven on to its other lane, the shorter way from {leg[leave]} meets a runway it goes round");
+            return leg;
+        }
         Log($"{who}: '{taxiway}' is left at {leg[leave]}, {nearest:F0} m from the destination, not at {leg[^1]} on its other lane ({goingOn:F0} m)");
         return leg.Take(leave + 1).ToList();
     }
 
+    /// <summary>
+    /// Whether the leg, once it has left the taxiway at <paramref name="change"/> over an edge of another name, goes on along
+    /// a lane BESIDE the one it left: later edges of the taxiway on the leg run parallel to edges of the first lane (all of it
+    /// that joins the change node by the taxiway's own edges, driven or not), one lane's spacing away, for
+    /// <see cref="OTHER_LANE_MIN_BESIDE_M"/> in all. A taxiway whose name only changes for a piece at a junction goes on ahead or
+    /// round a corner, beside nothing but the junction's own curves, which are shorter.
+    /// </summary>
+    private bool RunsBesideTheLaneLeft(IReadOnlyList<int> leg, int change, string taxiway)
+    {
+        bool OnTaxiway(TaxiEdge e) => e.TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase);
+        var later = new HashSet<int>(leg.Skip(change + 1));
+        var left = new List<TaxiEdge>();
+        var seen = new HashSet<int> { leg[change] };
+        var open = new Queue<int>(seen);
+        while (open.Count > 0)
+            foreach (var e in _graph.Adjacency.TryGetValue(open.Dequeue(), out var edges) ? edges.Where(OnTaxiway) : Array.Empty<TaxiEdge>())
+            {
+                if (later.Contains(e.ToNodeId)) continue;
+                left.Add(e);
+                if (seen.Add(e.ToNodeId)) open.Enqueue(e.ToNodeId);
+            }
+
+        double beside = 0.0;
+        for (int i = change + 1; i + 1 < leg.Count; i++)
+        {
+            if (!_graph.Adjacency.TryGetValue(leg[i], out var edges)
+                || edges.FirstOrDefault(e => e.ToNodeId == leg[i + 1] && OnTaxiway(e)) is not { } driven) continue;
+            double abeam = 0.0;
+            foreach (var e in left)
+            {
+                double turned = Math.Abs(TaxiGraph.NormalizeAngle(driven.BearingDegrees - e.BearingDegrees));
+                if (Math.Min(turned, 180.0 - turned) > OTHER_LANE_MAX_ANGLE_DEG) continue;
+                // Both ends of the driven edge, in metres along and across the edge of the lane left.
+                var from = _graph.Nodes[e.FromNodeId];
+                (double Along, double Across) Place(TaxiNode n)
+                {
+                    double metres = TaxiGraph.CalculateDistanceMeters(from.Latitude, from.Longitude, n.Latitude, n.Longitude);
+                    double off = TaxiGraph.NormalizeAngle(
+                        NavigationCalculator.CalculateBearing(from.Latitude, from.Longitude, n.Latitude, n.Longitude) - e.BearingDegrees) * Math.PI / 180.0;
+                    return (metres * Math.Cos(off), metres * Math.Sin(off));
+                }
+                var (a, b) = (Place(_graph.Nodes[leg[i]]), Place(_graph.Nodes[leg[i + 1]]));
+                double across = Math.Abs(a.Across + b.Across) / 2.0;
+                if (across < OTHER_LANE_MIN_SPACING_M || across > OTHER_LANE_MAX_SPACING_M) continue;
+                abeam += Math.Max(0.0, Math.Min(Math.Max(a.Along, b.Along), e.DistanceMeters) - Math.Max(Math.Min(a.Along, b.Along), 0.0));
+            }
+            beside += Math.Min(abeam, driven.DistanceMeters);
+            if (beside >= OTHER_LANE_MIN_BESIDE_M) return true;
+        }
+        return false;
+    }
+
     private const double OTHER_LANE_MIN_RATIO = 1.5;
     private const double OTHER_LANE_MIN_SAVING_M = 50.0;
+    private const double OTHER_LANE_MAX_ANGLE_DEG = 30.0;
+    private const double OTHER_LANE_MIN_SPACING_M = 10.0;
+    private const double OTHER_LANE_MAX_SPACING_M = 120.0;
+    private const double OTHER_LANE_MIN_BESIDE_M = 50.0;
 
     private double PathMeters(IReadOnlyList<int> path)
     {

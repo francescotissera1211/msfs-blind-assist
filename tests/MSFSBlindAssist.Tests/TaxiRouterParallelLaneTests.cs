@@ -96,4 +96,92 @@ public class TaxiRouterParallelLaneTests
         Assert.Contains(NodeAt(graph, InnerB12), route);
         Assert.Equal(NodeAt(graph, InnerEnd), route[^1]);
     }
+
+    // ---- Taxiways that only change their name for a piece, and runways (metres on the equator) ----
+
+    private const double MetresPerDegree = 111132.0;
+
+    private static (double Lat, double Lon) M(double x, double y) => (y / MetresPerDegree, x / MetresPerDegree);
+
+    private static List<string> LoneTaxiwayToStand(List<TaxiPath> paths, bool runway)
+    {
+        // Runway 09/27 on y = 300 between the start and the stand.
+        var ends = new List<StartPosition>();
+        var runways = new List<Runway>();
+        if (runway)
+        {
+            var (west, east) = (M(-600, 300), M(800, 300));
+            ends.Add(new StartPosition { RunwayName = "09", Latitude = west.Lat, Longitude = west.Lon, Heading = 90 });
+            ends.Add(new StartPosition { RunwayName = "27", Latitude = east.Lat, Longitude = east.Lon, Heading = 270 });
+            runways.Add(new Runway
+            {
+                RunwayID = "09", StartLat = west.Lat, StartLon = west.Lon, EndLat = east.Lat, EndLon = east.Lon,
+                Heading = 90, Width = 150, Length = 1400 / 0.3048,
+            });
+        }
+        var graph = TaxiGraph.Build(paths, new List<ParkingSpot>(), ends, runways);
+        var route = new TaxiRouter(graph).FindConstrainedPath(NodeAt(graph, M(-200, 0)), NodeAt(graph, M(300, 660)), new List<string> { "A" })!;
+        Assert.Equal(NodeAt(graph, M(300, 660)), route.Segments[^1].ToNode.NodeId);
+        return route.Segments.Select(s => $"{Math.Round(s.ToNode.Longitude * MetresPerDegree)},{Math.Round(s.ToNode.Latitude * MetresPerDegree)}").ToList();
+    }
+
+    /// <summary>C, straight over the runway from A at x = 300 to the stand.</summary>
+    private static List<TaxiPath> CrossingC() => new()
+    {
+        P(M(300, 0), M(300, 240), "C"), P(M(300, 240), M(300, 360), "C"), P(M(300, 360), M(300, 600), "C"), P(M(300, 600), M(300, 660), ""),
+    };
+
+    // A goes round the runway's east end; the 20 m of it at the junction carry the crossing taxiway's name. That piece is A, not a way
+    // to another lane: the route cut there crossed 09/27 on C, which the clearance goes round (review of 2026-12-24).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_junction_piece_named_after_the_crossing_taxiway_is_no_change_of_lanes(bool runway)
+    {
+        var paths = CrossingC();
+        paths.AddRange(new[]
+        {
+            P(M(-200, 0), M(0, 0), "A"), P(M(0, 0), M(300, 0), "A"), P(M(300, 0), M(320, 0), "C"), P(M(320, 0), M(1000, 0), "A"),
+            P(M(1000, 0), M(1000, 600), "A"), P(M(1000, 600), M(300, 600), "A"),
+        });
+        var route = LoneTaxiwayToStand(paths, runway);
+        Assert.Contains("1000,600", route);
+        Assert.DoesNotContain("300,240", route);
+    }
+
+    // The taxiway jogs 18 m to the side across the junction (as KDEN draws BN over H), whose curve lies beside its first piece beyond.
+    [Fact]
+    public void The_curve_of_a_junction_is_no_second_lane()
+    {
+        var paths = CrossingC();
+        paths.AddRange(new[]
+        {
+            P(M(-200, 11), M(256, 11), "A"), P(M(256, 11), M(300, 11), "A"), P(M(300, 11), M(327, 22), "A"),
+            P(M(327, 22), M(350, 40), "A"), P(M(300, 11), M(300, 0), "C"), P(M(300, 0), M(323, -7), "A"),
+            P(M(323, -7), M(355, -7), "A"), P(M(355, -7), M(1000, -7), "A"),
+            P(M(1000, -7), M(1000, 600), "A"), P(M(1000, 600), M(300, 600), "A"),
+        });
+        var route = LoneTaxiwayToStand(paths, runway: false);
+        Assert.Contains("1000,600", route);
+        Assert.DoesNotContain("300,240", route);
+    }
+
+    // Two real lanes 40 m apart, joined over L; the inner one goes on round the runway's end to the stand. Left at C the way is
+    // far shorter, but over the runway. With no runway there it is left at C.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_lanes_are_kept_where_leaving_before_them_would_cross_a_runway(bool runway)
+    {
+        var paths = CrossingC();
+        paths.AddRange(new[]
+        {
+            P(M(-200, 0), M(0, 0), "A"), P(M(0, 0), M(300, 0), "A"), P(M(300, 0), M(900, 0), "A"), P(M(900, 0), M(1100, 0), "A"),
+            P(M(900, 0), M(900, 40), "L"), P(M(700, 40), M(900, 40), "A"), P(M(900, 40), M(1000, 40), "A"),
+            P(M(1000, 40), M(1000, 600), "A"), P(M(1000, 600), M(300, 600), "A"),
+        });
+        var route = LoneTaxiwayToStand(paths, runway);
+        Assert.Equal(runway, route.Contains("1000,600"));
+        Assert.Equal(!runway, route.Contains("300,240"));
+    }
 }
