@@ -25,7 +25,8 @@ public static class A350BtvArming
     };
 
     public sealed record Exit(string Name, int Metres);
-    public sealed record ExitsRead(string? Runway, IReadOnlyList<Exit> Exits);
+    /// <summary><paramref name="MapLoading"/>: none were read because the airport map was still loading.</summary>
+    public sealed record ExitsRead(string? Runway, IReadOnlyList<Exit> Exits, bool MapLoading = false);
 
     /// <summary>One thing the ND window does to arm or clear, in the aircraft's own controls.</summary>
     public abstract record Step;
@@ -142,7 +143,42 @@ public static class A350BtvArming
     public static IReadOnlyList<Step> RunwaySteps(string runway, int mode, int range, string? airport = null) =>
         Zoomed(mode, range, new Step[] { new SetLandingRunway(runway, airport), new CloseFunctions() });
 
-    private const string AirportLine = "Airport: ";
+    private const string AirportLine = "Airport: ", LoadingLine = "ARPT MAP LOADING";
+
+    /// <summary>How long the zoomed ND is read for the airport's name; how long while it says ARPT MAP LOADING, when it draws no name,
+    /// no exit and no function panel (OTHH from about 95 NM, 2026-12-24: still loading 20 s after the knobs moved, loaded within a
+    /// minute); and how long a load goes on before it is said.</summary>
+    public const int MapNameMs = 8000, MapLoadMs = 60000, SayLoadingMs = 3000;
+
+    /// <summary>Said once while the window waits for the map, and the refusal when it is still loading after <see cref="MapLoadMs"/>.</summary>
+    public const string LoadingSentence = "The airport map is loading.", StillLoadingSentence = "The airport map is still loading: try again in a moment.";
+
+    /// <summary>Whether the ND says that its airport map is loading.</summary>
+    public static bool IsMapLoading(IEnumerable<MfdLine> lines) => lines.Any(l => l.Spoken.StartsWith(LoadingLine, StringComparison.Ordinal));
+
+    /// <summary>Waits for the airport map on the zoomed ND, true when it is still loading at the end. A draw that fails
+    /// (<paramref name="read"/> gives null) says nothing of the map: what the last one showed stands. <paramref name="nameMs"/>: how
+    /// long the airport's name is waited for while the ND does not say loading.</summary>
+    public static async Task<bool> MapStillLoadingAsync(Func<Task<IReadOnlyList<MfdLine>?>> read, Func<int, Task> wait, Action sayLoading,
+        int nameMs = MapNameMs)
+    {
+        bool loading = false, said = false;
+        for (int waited = 0; ; waited += ReadEveryMs)
+        {
+            if (await read() is { } lines)
+            {
+                if (lines.Any(l => IsAirportLine(l.Spoken))) return false;
+                loading = IsMapLoading(lines);
+            }
+            if (waited >= (loading ? MapLoadMs : nameMs)) return loading;
+            if (loading && !said && waited >= SayLoadingMs)
+            {
+                said = true;
+                sayLoading();
+            }
+            await wait(ReadEveryMs);
+        }
+    }
 
     /// <summary>The airport map's own line among the ND's ("Airport: FINKENWERDER EDHI XFW": its name, ident and code).</summary>
     public static bool IsAirportLine(string spoken) => spoken.StartsWith(AirportLine, StringComparison.Ordinal);
@@ -254,7 +290,8 @@ public static class A350BtvArming
         $"Runway {runway}'s name on the airport map lies under a taxiway's, so SET LDG RWY cannot be reached there: choose runway {runway} in the MFD's arrival.";
 
     public static string ExitsSentence(ExitsRead read) =>
-        read.Runway == null || read.Exits.Count == 0
+        read.MapLoading ? StillLoadingSentence
+            : read.Runway == null || read.Exits.Count == 0
             ? "The airport map shows no exits for the landing runway."
             : $"Runway {read.Runway} exits: " + string.Join(", ", read.Exits.Select((e, i) => i == 0 ? $"{e.Name} {e.Metres} meters" : $"{e.Name} {e.Metres}")) + ".";
 

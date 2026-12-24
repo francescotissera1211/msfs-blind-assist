@@ -502,6 +502,7 @@ public sealed class A350NdWindow : Form
             own ??= await OwnExitsAsync();
         }
         var read = own ?? (cap == null ? new A350BtvArming.ExitsRead(null, Array.Empty<A350BtvArming.Exit>()) : A350BtvArming.ExitsOf(cap));
+        if (own == null && read.Exits.Count == 0 && A350BtvArming.IsMapLoading(lines)) read = read with { MapLoading = true };
         FillExits(read);
         // The Landing runway box: the aircraft's own list of the arrival airport's runways wherever it holds one (asked
         // again here: a look at the map makes the aircraft load the airport), with its landing runway selected. Before
@@ -640,7 +641,9 @@ public sealed class A350NdWindow : Form
             await Wait(700);
     }
 
-    private async Task SetEfisAsync(int side, int mode, int range)
+    /// <summary>Turns the side's knobs; on the zoom it waits for the airport map. True when that is still loading
+    /// (<see cref="A350BtvArming.MapStillLoadingAsync"/>).</summary>
+    private async Task<bool> SetEfisAsync(int side, int mode, int range)
     {
         // One knob at a time, each read back: written together, the range stopped a step short (live 2026-11-03).
         // The aircraft steps a knob in a run of its own (read again until the knob shows the pick): pressed once, then waited for, never
@@ -648,9 +651,14 @@ public sealed class A350NdWindow : Form
         await SetKnobAsync(side, true, mode);
         await SetKnobAsync(side, false, range);
         // On the zoom the airport map loads ("ARPT MAP LOADING") before its names are drawn.
-        if ((mode, range) == (A350BtvArming.PlanMode, A350BtvArming.ZoomRange))
-            await FindAsync(side, l => l.Spoken.StartsWith("Airport: ", StringComparison.Ordinal), 8000);
+        return (mode, range) == (A350BtvArming.PlanMode, A350BtvArming.ZoomRange) && await MapStillLoadingAsync(side, A350BtvArming.MapNameMs);
     }
+
+    private Task<bool> MapStillLoadingAsync(int side, int nameMs) => A350BtvArming.MapStillLoadingAsync(async () =>
+    {
+        var (cap, lines) = await ReadNowAsync(side, freshOnly: true);
+        return cap == null ? null : lines;
+    }, Wait, () => _announcer.Announce(A350BtvArming.LoadingSentence), nameMs);
 
     /// <summary>Runs the steps as one run (<see cref="Begin"/>): <see cref="StepsAsync"/>. False too when it could not begin.</summary>
     private async Task<bool> RunAsync(int side, IReadOnlyList<A350BtvArming.Step> steps, string? done)
@@ -669,6 +677,12 @@ public sealed class A350NdWindow : Form
     private async Task<bool> StepsAsync(int side, IReadOnlyList<A350BtvArming.Step> steps, string? done)
     {
         var back = steps.OfType<A350BtvArming.SetEfis>().Skip(1).FirstOrDefault();
+        // On the zoomed Plan already, no step of its own waits for the map.
+        if (back == null && await MapStillLoadingAsync(side, 0))
+        {
+            _announcer.AnnounceImmediate(A350BtvArming.StillLoadingSentence);
+            return false;
+        }
         foreach (var step in steps)
         {
             if (await DoAsync(side, step) is { } failed)
@@ -689,8 +703,7 @@ public sealed class A350NdWindow : Form
         switch (step)
         {
             case A350BtvArming.SetEfis s:
-                await SetEfisAsync(side, s.Mode, s.Range);
-                return null;
+                return await SetEfisAsync(side, s.Mode, s.Range) ? A350BtvArming.StillLoadingSentence : null;
             case A350BtvArming.SetLandingRunway r:
                 // The LANDING tab holds the runway already (the FMS arrival's): the map is never clicked. At KJFK (2026-11-21) 13L's name
                 // shares its point with taxiways C1 and U1, and a click there opened their menu, which has no SET LDG RWY.

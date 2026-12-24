@@ -117,6 +117,40 @@ public class A350NdWindowStepsTests
         Assert.Equal("H6, 1759 m", rig.Box("BTV exit").SelectedItem);
     }
 
+    // OTHH from about 95 NM, 2026-12-24 13:49: the zoomed Plan still said ARPT MAP LOADING after the eight seconds given to the map's
+    // names, and Arm exit said "Runway 34L is not on the airport map."; the next press, with the map loaded, armed BTV.
+    [Fact]
+    public async Task Arm_exit_waits_while_the_airport_map_loads()
+    {
+        int zoomedDraws = 0;
+        using var rig = new Rig();
+        rig.Draw = r => Nd(r.Clicks.Count >= 1 ? "v2_nd_cpt_plan_zoom_landing_tab_10_exit_1759"
+            : r.Knobs[true] == A350BtvArming.PlanMode && r.Knobs[false] == A350BtvArming.ZoomRange && ++zoomedDraws > 50
+                ? "v2_nd_cpt_plan_zoom_landing_tab_10" : "v2_nd_cpt_plan_zoom_loading");
+        await rig.ReadExits();
+        rig.Box("BTV exit").SelectedIndex = 3;
+        await rig.Run("ArmExitAsync");
+        Assert.Single(rig.Speech.All, s => s == A350BtvArming.LoadingSentence);
+        Assert.DoesNotContain(rig.Speech.All, s => s.Contains("not on the airport map", StringComparison.Ordinal));
+        Assert.StartsWith("Exit H6 not armed: the FMA shows", rig.Speech.Interrupts[^1]);   // the run went to its end (the parked PFD arms none)
+    }
+
+    [Fact]
+    public async Task A_map_that_never_loads_is_said_and_the_nd_goes_back()
+    {
+        using var rig = new Rig { Draw = _ => Nd("v2_nd_cpt_plan_zoom_loading") };
+        await rig.ReadExits();
+        await rig.Run("ArmExitAsync");
+        Assert.Equal("The airport map is still loading: try again in a moment. ND back to Arc, 10 NM.", rig.Speech.Interrupts[^1]);
+        Assert.Equal((Arc, Range), (rig.Knobs[true], rig.Knobs[false]));
+        Assert.Empty(rig.Clicks);
+
+        // Read exits with no exits of the aircraft's own says the same, not that the runway has none.
+        rig.Own = _ => null;
+        await rig.ReadExits();
+        Assert.Equal("The airport map is still loading: try again in a moment.", rig.Speech.All[^1]);
+    }
+
     // The exit is found again as Arm exit finds it: by its name, at its distance now; gone, the first one is selected.
     [Fact]
     public async Task Reading_the_exits_again_finds_the_chosen_one_by_its_name()

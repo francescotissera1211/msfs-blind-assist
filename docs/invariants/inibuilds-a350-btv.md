@@ -133,3 +133,19 @@ the screen at a closer step (12R, 30L and 12L there). A retry one zoom step clos
 day ("Leave it"): Arm runway keeps its refusal, which names the way that works. Tests: `A350BtvArmingTests` (the step's
 airport, the map's line, the sentence) and `A350NdWindowEfisTests` (the box at the window's opening and after Read exits, the
 order, the click refused on TJSJ's map for a runway of KMIA).
+
+## A350-57
+
+OTHH from about 95 NM, 2026-12-24. Arm exit put the ND on the zoomed Plan, which said ARPT MAP LOADING (seen at 13:48:46). The
+window gave the map's names 8 s, went on, found neither the LANDING tab nor the runway's name, and at 13:49:06 said "Runway 34L
+is not on the airport map. ND back to Arc, 40 NM.": untrue, the map had not loaded. The next press found it loaded and BTV was
+armed at 13:49:45. While it loads the ND draws the compass, the BTV block and the loading words: no name, no exit, no Functions
+button, so no step of a BTV run can be taken.
+
+`A350BtvArming.MapStillLoadingAsync` reads the zoomed ND every half second until the airport's line is drawn: 8 s (`MapNameMs`)
+as before while nothing says loading, up to a minute (`MapLoadMs`) while the ND says it. "The airport map is loading." is said
+once, after 3 s of it. Still loading at the end, the run stops, the ND goes back, and the window says "The airport map is still
+loading: try again in a moment."; Read exits says the same where it needed the map (`ExitsRead.MapLoading`). A draw that failed
+changes nothing: what the last good one showed stands. With the ND on the zoomed Plan already, no step turns the knobs, so the
+wait comes before the first step (`A350NdWindow.StepsAsync`) and gives the names no extra time. Tests: `A350NdWindowStepsTests`
+(`Arm_exit_waits_while_the_airport_map_loads`, `A_map_that_never_loads_is_said_and_the_nd_goes_back`).

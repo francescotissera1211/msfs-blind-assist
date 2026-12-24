@@ -137,6 +137,9 @@ A/BRK goes off before the new exit is typed, as the aircraft wipes the exit when
 RWY on the map needs the airport in the active F-PLN (else it is grey under "ARPT NOT IN ACTIVE F-PLN", and BTV EXIT AT is
 grey too); the MFD's note pad, open, takes a typed ND entry's keys, and the entry's ESC closes it.
 
+Far from the airport the zoomed ND says ARPT MAP LOADING for up to a minute, with no name, exit or function panel on it. The
+window's BTV steps wait for it ([A350-57], `A350BtvArming.MapStillLoadingAsync`), saying "The airport map is loading." once.
+
 After the last A/BRK press and before the ND goes back, Arm exit reads the BTV block's exit row
 (`A350BtvArming.ReadExitRow`, the run's last step on the zoomed map) and its read-back says what the row shows beside the
 distance, in the aircraft's own words and without the color: "BTV armed, exit K9, 1839 meters. The ND shows TOO SHORT. ND
