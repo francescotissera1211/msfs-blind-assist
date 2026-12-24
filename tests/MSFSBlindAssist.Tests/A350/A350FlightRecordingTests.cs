@@ -94,6 +94,31 @@ public class A350FlightRecordingTests
     [InlineData("v2_unit_inner_right_flight1_187", "FMA lateral: FLARE, green", "FMA engagement: AP1+2; 1 FD 2, white", "Radio altitude: 5, amber", "On the localizer")]
     public void The_pfd_and_the_nd_read_from_the_stand_to_the_rollout(string fixture, params string[] lines) => Reads(fixture, lines);
 
+    // Dubai's stand, 2026-12-24: the speed brake lever at half and at full, V1 off the speed scale beside the V2 target.
+    [Theory]
+    [InlineData("v2_pfd_spoilers_half", "Speed brake: half, green", "V1: 138, cyan", "Speed target: 148, magenta")]
+    [InlineData("v2_pfd_spoilers_full", "Speed brake: full, green")]
+    public void The_pfd_reads_the_speed_brake_its_wing_symbol_draws(string fixture, params string[] lines) => Reads(fixture, lines);
+
+    // The other flight's recordings of the same symbol: the ground spoilers armed on the final, out on the runway.
+    [Theory]
+    [InlineData("v2_pfd_cpt_flight2_final_gs_loc", "Ground spoilers: armed, cyan")]
+    [InlineData("v2_pfd_cpt_flight2_stopped_on_runway", "Ground spoilers: extended, green")]
+    public void The_pfd_reads_the_ground_spoilers_its_wing_symbol_draws(string fixture, params string[] lines) => Reads(fixture, lines);
+
+    // OTHH 34L's arrivals, open: 22 under nine rows, before and after Page Down.
+    [Theory]
+    [InlineData("v2_mfd_star_list_p1", "STAR, combo box, expanded", "NONE, button, highlighted", "LAEB1J, button, more below")]
+    [InlineData("v2_mfd_star_list_p2", "LAEB1L, button, more above", "TOSN2J, button", "TOVO2L, button, highlighted, more below")]
+    [InlineData("v2_mfd_dir_list", "DIRECT TO: none, combo box, editable, expanded", "TOSNA, button, more below")]
+    public void An_open_list_says_where_it_goes_on(string fixture, params string[] lines) => Reads(fixture, lines);
+
+    [Theory]
+    [InlineData("v2_mfd_dir_crs_in", "CRS IN, check box, checked, temporary", "CRS IN: 282°, temporary, edit", "CRS OUT, check box, not checked, dimmed")]
+    [InlineData("v2_mfd_cl_approach", "BARO REF: blank (BOTH), check box, not checked", "SEAT BELTS ON, check box, checked", "MINIMUM: blank, check box, not checked")]
+    [InlineData("v2_mfd_cl_landing", "LDG, button", "LDG GEAR DOWN, check box, checked", "GND SPLRs: ARM, check box, not checked")]
+    public void The_direct_to_course_and_the_open_checklists_read(string fixture, params string[] lines) => Reads(fixture, lines);
+
     // 128.200 as it was typed, each digit drawn alone: one entry, not a line a digit.
     [Fact]
     public void Digits_being_typed_into_the_radio_read_as_one_entry()
