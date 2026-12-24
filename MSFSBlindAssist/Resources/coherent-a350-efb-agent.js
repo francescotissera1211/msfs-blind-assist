@@ -1574,7 +1574,8 @@
     for (i = 0; i < A.pending.length; i++) {
       var p = A.pending[i];
       if (now - p.at < A.SET_WAIT_MS) { keep.push(p); continue; }
-      if (!document.body.contains(p.el)) continue;
+      // (a dialog closed since: its box is emptied and hidden, never refused; flown 2026-12-23, "Create Save" pressed at once)
+      if (!document.body.contains(p.el) || !A.shown(p.el)) continue;
       var said = A.differs(p);
       if (said) {
         var rest = [];   // one notice a label: a second failed set replaces the first
