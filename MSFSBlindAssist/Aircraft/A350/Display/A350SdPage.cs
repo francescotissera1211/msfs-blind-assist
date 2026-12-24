@@ -765,11 +765,14 @@ public static class A350SdPage
                     new SdValue("Avionics door", 282, 372), new SdValue("Escape hatch", 316, 393),
                     new SdValue("Forward cargo door", 331, 483), new SdValue("Aft cargo door", 331, 772), new SdValue("Bulk cargo door", 261, 809),
                     new SdValue("Captain oxygen pressure", 737, 374, "PSI"), new SdValue("First officer oxygen pressure", 737, 522, "PSI"),
+                    // In flight only (v2_sd_door_air): the value ends at this place whatever its figures, as CRUISE's does.
+                    new SdValue("Cabin vertical speed", 719, 713, "FT/MIN"),
                     new SdValue("Rain repellent level", 709, 888),
                 },
             }.SelectMany(r => r).ToArray(),
             Labels(("AVIONICS -----", 253, 372), ("-- ESCAPE HATCH", 360, 393), ("----- FWD CARGO", 360, 483),
-                ("----- AFT CARGO", 360, 772), ("BULK CARGO ---", 253, 809), ("RAIN RPLNT", 606, 846), ("LEVEL", 614, 888)),
+                ("----- AFT CARGO", 360, 772), ("BULK CARGO ---", 253, 809), ("CAB V/S", 622, 660), ("RAIN RPLNT", 606, 846),
+                ("LEVEL", 614, 888)),
             split: 590),
         // WHEEL (the A350-900's: two rows of four brakes; the A350-1000's twelve are Wheel1000, picked by WheelLayout): each brake's
         // number drawn white under its temperature; the accumulator and brake pressure gauges at the right with their scale numerals.

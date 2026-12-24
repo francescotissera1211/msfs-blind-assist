@@ -209,8 +209,8 @@ public class A350SdPageTests
         // _more, _engines_more), and of 2026-12-20 the A350-1000's five WHEEL pages (_1000_hot, _1000_hot_more, _1000_engines,
         // _1000_engines_more, _1000_green_only), and of 2026-12-20 the seven in cruise (the A350-1000 at FL340: CRUISE, ENG, CAB PRESS,
         // FUEL, WHEEL, and STATUS pressed with nothing to show, over CRUISE and drawing NORMAL), and of 2026-12-21 the A350-1000's COND
-        // page at the stand with the packs off (_cond_stand: the cabin by zones).
-        Assert.Equal(113, files.Count);
+        // page at the stand with the packs off (_cond_stand: the cabin by zones), and of 2026-12-24 DOOR in flight (_door_air).
+        Assert.Equal(114, files.Count);
         var bare = new List<string>();
         foreach (var file in files)
         {

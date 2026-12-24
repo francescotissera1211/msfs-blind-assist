@@ -201,7 +201,7 @@ display (class `SD`) draws the warning display and the mailbox.
 - **E/WD** (`A350Ewd`, `A350EcamMonitor`): every warning line with its color, procedure steps by color (to do, done), the
   aircraft's own questions (YES or NO) read as drawn; the three call-out rows (warnings, cautions, memos) and "cleared".
 - **SD pages** (`A350SdPage`, `A350_SD_PAGE`): per-page tables for ENG, APU, BLEED, COND, CAB PRESS, HYD, ELEC DC, ELEC AC,
-  FUEL, WHEEL, F/CTL, DOOR, CRUISE and STATUS; VIDEO reads "picture, not readable"; C/B is refused in words. WHEEL has
+  FUEL, WHEEL, F/CTL, DOOR (its cabin vertical speed is drawn in flight only), CRUISE and STATUS; VIDEO reads "picture, not readable"; C/B is refused in words. WHEEL has
   two tables, the A350-900's eight brakes and the A350-1000's twelve, and reads the one whose white brake numbers the draw
   holds, all at their places (`A350SdPage.WheelBrakes`, rule A350-39); a draw holding neither set has its brakes refused
   in words. The STS key opens STATUS only when there is status to show. STATUS's "PRESS STS FOR NEXT STATUS PAGE" (black
