@@ -2158,6 +2158,9 @@ public class FbwEfbForm : Form
     var target = null, c, p;
     if (holder && anchor) {
       for (c = anchor.nextSibling; c && !target; c = c.nextSibling) target = focusableIn(c);
+      // A last button gone under its field's status line (the A350 tablet's Update Navdata, [A350-56]): that line, with its new
+      // words, never the control before it, which is Logout of Navigraph.
+      if (!target && /\|k:settings-status:/.test(anchor.getAttribute('data-key') || '')) { target = anchor; anchor.tabIndex = -1; }
       for (p = anchor; p && !target; p = p.previousSibling) target = focusableIn(p);
     } else if (holder) {
       if (holderIdx && holderIdx !== '0') {

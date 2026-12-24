@@ -650,6 +650,17 @@ test('a focused last control going moves the focus to the control before it', (t
   assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('Catering'));
 });
 
+// The A350 tablet's Update Navdata goes once the update is in, and the control before it is Logout of Navigraph (2026-12-24):
+// the focus goes to the status line of the field instead, which reads the new cycle.
+test('a last button going under its settings status line moves the focus to that line, never to the button before it', (t) => {
+  const s = loadShell(t);
+  const status = (text) => ({ idx: 0, kind: 'static', controlType: '', text, clickable: false, level: 0, disabled: false, key: 'settings-status:NavData Management' });
+  s.render('Settings', [btn(1, 'Logout of Navigraph'), status('NavData Management: Cycle: 2612 r1'), btn(2, 'Check AIRAC'), btn(3, 'Update Navdata')]);
+  s.buttonByLabel('Update Navdata').focus();
+  s.render('Settings', [btn(1, 'Logout of Navigraph'), status('NavData Management: Cycle: 2613 r1')]);
+  assert.strictEqual(s.window.document.activeElement.textContent, 'NavData Management: Cycle: 2613 r1');
+});
+
 // With no control before it that stays, a notice listed at the top in the same render is not the
 // focused control's place: the control rebuilt there (same agent idx) keeps the focus, and a control
 // that simply went hands it to the next one, never to the new notice's Dismiss button.
