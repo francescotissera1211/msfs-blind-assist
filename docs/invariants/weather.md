@@ -78,3 +78,11 @@ Split from WX-11 on 2026-10-09: one mechanism per ID. Amended 2026-10-15: the `B
 - The route-advisory proximity tracker also resets on a turnaround liftoff: the `SIM_ON_GROUND` edge in `MainForm.Announcers.cs` calls `_routeAdvisoryProximity.Reset()` when `TurnaroundLiftoffDetector.ObserveEdge` fires (a touchdown, at least 5 minutes on the ground, then a liftoff); without it a surviving advisory key's Inside latch suppresses flight 2's Approach call. Touch-and-goes, bounces and the session's first departure never fire it (`TurnaroundLiftoffDetectorTests`); no test reaches the handler's wiring. → [weather.md](../weather.md)
 
 Split from WX-11 on 2026-10-09: one mechanism per ID.
+
+## WX-16
+
+- `ActiveSkyWeatherMonitor` says a refreshed report only in a flight and only when its words differ from those last said (`WorthSaying`).
+
+Measured on 2026-12-23 and 24 (UAE8MK out of Dubai, ActiveSky live): "Decoded weather at OMAB" five times in eight minutes and "OMAH" four times in seven, word for word the same. `DetectRefresh` compares the METAR at the aircraft's position, which ActiveSky computes anew as the aircraft moves, while `BuildAnnouncement` reads the closest station's. The baseline still advances on an unsaid refresh, and the pilot's announcement interval counts only what was said.
+
+At the main menu and while a flight loads (`FlightRuns`, `SimConnectManager.FlightRunning`) the position is the menu's own, and stations nobody flies to were read (DGTK, KNGZ). The ActiveSky mode change still speaks there.

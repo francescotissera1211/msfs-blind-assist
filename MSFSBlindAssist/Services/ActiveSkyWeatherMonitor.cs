@@ -94,6 +94,13 @@ public class ActiveSkyWeatherMonitor : IDisposable
     /// <summary>Stops further work after Dispose so a pending tick can't fire announcements late.</summary>
     private bool _disposed;
 
+    /// <summary>The report last read out: the same words are never said again ([WX-16]).</summary>
+    private string? _lastSpoken;
+
+    /// <summary>Whether a flight runs. At the menus and while one loads the nearest station is that of the menu's own
+    /// position, so its report is taken in and not said ([WX-16]).</summary>
+    public Func<bool> FlightRuns { get; set; } = () => true;
+
     /// <summary>Wall-clock UTC of the last announcement fired by this monitor. Used by the user-configurable throttle.</summary>
     private DateTime _lastAnnouncedAt = DateTime.MinValue;
 
@@ -258,8 +265,15 @@ public class ActiveSkyWeatherMonitor : IDisposable
             string? closestMetar = await _activeSky.GetClosestStationMetarAsync();
             string spoken = BuildAnnouncement(closestMetar, positionMetar, conditions);
 
-            if (!_disposed && !string.IsNullOrEmpty(spoken))
+            if (!WorthSaying(spoken, _lastSpoken, FlightRuns()))
             {
+                Log.Debug("Services", "refresh not said: no flight runs, or the station's report reads as it was last said");
+                return;
+            }
+
+            if (!_disposed)
+            {
+                _lastSpoken = spoken;
                 Log.Debug("Services", $"announcing: \"{spoken}\"");
                 _announcer.Announce(spoken);
                 _lastAnnouncedAt = DateTime.UtcNow;
@@ -274,6 +288,12 @@ public class ActiveSkyWeatherMonitor : IDisposable
             _polling = false;
         }
     }
+
+    /// <summary>Whether a refreshed report is said: in a flight, and only when it reads differently from the one last said. A
+    /// refresh is found by the METAR of the aircraft's own POSITION, which moves with the aircraft, while the sentence reads the
+    /// nearest STATION's: at the stand and in the climb the same words came every minute (2026-12-23).</summary>
+    internal static bool WorthSaying(string? spoken, string? lastSpoken, bool flightRuns) =>
+        flightRuns && !string.IsNullOrEmpty(spoken) && spoken != lastSpoken;
 
     /// <summary>
     /// Decide whether this poll represents a fresh AS data pull. Primary

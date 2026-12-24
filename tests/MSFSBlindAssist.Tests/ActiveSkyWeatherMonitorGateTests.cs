@@ -36,4 +36,14 @@ public class ActiveSkyWeatherMonitorGateTests
     {
         Assert.False(ActiveSkyWeatherMonitor.ShouldRun(new UserSettings()));
     }
+
+    // Live 2026-12-23: the position's METAR moved with the aircraft, the station's report did not, and it was read every minute.
+    [Theory]
+    [InlineData("OMAB, wind 324", null, true, true)]
+    [InlineData("OMAB, wind 324", "OMAB, wind 324", true, false)]
+    [InlineData("OMAH, wind 335", "OMAB, wind 324", true, true)]
+    [InlineData("KNGZ, wind 060", "OMAB, wind 324", false, false)]  // the main menu
+    [InlineData("", null, true, false)]
+    public void A_report_is_said_once_and_only_in_a_flight(string spoken, string? last, bool flight, bool said) =>
+        Assert.Equal(said, ActiveSkyWeatherMonitor.WorthSaying(spoken, last, flight));
 }
