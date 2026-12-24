@@ -145,6 +145,37 @@ public class A350FlightRecordingTests
     public void The_nd_window_reads_the_airport_selection_tab() =>
         Reads("v2_nd_tab_arptsel", new[] { "Window: ARPT SEL tab, selected", "Window: ICAO, selected", "Window: DISPLAY AIRPORT button, grey" });
 
+    // The ECP's ALL key at Dubai's stand B1 (2026-12-24): for a few seconds a menu of its fourteen pages lies over the permanent data. Its
+    // names stood in them ("Flight time: EL/AC, white; 00:00, green"); now one line, and only what the menu leaves in sight after it.
+    [Theory]
+    [InlineData("v2_unit_center_upper_page_menu_fctl", "F/Ctl page", "F/CTL")]
+    [InlineData("v2_unit_center_upper_page_menu_eng", "Engine page", "ENG")]
+    public void The_page_menu_reads_as_one_line_and_leaves_the_permanent_data_clean(string fixture, string head, string on)
+    {
+        var lines = SystemPage(fixture);
+        Assert.Equal(head, lines[0]);
+        Assert.Equal(new[]
+        {
+            "Page menu: ENG, DOOR, WHEEL, FUEL, EL/AC, EL/DC, HYD, F/CTL, APU, BLEED, COND, PRESS, VIDEO, C/B; on " + on,
+            "Permanent data:", "Gross weight CG: -- %, cyan", "Fuel on board: 12000 KG, green",
+        }, lines.TakeLast(4));
+    }
+
+    // ALL's last page, after VIDEO: C/B, on which iniBuilds draws its title and one amber "CB". It read "not readable yet".
+    [Fact]
+    public void The_cb_page_reads_what_little_it_draws() => Assert.Equal(new[]
+    {
+        "C/B page", "CB, amber", "Permanent data:", "TAT: +17 °C, green", "Flight time: 00:00, green", "Gross weight: -- KG, cyan",
+        "SAT: +17 °C, green", "Gross weight CG: -- %, cyan", "UTC: 21:58:00, green", "Fuel on board: 12000 KG, green",
+    }, SystemPage("v2_unit_center_upper_cb_page"));
+
+    /// <summary>The SD window's text of a unit's recording, on the page its draw shows.</summary>
+    private static string[] SystemPage(string fixture)
+    {
+        var unit = A350Fixtures.Capture(fixture + ".json");
+        return A350SdText.Build(unit, A350SdPage.PageOf(A350Ewd.Read(unit).SystemDisplay) ?? A350SdText.UnreadablePage).Split("\r\n");
+    }
+
     // Every recording of the flight is named by a test, here or in the class it belongs to: one nobody reads proves nothing.
     [Fact]
     public void Every_recording_of_the_flight_is_named_in_a_test()
