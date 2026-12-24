@@ -497,7 +497,7 @@ public partial class MainForm
     }
 
     /// <summary>The ground state a flight begins with, once it has settled (<see cref="Services.GroundStateGate"/>): handed
-    /// to everything that follows it, but as no take-off and no landing. "Airborne" is said for a flight that begins in the
+    /// to everything that follows it, but as no landing (<see cref="Services.GroundStateChange"/>). "Airborne" is said for a flight that begins in the
     /// air; "On ground" is not.</summary>
     private void BeginFlightGroundState()
     {
@@ -815,8 +815,7 @@ public partial class MainForm
         if (e.VarName == "SIM_ON_GROUND")
         {
             bool onGround = e.Value >= 0.5;
-            bool justTouchedDown = onGround && !_lastOnGround && !_flightBegins;
-            bool justLiftedOff = !onGround && _lastOnGround && !_flightBegins;
+            var change = new GroundStateChange(onGround, _lastOnGround, _flightBegins);
             _lastOnGround = onGround;
             // Mirror to SimConnectManager so other components (LandingExitForm,
             // etc.) that have a SimConnectManager reference can read the latest
@@ -832,7 +831,7 @@ public partial class MainForm
             // flight 2 gets its full cycle (approach/enter/leave) even for an advisory
             // key that survived the turnaround in the AS feed. Touch-and-goes and
             // bounce flickers never fire (dwell gate inside the detector).
-            if (_turnaroundDetector.ObserveEdge(justTouchedDown, justLiftedOff, DateTime.UtcNow))
+            if (_turnaroundDetector.ObserveEdge(change.NowOnGround, change.NowAirborne, DateTime.UtcNow))
             {
                 _routeAdvisoryProximity.Reset();
                 _emptyRouteFeedTicks = 0;
@@ -844,10 +843,11 @@ public partial class MainForm
             // the landing-exit planner / taxi guidance take over the rollout and
             // taxi guidance respectively, so the dual-tone guidance no longer
             // has a useful job. Keeping it running would compete with the taxi
-            // steering tone audibly. Only fires on the airborne→on-ground edge,
+            // steering tone audibly. Only fires on the airborne→on-ground edge
+            // (a Restart from the approach onto the runway is one too),
             // so a user who manually engages visual guidance on the ramp for any
             // reason (preflight test, etc.) is not surprised by auto-deactivation.
-            if (justTouchedDown && visualGuidanceManager.IsActive)
+            if (change.NowOnGround && visualGuidanceManager.IsActive)
             {
                 visualGuidanceManager.Toggle();
             }
@@ -855,7 +855,7 @@ public partial class MainForm
             // Open the peak-g capture window at the touchdown edge, seeded with the g at contact,
             // so the ReadLastLandingPeakG hotkey reports the impact spike. The landing RATE itself
             // is read live from the persistent PLANE_TOUCHDOWN_NORMAL_VELOCITY cache by its hotkey.
-            if (justTouchedDown)
+            if (change.TouchedDown)
             {
                 landingRateAnnouncer.OnTouchdown(
                     simConnectManager.GetCachedVariableValue("G_FORCE") ?? 1.0);
@@ -865,7 +865,7 @@ public partial class MainForm
             // flicker-settled case (the aircraft came back to ground inside the
             // confirm window), so the roll-bump never hands off. The token bump
             // also invalidates an already-requested fresh-position confirm.
-            if (justTouchedDown)
+            if (change.NowOnGround)
             {
                 _liftoffHandoffTimer?.Stop();
                 _liftoffHandoffConfirmToken++;
@@ -892,7 +892,7 @@ public partial class MainForm
             // skips the redundant HandFly activation.
             // Naturally one-shot: the handoff turns TA off, so it can't re-fire until
             // TA is re-armed on the ground.
-            if (justLiftedOff
+            if (change.NowAirborne
                 && SettingsManager.Current.HandFlyAutoActivateOnTakeoff
                 && takeoffAssistManager.IsActive
                 && (simConnectManager.GetCachedVariableValue("GROUND_VELOCITY") ?? double.MaxValue) >= LIFTOFF_HANDOFF_MIN_GS_KTS)
@@ -901,10 +901,11 @@ public partial class MainForm
                 _liftoffHandoffTimer?.Start();
             }
 
-            // A liftoff during landing-exit guidance: a touch-and-go, a go-around - or a bounce. ARM the check; it
+            // A liftoff during landing-exit guidance: a touch-and-go, a go-around - or a bounce; or a flight that begins
+            // in the air with the last one's still running (the pause menu's Restart). ARM the check; it
             // decides when LandingExitGoAround.ConfirmMs is up, against a fresh sample
             // (EndLandingExitGuidanceIfGoAround). Until then the rollout carries on, as it always did.
-            if (justLiftedOff && taxiGuidanceManager.IsLandingExitGuidance)
+            if (change.ChecksExitGuidance && taxiGuidanceManager.IsLandingExitGuidance)
             {
                 _goAroundTimer?.Stop();         // reset the window
                 _goAroundTimer?.Start();

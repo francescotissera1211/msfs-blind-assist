@@ -117,9 +117,11 @@ public class NoFlightAnnouncementsTests
         Assert.InRange(gate, 0, update.IndexOf("HandleSpecialAnnouncements(e)", StringComparison.Ordinal));
         Assert.InRange(gate, 0, update.IndexOf("currentAircraft.ProcessSimVarUpdate(", StringComparison.Ordinal));
         Assert.Contains("BeginFlightGroundState();", Member(source, "private void ProcessEventBatch("));
-        // The state a flight begins with is no take-off and no landing.
-        Assert.Contains("bool justTouchedDown = onGround && !_lastOnGround && !_flightBegins;", source);
-        Assert.Contains("bool justLiftedOff = !onGround && _lastOnGround && !_flightBegins;", source);
+        // The state a flight begins with is no landing, but guidance left over follows it (GroundStateChangeTests).
+        Assert.Contains("var change = new GroundStateChange(onGround, _lastOnGround, _flightBegins);", source);
+        Assert.Contains("if (change.NowOnGround && visualGuidanceManager.IsActive)", source);
+        Assert.Contains("if (change.ChecksExitGuidance && taxiGuidanceManager.IsLandingExitGuidance)", source);
+        Assert.Matches(@"if \(change\.NowAirborne\s+&& SettingsManager\.Current\.HandFlyAutoActivateOnTakeoff", source);
         Assert.Contains("_groundStateGate.Reset();", MainForm("AircraftSwitch"));
     }
 

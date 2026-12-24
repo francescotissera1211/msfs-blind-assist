@@ -27,7 +27,9 @@ paths:
   - "tests/MSFSBlindAssist.Tests/**/*GpuCounterInstance*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*SimStateTracker*.cs"
   - "MSFSBlindAssist/Services/GroundStateGate.cs"
+  - "MSFSBlindAssist/Services/GroundStateChange.cs"
   - "tests/MSFSBlindAssist.Tests/**/*GroundStateGate*.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*GroundStateChange*.cs"
 ---
 # Core SimConnect and MainForm rules
 
