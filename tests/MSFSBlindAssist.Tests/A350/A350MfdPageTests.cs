@@ -511,6 +511,15 @@ public class A350MfdPageTests
         Assert.Contains("C/L COMPLETE button", lines);
     }
 
+    // Flown 2026-12-23: Taif's D-ATIS read "unreadable" for its first line, and each began with a brace the display does not draw.
+    [Theory]
+    [InlineData("{OETF TA\u0092IF RGNL ARPT, INFO INDIA.", "OETF TA'IF RGNL ARPT, INFO INDIA.")]
+    [InlineData("{OETF TA\u00E2\u0080\u0099IF RGNL ARPT", "OETF TA'IF RGNL ARPT")]
+    [InlineData("TA\u0019IF", "TA'IF")]
+    [InlineData("1200\u0019", "1200\u0019")]      // no word round it: torn still
+    [InlineData("F-PLN", "F-PLN")]
+    public void A_typographic_apostrophe_is_no_torn_text(string drawn, string read) => Assert.Equal(read, A350MfdPage.AsDrawn(drawn));
+
     // LINE-UP and APPROACH, flown 2026-12-23: an open item is cyan, a done one green; the window says no colours, so ticked and
     // open read alike. They are check boxes on a page with C/L COMPLETE, and only there; its own keys stay buttons.
     [Fact]

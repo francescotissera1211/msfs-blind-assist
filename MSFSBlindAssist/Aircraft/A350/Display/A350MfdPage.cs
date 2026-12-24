@@ -95,6 +95,16 @@ public static class A350MfdPage
 
     private static bool Torn(string text) => text.Any(char.IsControl);
 
+    /// <summary>A typographic apostrophe inside a word, whose bytes come as control characters: Taif's D-ATIS begins "TA’IF RGNL
+    /// ARPT", which read as torn on every read (flown 2026-12-23). Its forms: Windows-1252's 0x92, UTF-8's three bytes, and
+    /// U+2019 cut to its low byte. Only between two letters, so a torn text is still one.</summary>
+    private static readonly Regex Apostrophe = new("(?<=[A-Za-z])(?:\u0092|\u00E2\u0080\u0099|\u0019)(?=[A-Za-z])", RegexOptions.Compiled);
+
+    /// <summary>The brace a D-ATIS's text begins with, which the display does not draw.</summary>
+    private static readonly Regex HiddenBrace = new(@"^\s*\{(?=[A-Z])", RegexOptions.Compiled);
+
+    internal static string AsDrawn(string text) => HiddenBrace.Replace(Apostrophe.Replace(text, "'"), "");
+
     /// <summary>An element as the page reads it: the screen's element and its place in the screen's elements, which every test of
     /// order reads (a text's owner against it). Two copies of one element are two elements: their places differ.</summary>
     private sealed record Ui(MfdScreenElement E, int At)
@@ -123,7 +133,7 @@ public static class A350MfdPage
         // The drawn texts with their places; a text made from a shape is no drawn text, so the typed-text pass never sees it. A text
         // drawn outside the clip in force is not on the screen (DATA/ROUTE's stored route scrolled past its window, 2.0.0).
         var drawn = Enumerable.Range(0, screen.Texts.Count).Where(i => screen.Texts[i].Owner >= MfdScreenText.PageOwn && !screen.Texts[i].Clipped).ToList();
-        var cells = Overlaid(drawn.Select(i => screen.Texts[i]).ToList()).Select((t, k) => (t, i: drawn[k])).Where(p => !string.IsNullOrWhiteSpace(p.t.Text))
+        var cells = Overlaid(drawn.Select(i => screen.Texts[i] with { Text = AsDrawn(screen.Texts[i].Text) }).ToList()).Select((t, k) => (t, i: drawn[k])).Where(p => !string.IsNullOrWhiteSpace(p.t.Text))
             .Select(p => new Cell(Torn(p.t.Text) ? Unreadable : Glyphs(Spaces.Replace(A350Ewd.WithoutLeaders(p.t.Text), " ")),
                 A350Rgba.NameOf(p.t.Colour), p.t.X, p.t.Y, p.i))
             .Where(c => c.Text.Length > 0).ToList();
