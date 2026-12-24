@@ -145,6 +145,10 @@ A navaid's ident reads "Navaid MIN, cyan", on a line of its own, where its symbo
 16.08 px across, its middle 12.5 px left of and 13.5 px above the ident). In about one recording in twelve of 2026-12-24 the
 ND's shapes are recorded away from its texts; the symbol proves nothing there and the ident reads bare, still alone.
 
+The ND's own figures at the top (ground speed, true airspeed, wind, procedure) are drawn at whole pixels; a waypoint's label
+passing there is not, and stays out of them. A target's flight ID is the name exactly over its speed, never the flight plan's
+runway label beside it (`A350NdMap.TrafficIdentOf`).
+
 MSA or MORA reads with its figure (`A350GroundDisplays.ReadNd`): "MORA: 2500 feet, magenta". Above the vertical display's
 range the name stands over its top edge (y 768) with the figure 51 px under it. Low down the scale goes below sea level:
 "Vertical display altitudes: 2000 1000 0 -1000, white".
@@ -201,14 +205,20 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
 - **RMP**: every page is read as drawn (`A350RmpPage`); keys are pressed in the RMP window. Its STBY RAD NAV key opens the NAV page's
   LS and VOR; it has no input event, so the window writes the variable behind it (`A350Rmp.RadioModeVar`: `INI_CPT_RADIO_MODE` for
   RMP 1, `INI_FO_` for RMP 2, `INI_OVHD_` for RMP 3; 1 is on). It takes a write without power too, so on a dark RMP the key is refused in
-  words; closing the window with it on says so once (`A350RmpWindow.SayStbyRadNavStillOn`), as nothing else shows it.
+  words; closing the window with it on says so once (`A350RmpWindow.SayStbyRadNavStillOn`), as nothing else shows it. A frequency
+  being typed is drawn a digit a text, 40 px apart, and reads as one standby; a tune's read-back never takes it for the standby the
+  radio holds (`RmpLine.EntryUnderWay`).
 - **SFD** (the ISIS) reads its tapes and baro; the **SND** is not fitted unless the livery fits it (`INI_OPTION_FO_ISIS`
   0; the tablet shows it grayed), and its window, status display and keys say so.
 - **BAT**: the voltages; only position 2 draws a background without figures.
 - **HUD**: fitted with `INI_IS_HUD` (the tablet's Settings, Aircraft tab); stowed (`INI_HUD_LEFT_STATE`) it draws one
   black fill. Heading scale and pitch ladder 64 px a degree. What turns
   with the bank, the ladder's labels (unturned, x 550 and 1052) and the heading labels, is read off the glass before the FMA's
-  columns, as "Pitch scale" and "Heading scale"; one heading label alone is proved by the ladder. Its darkness is the closing black overlay at alpha 1 minus brightness.
+  columns, as "Pitch scale" and "Heading scale"; one heading label alone is proved by the ladder. The FCU's heading, while off the glass, is a figure
+  at its right edge 42 px over the heading labels' row, turning with them (all 38 recordings of 2026-12-24 that draw it): "Selected
+  heading: 250", or track while the FMA shows TRACK or FPA, as on the PFD; not seen at the left edge. The minimum stands across two
+  FMA columns, BARO under the lateral one and its figure under the engagement's; METRIC ALT adds the selected altitude as one text
+  ("6710M") and the altitude as a figure and an "M" of its own. Its darkness is the closing black overlay at alpha 1 minus brightness.
 
 ### E/WD, SD and the ECAM control panel
 
