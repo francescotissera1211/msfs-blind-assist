@@ -102,6 +102,20 @@ public class A350StandbyDisplayTests
     [InlineData("v2_isis1_sfd_ground")]
     [InlineData("v2_sfd_flight_level_8000")]
     [InlineData("v2_snd_ground_empty")]
+    [InlineData("v2_isis_menu_spd_bug_100")]
+    [InlineData("v2_isis_menu_alt_bug_300")]
+    [InlineData("v2_isis_menu_meters_on")]
+    [InlineData("v2_isis_menu_baro_unit_hpa")]
+    [InlineData("v2_isis_meters")]
+    [InlineData("v2_isis_fix")]
+    [InlineData("v2_isis_alt_bug_qnh_inches")]
+    [InlineData("v2_snd_ground")]
+    [InlineData("v2_snd_menu_edit_fix")]
+    [InlineData("v2_snd_menu_insert_next")]
+    [InlineData("v2_snd_menu_clear_confirm")]
+    [InlineData("v2_snd_entry_lat_degrees")]
+    [InlineData("v2_snd_entry_confirm")]
+    [InlineData("v2_snd_from_and_fix")]
     [InlineData("v2_bat_0")]
     [InlineData("v2_bat_2_off")]
     [InlineData("v2_hud_cpt_stowed")]
@@ -229,13 +243,13 @@ public class A350StandbyDisplayTests
         Assert.Contains("Localizer: off scale", Sfd("v2_sfd_flight_loc_off"));
 
     // The SND: its ground speed, heading source, position and the heading read off its rose (labels every 30 degrees at radius 70).
-    [Fact(Skip = "needs a 2.0.0 capture: a livery that fits the standby navigation display")]
+    [Fact]
     public void The_standby_navigation_display_reads_its_heading_position_and_ground_speed()
     {
-        var snd = A350GroundDisplays.ReadSnd(Fixture("v2_snd_flight_plan"));
+        var snd = A350GroundDisplays.ReadSnd(Fixture("v2_snd_ground"));
         Assert.Contains("Ground speed: 0, green", snd);
         Assert.Contains("Heading source: IR3, white", snd);
-        Assert.Contains(snd, l => l.StartsWith("Heading: ", StringComparison.Ordinal));
+        Assert.Contains("Heading: 030, white", snd);
         Assert.DoesNotContain(snd, l => l is "27, white" or "0, white");
     }
 }

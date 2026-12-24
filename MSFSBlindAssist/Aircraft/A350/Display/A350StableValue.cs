@@ -75,6 +75,7 @@ public static class A350DisplayStatus
     {
         ("FCU", _) => "FCU display",
         ("RMP", _) => $"RMP {index + 1} display",
+        ("ISIS", _) => "ISIS display",
         ("SFD", _) => "standby flight display",
         ("SND", _) => "standby navigation display",
         ("BAT", _) => "BAT display",

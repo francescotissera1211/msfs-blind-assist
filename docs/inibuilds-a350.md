@@ -61,8 +61,8 @@ Six `DU_A350` display units draw the flight, engine and FMS displays:
   The center upper unit off: the EWD and SD go to the center lower unit, and the two MFDs are on no unit. The center
   lower unit off: the MFDs are on no unit. OIS ON CENTER (captain): the captain's outer unit shows 10 / 7. DISPLAY CYCLE
   (first officer, its AVAIL light lit): the first officer's outer unit shows 8 / 11. VIEW OFFSIDE changes no unit.
-- **The other gauges** draw on their own: the FCU, the three RMPs, the BAT display, the ISIS as `SFD` and the standby
-  navigation display as `SND`, the two HUDs, and on 2.0.0 the refuel panel's `REFUEL_PANEL` (450 by 180).
+- **The other gauges** draw on their own: the FCU, the three RMPs, the BAT display, the two standby pictures (`SFD`, `SND`), the
+  captain's standby unit as `ISIS` 1 (its index is the unit's number, whichever picture it draws), the two HUDs, and on 2.0.0 the refuel panel's `REFUEL_PANEL` (450 by 180).
 
 ## The display service, by screen
 
@@ -212,6 +212,9 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   radio holds (`RmpLine.EntryUnderWay`).
 - **SFD** (the ISIS) reads its tapes and baro; the **SND** is not fitted unless the livery fits it (`INI_OPTION_FO_ISIS`
   0; the tablet shows it grayed), and its window, status display and keys say so.
+- **The standby units' menus** ([A350-62], [A350-63]): MENU opens and leaves a unit's menu, the knob chooses a line, an option or a value,
+  STD/CHANGE is the knob's push. `A350StandbyDisplays` reads the menu first, on either picture; the windows show their unit
+  (`StandbyFeed`), also after MODE swapped the two; a key's result is said from the unit's next draws (`ReadStandbyKeyBack`).
 - **BAT**: the voltages; only position 2 draws a background without figures.
 - **HUD**: fitted with `INI_IS_HUD` (the tablet's Settings, Aircraft tab); stowed (`INI_HUD_LEFT_STATE`) it draws one
   black fill. Heading scale and pitch ladder 64 px a degree. What turns
