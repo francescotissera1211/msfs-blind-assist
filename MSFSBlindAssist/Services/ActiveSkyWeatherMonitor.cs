@@ -203,7 +203,7 @@ public class ActiveSkyWeatherMonitor : IDisposable
             // (weather.md §10a: the read happens right after the conditions fetch succeeds).
             if (conditions != null && Settings.SettingsManager.Current.AnnounceTurbulenceEnabled)
             {
-                string? turb = _turbulenceTracker.Observe(conditions.AmbientTurbulence);
+                string? turb = TurbulenceToSay(conditions.AmbientTurbulence);
                 if (turb != null && !_disposed)
                 {
                     Log.Debug("Services", $"turbulence: \"{turb}\"");
@@ -250,6 +250,16 @@ public class ActiveSkyWeatherMonitor : IDisposable
         {
             _polling = false;
         }
+    }
+
+    /// <summary>The turbulence change to say. While no flight runs none is, and the next flight starts with a silent
+    /// baseline ([WX-16]).</summary>
+    internal string? TurbulenceToSay(double turbulence)
+    {
+        string? change = _turbulenceTracker.Observe(turbulence);
+        if (FlightRuns()) return change;
+        _turbulenceTracker.Reset();
+        return null;
     }
 
     /// <summary>Whether this poll shows a refresh to read now. The first poll only sets the baseline. While no flight runs, and

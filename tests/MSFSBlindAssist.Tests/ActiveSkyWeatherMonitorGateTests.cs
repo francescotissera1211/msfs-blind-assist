@@ -86,4 +86,21 @@ public class ActiveSkyWeatherMonitorGateTests
         Assert.True(monitor.Take(2, "departure", "OMDB", "OMDB, wind 324"));
         Assert.False(monitor.RefreshDue(2, "departure", DateTime.UtcNow));
     }
+
+    // The menu's own place is no flight's: nothing there, and the next flight begins with a silent baseline.
+    [Fact]
+    public void Turbulence_is_said_in_a_flight_only_and_the_next_flight_starts_silently()
+    {
+        bool flight = true;
+        using var monitor = Monitor(() => flight);
+
+        Assert.Null(monitor.TurbulenceToSay(10));
+        Assert.NotNull(monitor.TurbulenceToSay(60));
+        flight = false;
+        Assert.Null(monitor.TurbulenceToSay(10));
+        Assert.Null(monitor.TurbulenceToSay(80));
+        flight = true;
+        Assert.Null(monitor.TurbulenceToSay(10));
+        Assert.NotNull(monitor.TurbulenceToSay(60));
+    }
 }

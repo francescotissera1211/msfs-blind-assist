@@ -223,7 +223,7 @@ weather updates), not a regression.
 words differ from those last said for that station; the last eight stations are remembered, so a
 nearest station alternating between two airports is not read at every change. While no flight runs
 (`FlightRuns`) the old baseline stays, so weather that arrives during the load is read in the
-flight. ActiveSky's own error sentence, which it sends with HTTP 200, is no route advisory
+flight; a change of turbulence is not said there either (`TurbulenceToSay`). ActiveSky's own error sentence, which it sends with HTTP 200, is no route advisory
 (WX-17). Both in full: [invariants/weather.md](invariants/weather.md#wx-16).
 
 That invariant is scoped to the `ActiveSkyWeatherMonitor`'s decoded-weather updates
