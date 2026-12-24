@@ -1239,6 +1239,9 @@ public partial class MainForm
         taxiAssistForm.FocusForOpening();
     }
 
+    /// <summary>The Landing Exit Planner is on its way, waiting for the A350's FMS. UI thread.</summary>
+    private bool _landingExitFormOpening;
+
     /// <summary>
     /// Opens the Landing Exit Planner form. Pre-fills the airport + runway from the
     /// pilot's existing ILS destination selection (SimConnectManager.GetDestinationRunway),
@@ -1268,8 +1271,18 @@ public partial class MainForm
         // The A350's FMS names its landing runway; its display service answers within a second or two, or not at all.
         (string Airport, string Runway)? fms = null;
         if (!hasIlsDestination && currentAircraft is Aircraft.IniBuildsA350Definition a350)
-            fms = await a350.LandingRunwayAsync(TimeSpan.FromSeconds(2.5));
-        if (IsDisposed) return;
+        {
+            // Said for the seconds in which nothing else happens. A second press meanwhile is told the same and opens no second
+            // window: that one replaced the first, with whatever the pilot had begun in it.
+            const string waiting = "Reading the FMS landing runway.";
+            if (_landingExitFormOpening) { announcer.Announce(waiting); return; }
+            var asked = a350.LandingRunwayAsync(TimeSpan.FromSeconds(2.5));
+            if (!asked.IsCompleted) announcer.Announce(waiting);
+            _landingExitFormOpening = true;
+            try { fms = await asked; }
+            finally { _landingExitFormOpening = false; }
+        }
+        if (IsDisposed || airportDataProvider == null) return;
         var preset = LandingExitPlannerPreset.Resolve(
             hasIlsDestination ? simConnectManager.GetDestinationAirport()?.ICAO : null,
             hasIlsDestination ? simConnectManager.GetDestinationRunway()?.RunwayID : null,

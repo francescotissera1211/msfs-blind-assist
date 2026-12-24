@@ -335,7 +335,7 @@ Plan your exit during the descent or approach, once you know your landing runway
 
 ### How to use it {#land-exit-how}
 
-1. Press Input Shift+X. The **Landing Exit Planner** window opens.
+1. Press Input Shift+X. The **Landing Exit Planner** window opens. On the A350, if you have not set a destination runway, BA first asks the aircraft's FMS for its landing runway: you hear *"Reading the FMS landing runway."* and the window opens within three seconds.
 2. **Airport ICAO** (Alt+A): this is filled in for you from your destination runway or, if you have not set one, from your loaded flight plan. To use another airport, type its code and press Tab. While the airport loads, the status line reads, for example, *"EGLL: fetching taxiway names…"* and then *"EGLL: building taxi graph…"*.
 3. **Runway** (Alt+R): a list of runway directions, already set to your destination runway if you have one. If the runway BA was given is not in the list, it tells you, for example: *"Runway 27R is not in this airport's runway list. Showing runway 09L instead — check the runway before you plan an exit."*
 4. When a runway is selected, BA tells you how many exits it found, for example *"6 exit options for runway 27L."* If some exits have no taxiway mapped clear of the runway in your database, it adds *"2 of them have no taxiway mapped clear of the runway."*

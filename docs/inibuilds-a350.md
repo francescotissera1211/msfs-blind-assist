@@ -281,7 +281,8 @@ title.
   - The four FCU value windows are tracked apart (`ShowTrackedWindow`'s key). With the altitude window left open, the heading key
     brought that one forward and a heading typed there, 175, became an altitude of 200 ft.
   - The Landing Exit Planner opens with the FMS's own destination and landing runway (`LandingRunwayAsync`, the source of the ND
-    window's Landing runway box); it opened empty with OEJN 34L in the FMS.
+    window's Landing runway box); it opened empty with OEJN 34L in the FMS. The wait of up to 2.5 s is said ("Reading the FMS
+    landing runway."), and a press meanwhile opens no second window.
 - The **mailbox** is drawn by the center upper unit's SD display, own y 0 to 270; its keys SEND (637, 9), CANCEL (637, 61),
   PRINT (29, 163). Its window is Input Ctrl+Shift+D. Its lines are said without colours (`A350Mailbox.Said`, [A350-37]);
   the reader (`A350Mailbox.Read`) keeps them.
