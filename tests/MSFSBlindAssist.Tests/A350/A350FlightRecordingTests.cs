@@ -1,3 +1,4 @@
+using MSFSBlindAssist.Aircraft.A350.Display;
 using MSFSBlindAssist.Tools.A350Capture;
 
 namespace MSFSBlindAssist.Tests.A350;
@@ -53,7 +54,7 @@ public class A350FlightRecordingTests
     [InlineData("v2_rmp1_comstatus", "VHF 3: EQPT STATUS DATA, DTLNK COM STATUS AVAIL, green", "SAT: EQPT STATUS DATA, DTLNK COM STATUS AVAIL, green")]
     [InlineData("v2_rmp1_ground1_004", "DATALINK INIT, white", "A/L IDENT: IN / INI, green")]
     [InlineData("v2_rmp1_ground1_006", "SCAN MODE: AUTO, green", "ACTIVE PROVIDER: CONNECTED, white", "MAN SCAN ACTIVATE, cyan")]
-    [InlineData("v2_rmp1_flight1_002", "VHF1: active 118.750, white; standby 1, cyan", "SQUAWK : 2441, white")]   // 128.200 being typed
+    [InlineData("v2_rmp1_flight1_002", "VHF1: active 118.750, white; standby 128.200, cyan", "SQUAWK : 2441, white")]
     public void The_radios_datalink_pages_and_an_entry_under_way_read(string fixture, params string[] lines) => Reads(fixture, lines);
 
     [Theory]
@@ -92,6 +93,47 @@ public class A350FlightRecordingTests
     [InlineData("v2_unit_inner_right_flight1_170", "FMA lateral: LOC*, green", "FMA approach: LAND3; SINGLE, white", "Linear deviation: 09, below the profile, green", "VFE next: 212, amber")]
     [InlineData("v2_unit_inner_right_flight1_187", "FMA lateral: FLARE, green", "FMA engagement: AP1+2; 1 FD 2, white", "Radio altitude: 5, amber", "On the localizer")]
     public void The_pfd_and_the_nd_read_from_the_stand_to_the_rollout(string fixture, params string[] lines) => Reads(fixture, lines);
+
+    // 128.200 as it was typed, each digit drawn alone: one entry, not a line a digit.
+    [Fact]
+    public void Digits_being_typed_into_the_radio_read_as_one_entry()
+    {
+        var lines = A350RmpPage.Read(A350Fixtures.Capture("v2_rmp1_flight1_002.json"));
+        Assert.Equal(new[]
+        {
+            "VHF1: active 118.750, white; standby 128.200, cyan", "VHF2: active 121.500, white; standby 124.850, white",
+            "VHF3: active DATA, white; standby 121.500, white", "SQUAWK : 2441, white",
+        }, lines.Select(l => l.Spoken));
+        // Typed is not loaded: a tune's read-back never takes it for the standby.
+        Assert.Null(A350RmpPage.VhfHz(lines, 1, active: false));
+        Assert.Equal(118_750_000, A350RmpPage.VhfHz(lines, 1, active: true));
+        Assert.Equal(124_850_000, A350RmpPage.VhfHz(lines, 2, active: false));
+        Assert.True(A350RmpPage.IsRadio(lines, 1));
+    }
+
+    // MOBUL passed beside the ground speed on the take-off run, and stood in it: "Ground speed: MOBUL 58".
+    [Fact]
+    public void A_waypoint_beside_the_ground_speed_stays_out_of_it()
+    {
+        var lines = Nd("v2_unit_inner_left_flight1_038");
+        Assert.Contains("Ground speed: 58, green", lines);
+        Assert.Contains("True airspeed: 64, green", lines);
+        Assert.Contains("MOBUL, green", lines);
+    }
+
+    // The runway's label 30R lay almost where a target's flight ID is drawn: "Traffic 30R" and KNE205 as a map name before.
+    [Fact]
+    public void A_target_is_named_by_its_flight_id_not_by_a_runway_label()
+    {
+        var lines = Nd("v2_unit_inner_left_ground1_027");
+        Assert.Contains("Traffic KNE205, 700 feet above, speed 195, white", lines);
+        Assert.Contains("Traffic A6-KOX, 1600 feet above, speed 115, white", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Traffic 30R", StringComparison.Ordinal));
+        Assert.All(lines.Where(l => l.Contains("KNE205", StringComparison.Ordinal)), l => Assert.Contains("Traffic KNE205", l));   // no map name
+    }
+
+    private static List<string> Nd(string fixture) =>
+        CaptureText.Read(A350Fixtures.Capture(fixture + ".json")).SelectMany(p => p.Lines).ToList();
 
     // The metric altitudes: the setting and the altitude each have a line of their own on the PFD.
     [Fact]

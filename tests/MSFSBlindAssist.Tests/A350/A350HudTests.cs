@@ -164,15 +164,28 @@ public class A350HudTests
     [InlineData("033", "MACH", "ALT CRZ", "NAV")]
     [InlineData("059", "THR DES; BTV", "DES; ALT", "NAV")]
     [InlineData("084", "THR IDLE; BTV", "DES; ALT", "NAV")]
-    [InlineData("109", "SPEED; BTV", "ALT*", "HDG APPR1; BARO")]
-    [InlineData("183", "SPEED; BTV", "ALT; G/S", "LOC* LAND3; SINGLE; BARO")]
+    [InlineData("109", "SPEED; BTV", "ALT*", "HDG APPR1")]
+    [InlineData("183", "SPEED; BTV", "ALT; G/S", "LOC* LAND3; SINGLE")]
     public void The_fma_reads_by_column_in_flight(string recording, string autothrust, string vertical, string lateral)
     {
         var lines = Read("v2_hud_cpt_flight1_" + recording);
         Assert.Contains($"FMA autothrust: {autothrust}, green", lines);
         Assert.Contains($"FMA vertical: {vertical}, green", lines);
         Assert.Contains($"FMA lateral: {lateral}, green", lines);
-        Assert.Contains(lines, l => l.StartsWith("FMA engagement: ap1; 1 FD 2; ", StringComparison.Ordinal));
+        Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
+    }
+
+    // The selected heading is drawn at the glass's edge and turns with the horizon: at 109 it stood in the selected altitude ("3000 250"), at
+    // 159 among the FMA's modes. The PFD recorded in the same seconds: selected heading 250 and 300, altitude 3000, minimum BARO 229.
+    [Theory]
+    [InlineData("109", "250")]
+    [InlineData("159", "300")]
+    public void In_a_turn_the_selected_heading_the_selected_altitude_and_the_minimum_stand_apart(string recording, string heading)
+    {
+        var lines = Read("v2_hud_cpt_flight1_" + recording);
+        Assert.Contains($"Selected heading: {heading}, green", lines);
+        Assert.Contains("Selected altitude: 3000, green", lines);
+        Assert.Contains("Minimum: BARO 229, green", lines);
     }
 
     // Against the PFD recorded in the same cruise (v2_pfd_metric_alt): 324 knots, Mach 0.728, 21999 feet, heading 283, wind 303/46.
