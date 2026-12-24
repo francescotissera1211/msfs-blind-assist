@@ -359,6 +359,9 @@ flash, as the once-a-second read delivers it (the owner's flight of 2026-12-20, 
 sentences in the new unit; the unit rows' own sentences are consumed where the side's altimeter names a unit and is not muted
 (`A350FcuCallouts.NamesUnit`; on STD with no preset in view the row still speaks). A QNH typed on one side holds the other side's
 baro change for the echo's window (`ReleaseQnhFollows`): ending at the typed side's setting it is recorded silently, else said.
+A speed or heading preset is said once it has stood 1.5 s (`A350FcuCallouts.PresetSettleMs`, `_heldPresets`): the managed mode and
+the dashes stream in different deliveries, so a push or a pull passes through a preset nobody dialled ("Speed 210 knots, preset"
+at a push with 165 selected, OTHH 2026-12-24; `INI_PRESET_DIAL` keeps the last preset shown, minutes old).
 The cabin doors are named as the 2.0.0 tablet and the SD name them ("Door 1L open"); their keys (`A350_DOOR_L1`) stay. The
 OIS cover banners ("Engine covers are still in place.") are said only at the first look after a load, a reconnect, an aircraft
 switch or an app start (`A350CoverAlerts`); covers fitted later say only "Engine and pitot covers: Fitted".
@@ -504,7 +507,7 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 
 - **PFD**: about 50 reader tests skipped "needs a 2.0.0 capture" and several sprite-drawn lines; the alpha speeds
   (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
-- **FCU**: a stale preset said at a heading pull (F6).
+- **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
 - **E/WD and SD**: the C/B page, the generator and door symbols.
 - **HUD** in flight; **TCAS** resolution advisories; the automatic emergency descent.
 - **BTV's arming** ([A350-51], [A350-52]): the LANDING tab's wait and the field's check before A/BRK ran in the owner's

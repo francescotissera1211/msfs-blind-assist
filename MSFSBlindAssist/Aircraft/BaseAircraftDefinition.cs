@@ -717,6 +717,10 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// <summary>Record an FCU value's phrase silently (its words changed, its value did not).</summary>
     protected void RebaselineFcuValue(string key, string? phrase) => _fcuValues.Rebaseline(key, phrase);
 
+    /// <summary>Whether a change of this FCU value arriving now is the echo of MSFSBA's own write, for a definition that holds a
+    /// phrase before it announces it: the echo is judged when the change arrives, not when it is released.</summary>
+    protected bool IsFcuValueEchoing(string key) => _fcuValues.IsEchoing(key, Environment.TickCount64);
+
     /// <summary>What the FCU window for <paramref name="key"/> last showed (for the readouts).</summary>
     internal FcuWindowState FcuWindowStateOf(string key) => _fcuValues.StateOf(key);
 

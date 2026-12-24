@@ -39,6 +39,18 @@ public static class A350FcuCallouts
     public static bool IsAircraftTurning(string window, Func<string, double?> read) =>
         window == HeadingWindow && read("INI_PITCH_MODE") is double pitch && Math.Abs(pitch - EmerDescentPitchMode) < 0.5;
 
+    /// <summary>How long a speed or heading preset must stand before it is said. The dashes and the managed mode stream in different
+    /// deliveries, so at a push the mode comes before the dashes, and at a pull the dashes go before the mode: the window reads as a
+    /// preset for up to a second, with the value the knob last showed (OTHH 2026-12-24: pushed at 165, "Speed 210 knots, preset", dialled
+    /// seven minutes before; at pulls "Speed 0 knots, preset"). A little over one delivery of every batch.</summary>
+    public const int PresetSettleMs = 1500;
+
+    /// <summary>Whether a window's phrase is a speed or heading preset, which is said only once it has stood
+    /// <see cref="PresetSettleMs"/>.</summary>
+    public static bool IsPreset(string? phrase) => phrase != null && phrase.EndsWith(PresetWords, StringComparison.Ordinal);
+
+    private const string PresetWords = ", preset";
+
     /// <summary>What a speaking window says, null while an input is unread (never a baseline of nothing).</summary>
     public static string? Phrase(string window, Func<string, double?> read) => window switch
     {
@@ -61,7 +73,7 @@ public static class A350FcuCallouts
             return null;
         if (managed >= 0.5)
             return read("INI_PRESET_DIAL") is double preset && read("INI_PRESET_DIAL_IS_MACH") is double isMach
-                ? SpeedWords(preset, isMach >= 0.5) + ", preset" : null;
+                ? SpeedWords(preset, isMach >= 0.5) + PresetWords : null;
         return read("INI_AIRSPEED_DIAL") is double dial ? SpeedWords(dial, dial < 5) : null;
     }
 
@@ -79,7 +91,7 @@ public static class A350FcuCallouts
             return null;
         bool preset = read("INI_ROLL_MODE") is double roll && Math.Abs(roll - A350TypedEntry.NavRollMode) < 0.5;
         int degrees = ((int)Math.Floor(dial) % 360 + 360) % 360;
-        return (track ? "Track " : "Heading ") + degrees.ToString("000", CultureInfo.InvariantCulture) + " degrees" + (preset ? ", preset" : "");
+        return (track ? "Track " : "Heading ") + degrees.ToString("000", CultureInfo.InvariantCulture) + " degrees" + (preset ? PresetWords : "");
     }
 
     /// <summary>The V/S or FPA window as the A380 says it ("Vertical speed -500 feet per minute", "FPA -3.0 degrees"); a turn while
