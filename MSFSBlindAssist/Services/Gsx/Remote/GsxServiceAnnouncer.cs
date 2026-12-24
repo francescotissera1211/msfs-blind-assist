@@ -4,9 +4,12 @@ namespace MSFSBlindAssist.Services.Gsx.Remote;
 /// Decides what to SAY from successive service snapshots. Pure and stateful:
 /// it holds the previous reading and emits only meaningful changes.
 ///
-/// BASELINE-FIRST: the first Update after construction or Reset() is always
-/// silent. Connecting mid-flight must not read the whole board aloud — the same
-/// rule every other MSFSBA monitor follows.
+/// BASELINE-FIRST: the first Update with rows after construction or Reset() is
+/// silent, and the crew lines standing on them count as said. Connecting
+/// mid-flight must not read the whole board aloud — the same rule every other
+/// MSFSBA monitor follows. One exception: a line that waits for the pilot
+/// ("waiting for your action: close L1") is said, as GSX does nothing more until
+/// it is answered.
 ///
 /// THROTTLED: GSX patches <c>/services</c> at roughly 1 Hz while a service runs,
 /// so an unthrottled "announce every change" speaks once PER PASSENGER — about
