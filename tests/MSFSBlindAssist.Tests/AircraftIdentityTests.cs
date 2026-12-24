@@ -22,10 +22,14 @@ public class AircraftIdentityTests
         Assert.Equal(another, SimConnectManager.IsAnotherAircraft(A350, "A350-900", 212.4, title, model, span));
 
     [Theory]
-    [InlineData(true, A350, true)]
-    [InlineData(true, "XCub Asobo", false)]
-    [InlineData(false, A350, false)]
-    [InlineData(true, "", false)]
-    public void The_a350s_own_alarms_belong_to_a_flight_in_it(bool flight, string title, bool watched) =>
-        Assert.Equal(watched, IniBuildsA350Definition.InA350Flight(flight, title));
+    [InlineData(true, A350, "A359", true)]
+    [InlineData(true, A350, "", true)]                        // the type is read a moment after the title
+    [InlineData(true, "Qatar Airways A7-ALA", "A359", true)]  // a livery's title need not name the type
+    [InlineData(true, "Qatar Airways A7-ANA", "A35K", true)]
+    [InlineData(true, "XCub Asobo", "CC19", false)]
+    [InlineData(true, "Airbus A330-300", "A333", false)]
+    [InlineData(false, A350, "A359", false)]
+    [InlineData(true, "", "", false)]
+    public void The_a350s_own_alarms_belong_to_a_flight_in_it(bool flight, string title, string icao, bool watched) =>
+        Assert.Equal(watched, IniBuildsA350Definition.InA350Flight(flight, title, icao));
 }

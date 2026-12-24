@@ -62,6 +62,8 @@ The pause, slew and sim-rate speech stays gated by "Sim" only ([SIM-21]): the ca
 
 `AircraftLoaded` has always asked for them again. Since the duplicate-answer guard of the connect pipeline (the stalled-load fix), the answers were dropped once the connection was complete, so everything that goes by the aircraft kept the first one's for the whole session: the stand list's fit and the teleport list (wing span), docking's door side (type), the ground-traffic hull (title, type, span), the BlueBird 757's variant (title).
 
-Found on 2026-12-24: MSFS 2024's World Photographer loads its own aircraft (an X Cub) while the A350's profile stays. The title still said A350, so the pilot heard "A350 module stopped responding" and "A350 displays cannot be read". The A350's watchdog and its display words now ask `IniBuildsA350Definition.InA350Flight`: a flight runs AND the title is the A350's.
+Found on 2026-12-24: MSFS 2024's World Photographer loads its own aircraft (an X Cub) while the A350's profile stays. The title still said A350, so the pilot heard "A350 module stopped responding" and "A350 displays cannot be read". The A350's watchdog and its display words now ask `IniBuildsA350Definition.InA350Flight`: a flight runs AND the title names the A350 or the type is A359 or A35K (a livery's title need not name it).
+
+The taxi window stays alive between openings, and its stand list is only rebuilt for another airport or gate source: opened again after a change of aircraft it kept the stands of the one before. `TaxiAssistForm.RefreshDestinationsIfGateSourceChanged` (on every opening and on Calculate) now takes the span and rebuilds the list when "Show fitting only" filters it for another one, keeping the chosen stand, or saying that it is gone.
 
 The title and the ATC model are two answers taken as a pair: once connected, `RequestAircraftInfo` forgets a half pair a load left, or the old title could go with the new model.
