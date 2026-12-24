@@ -517,15 +517,16 @@ public class A350MfdPageTests
         Assert.DoesNotContain(lines, l => l.StartsWith("Field:"));
     }
 
-    // A checklist (live, C/L MENU > COCKPIT PREPARATION): an item's dot leader reads as a colon, as on the E/WD,
-    // and the line to fill ("____") as blank; cyan is still to do.
-    [Fact(Skip = NeedsCapture + "a checklist open (C/L MENU > COCKPIT PREPARATION), nothing ticked")]
+    // PARKING, recorded 2026-12-24 with the engines and the fuel pumps off: an open item's dot leader reads as a colon, as on the E/WD, and
+    // the two the aircraft sensed (drawn green, with no leader) read as checked.
+    [Fact]
     public void A_checklist_item_reads_without_its_dot_leader()
     {
-        var lines = Page("v2_mfd_cl_cockpit_prep");
-        Assert.Contains("GEAR PINS & COVERS: REMOVED check box, not checked", lines);
-        Assert.Contains("FUEL QUANTITY: blank KG check box, not checked", lines);
-        Assert.Contains("BARO REF: blank (BOTH) check box, not checked", lines);
+        var lines = Page("v2_mfd_checklist_parking");
+        Assert.Contains("PARKING BRAKE OR CHOCKS: SET check box, not checked", lines);
+        Assert.Contains("WING LIGHTS: OFF check box, not checked", lines);
+        Assert.Contains("ENGINES OFF check box, checked", lines);
+        Assert.Contains("FUEL PUMPs OFF check box, checked", lines);
         Assert.Contains("C/L COMPLETE button", lines);
     }
 
@@ -568,15 +569,16 @@ public class A350MfdPageTests
         Assert.DoesNotContain(PageLines("v2_mfd_cl_menu"), l => l.Spoken.Contains("completed", StringComparison.Ordinal));
     }
 
-    // AFTER START with every item ticked (live 2026-10-28): a ticked item is drawn "ANTI ICE : SET", its leader
-    // replaced by a spaced colon; it reads as the unticked one does, "ANTI ICE: SET".
-    [Fact(Skip = NeedsCapture + "a checklist line ticked (AFTER START with its lines ticked), plan 09")]
+    // COCKPIT PREPARATION with every item ticked, recorded 2026-12-24: a ticked item is drawn "GEAR PINS & COVERS : REMOVED", its leader
+    // replaced by a spaced colon; it reads as the unticked one does, and the line to fill ("____") as blank.
+    [Fact]
     public void A_ticked_checklist_item_reads_its_colon_unspaced()
     {
-        var lines = Page("v2_mfd_cl_after_start_ticked");
-        Assert.Contains("ANTI ICE: SET check box, checked", lines);
-        Assert.Contains("FLIGHT CONTROLS: CHECKED check box, checked", lines);
-        Assert.Contains("GROUND CLEARANCE: RECEIVED check box, checked", lines);
+        var lines = Page("v2_mfd_checklist_ticked");
+        Assert.Contains("GEAR PINS & COVERS: REMOVED check box, checked", lines);
+        Assert.Contains("FUEL QUANTITY: blank KG check box, checked", lines);
+        Assert.Contains("SIGNS ON/AUTO check box, checked", lines);
+        Assert.Contains("BARO REF: blank (BOTH) check box, checked", lines);
         Assert.DoesNotContain(lines, l => l.Contains(" : "));
     }
 

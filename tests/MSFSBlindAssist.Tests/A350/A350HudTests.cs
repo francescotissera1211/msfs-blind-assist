@@ -6,7 +6,8 @@ namespace MSFSBlindAssist.Tests.A350;
 // The HUD on 2.0.0 (plan v2-04): fitted (L:INI_IS_HUD 1), the captain's combiner deployed (L:INI_HUD_LEFT_STATE 1) on the stand at EDHI,
 // live 2026-12-19, both engines at idle, the parking brake set. The sim beside the captures: 0.5 kt indicated, 28 ft indicated on QNH 995,
 // magnetic heading 011.1, pitch 0.24 up, bank 0.0, ground speed 0; the FCU at speed 100, heading dashes, altitude 100. All green, its FMA
-// in the PFD's columns, its scales' numbers cut off at their ends by the clip. What only flight draws waits for a flight's capture.
+// in the PFD's columns, its scales' numbers cut off at their ends by the clip. What only flight draws is read from the recordings of the
+// flight to OTHH, 2026-12-24.
 public class A350HudTests
 {
     private const string Flight = "needs a 2.0.0 capture: the HUD deployed in flight";
@@ -26,7 +27,7 @@ public class A350HudTests
     // its filled box (the FCU's 100), the altitude off the tape and drum (28 ft), the selected altitude on the tape at its height (the
     // FCU's 100), the heading off the horizon's labels at the boresight (011.1), wings level (0.0), QNH 995, ground speed 0. The flight
     // path vector (the 1.2.8 sprite, HudElements.png 14,166, found again) is drawn at x 800, the boresight, on the horizon: wings level
-    // that is "on the heading" (its drift in flight waits for a flight's capture). Both sides draw the same.
+    // that is "on the heading" (its drift in flight: The_flight_path_vector_says_its_drift). Both sides draw the same.
     [Theory]
     [InlineData("v2_hud_cpt_deployed_stand")]
     [InlineData("v2_hud_fo_deployed_stand")]
@@ -130,77 +131,95 @@ public class A350HudTests
         Assert.Contains("13, green", lines);
     }
 
-    // In flight on 1.2.8 (plan 24, 2026-11-03): the FMA's modes in flight, the wind, the Mach, the V/S, the LS block, V1, the turned
-    // horizon's heading and bank, the speed tape's sprites, the guidance cue, the flight path vector's drift, the radio altitude, the
-    // approach slope and the marker beacons. Each waits for its 2.0.0 capture, under the fixture name it will have.
-    [Fact(Skip = Flight)]
-    public void The_fma_reads_by_column_in_flight()
+    // Recorded with A350Capture on the way to OTHH, 2026-12-24: 033 in the cruise at FL220 with the metric altitudes on, 059 and 084 in the
+    // descent, 095 managed towards the approach, 109 turning at 3000 feet, 159 to 183 on the ILS 34L intercept.
+    [Theory]
+    [InlineData("033", "MACH", "ALT CRZ", "NAV")]
+    [InlineData("059", "THR DES; BTV", "DES; ALT", "NAV")]
+    [InlineData("084", "THR IDLE; BTV", "DES; ALT", "NAV")]
+    [InlineData("109", "SPEED; BTV", "ALT*", "HDG APPR1; BARO")]
+    [InlineData("183", "SPEED; BTV", "ALT; G/S", "LOC* LAND3; SINGLE; BARO")]
+    public void The_fma_reads_by_column_in_flight(string recording, string autothrust, string vertical, string lateral)
     {
-        var lines = Read("v2_hud_cpt_flight_climb");
-        Assert.Contains("FMA autothrust: THR DCLB, green", lines);
-        Assert.Contains("FMA vertical: OP CLB; ALT, green", lines);
-        Assert.Contains("FMA lateral: NAV, green", lines);
-        Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
+        var lines = Read("v2_hud_cpt_flight1_" + recording);
+        Assert.Contains($"FMA autothrust: {autothrust}, green", lines);
+        Assert.Contains($"FMA vertical: {vertical}, green", lines);
+        Assert.Contains($"FMA lateral: {lateral}, green", lines);
+        Assert.Contains(lines, l => l.StartsWith("FMA engagement: ap1; 1 FD 2; ", StringComparison.Ordinal));
     }
 
-    [Fact(Skip = Flight)]
-    public void It_reads_speed_altitude_heading_and_wind_in_flight()
+    // Against the PFD recorded in the same cruise (v2_pfd_metric_alt): 324 knots, Mach 0.728, 21999 feet, heading 283, wind 303/46.
+    [Fact]
+    public void In_the_cruise_it_reads_speed_mach_altitude_heading_and_wind_as_the_pfd_does()
     {
-        var lines = Read("v2_hud_cpt_flight_level");
-        Assert.Contains("Speed: 220 knots, green", lines);
-        Assert.Contains("Altitude: 10000 feet, green", lines);
-        Assert.Contains("Heading: 271, green", lines);
-        Assert.Contains("Wind: 303 / 8, green", lines);
+        var lines = Read("v2_hud_cpt_flight1_033");
+        Assert.Contains("Speed: 325 knots, green", lines);
+        Assert.Contains("Mach: 0.729, green", lines);
+        Assert.Contains("Altitude: 22000 feet, green", lines);
+        Assert.Contains("Heading: 283, green", lines);
+        Assert.Contains("Wind: 304 / 47, green", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Vertical speed: ", StringComparison.Ordinal));   // level: none drawn
     }
 
-    [Fact(Skip = Flight)]
-    public void It_reads_the_mach_the_vertical_speed_and_the_ls_block()
+    [Theory]
+    [InlineData("059", "1400")]
+    [InlineData("084", "1700")]
+    [InlineData("095", "2700")]
+    [InlineData("109", "900")]
+    public void Descending_it_reads_the_vertical_speed(string recording, string feet) =>
+        Assert.Contains($"Vertical speed: {feet} feet per minute down, green", Read("v2_hud_cpt_flight1_" + recording));
+
+    [Theory]
+    [InlineData("109", "Heading: 174, green", "Bank: 25 degrees right")]
+    [InlineData("159", "Heading: 283, green", "Bank: 21 degrees right")]
+    [InlineData("183", "Heading: 319, green", "Bank: 16 degrees right")]
+    public void In_a_turn_it_reads_heading_and_bank_off_the_turned_horizon(string recording, string heading, string bank)
     {
-        var lines = Read("v2_hud_cpt_flight_mach_ls");
-        Assert.Contains("Mach: 0.603, green", lines);
-        Assert.Contains("LS: ILS, 109.90, 0.0 NM, green", lines);
-        Assert.Contains(lines, l => l.StartsWith("Vertical speed: ", StringComparison.Ordinal));
+        var lines = Read("v2_hud_cpt_flight1_" + recording);
+        Assert.Contains(heading, lines);
+        Assert.Contains(bank, lines);
     }
 
-    [Fact(Skip = Flight)]
-    public void In_a_turn_it_reads_heading_and_bank_off_the_turned_horizon()
-    {
-        var lines = Read("v2_hud_cpt_flight_turn_right");
-        Assert.Contains("Bank: 28 degrees right", lines);
-        Assert.DoesNotContain("00, green", lines);
-    }
-
-    [Fact(Skip = Flight)]
+    [Fact(Skip = Flight + " beside the sim's own pitch")]
     public void It_reads_its_pitch_in_flight() =>
         Assert.Contains("Pitch: 2.3 degrees up", Read("v2_hud_cpt_flight_level"));
 
-    [Fact(Skip = Flight)]
+    [Fact(Skip = Flight + ", on the take-off run")]
     public void It_reads_v1_on_the_takeoff_run() =>
         Assert.Contains("V1: 141, green", Read("v2_hud_cpt_takeoff_v1"));
 
-    [Fact(Skip = Flight)]
+    // 321 knots with the target parked at 250, the VFE next, and the cue centered or off to a side.
+    [Fact]
     public void It_reads_its_speed_tape_symbols_and_the_guidance_cue()
     {
-        var level = Read("v2_hud_cpt_flight_level");
-        Assert.Contains("Speed target: 220, green", level);
-        Assert.Contains("VFE next: 255, green", level);
-        Assert.Contains("Guidance cue: centered on the flight path vector, green", level);
+        Assert.Contains("Speed target: 250, green", Read("v2_hud_cpt_flight1_084"));
+        Assert.Contains("Guidance cue: up of the flight path vector, green", Read("v2_hud_cpt_flight1_084"));
+        var approach = Read("v2_hud_cpt_flight1_095");
+        Assert.Contains("VFE next: 256, green", approach);
+        Assert.Contains("Guidance cue: centered on the flight path vector, green", approach);
+        Assert.Contains("Guidance cue: up and right of the flight path vector, green", Read("v2_hud_cpt_flight1_176"));
     }
 
-    [Fact(Skip = Flight)]
-    public void The_flight_path_vector_says_its_drift() =>
-        Assert.Contains("Flight path vector: 1.5 degrees right, green", Read("v2_hud_cpt_flight_drift_right"));
+    // The drift the vector shows is the one the heading and the wind on the same glass make at the speed flown: 283 and 304/47 give
+    // 2.1 degrees left, 211 and 327/30 give 4 left, 155 and 350/11 give half a degree right.
+    [Theory]
+    [InlineData("033", "2.1 degrees left")]
+    [InlineData("084", "4.0 degrees left")]
+    [InlineData("095", "0.5 degrees right")]
+    public void The_flight_path_vector_says_its_drift(string recording, string drift) =>
+        Assert.Contains($"Flight path vector: {drift}, green", Read("v2_hud_cpt_flight1_" + recording));
 
-    [Fact(Skip = Flight)]
-    public void On_the_approach_it_reads_the_parked_target_the_radio_altitude_and_the_slope()
+    [Fact]
+    public void On_the_approach_it_reads_the_parked_target_the_radio_altitude_the_slope_and_the_ils()
     {
-        var fast = Read("v2_hud_cpt_approach_target_below");
-        Assert.Contains("Speed target: 123, green", fast);
+        var fast = Read("v2_hud_cpt_flight1_095");   // 259 knots, the approach speed's target far below the tape
+        Assert.Contains("Speed target: 132, green", fast);
         Assert.Contains("Approach slope reference: -3.0 degrees, green", fast);
-        Assert.Contains(Read("v2_hud_cpt_approach_radio_altitude"), l => l.StartsWith("Radio altitude: ", StringComparison.Ordinal));
+        Assert.Contains("LS: ILS, 111.90, 9.4 NM, green", fast);
+        Assert.Contains("Radio altitude: 2500, green", Read("v2_hud_cpt_flight1_183"));
     }
 
-    [Fact(Skip = Flight)]
+    [Fact(Skip = Flight + ", over a marker beacon")]
     public void A_marker_beacon_says_which()
     {
         var final = Read("v2_hud_cpt_short_final_middle_marker");
