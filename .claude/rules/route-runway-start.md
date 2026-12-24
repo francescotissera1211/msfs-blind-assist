@@ -8,6 +8,7 @@ paths:
   - "MSFSBlindAssist/Services/TaxiGuidanceManager.Routing.cs"
   - "tests/MSFSBlindAssist.Tests/RouteRunwayStartTests.cs"
   - "tests/MSFSBlindAssist.Tests/RouteStraightOnTests.cs"
+  - "tests/MSFSBlindAssist.Tests/RouteStraightOnLoadTests.cs"
   - "tests/MSFSBlindAssist.Tests/OthhL9JunctionFixture.cs"
   - "tests/MSFSBlindAssist.Tests/UndrivenClearanceStartTests.cs"
   - "tests/MSFSBlindAssist.Tests/ClearanceRowsTests.cs"

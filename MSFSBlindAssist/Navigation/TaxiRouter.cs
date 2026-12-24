@@ -91,7 +91,8 @@ public class TaxiRouter
         var route = ClearedPath(startNodeId, endNodeId, taxiwaySequence, destinationIsRunway);
         if (route == null || Aircraft is not { } aircraft || taxiwaySequence == null) return route;
         var straightOn = RouteStraightOn.Find(_graph, route, endNodeId, taxiwaySequence, aircraft, BlockedNodes,
-            (from, rest) => ClearedPath(from, endNodeId, rest, destinationIsRunway), Concatenate, ids => BuildRoute(ids.ToList()));
+            (from, rest) => ClearedPath(from, endNodeId, rest, destinationIsRunway), Concatenate, ids => BuildRoute(ids.ToList()),
+            ComputeGraphDistancesFrom);
         if (straightOn == null) return route;
         Log($"Straight on: the route turned the aircraft round at node {startNodeId} ({route.TotalDistanceMeters:F0} m); " +
             $"the same clearance going on ahead is {straightOn.TotalDistanceMeters:F0} m -> straight on");
@@ -103,6 +104,20 @@ public class TaxiRouter
     /// (<see cref="RouteStraightOn"/>, [RTE-44]). Null (the default) knows no direction and changes nothing.
     /// </summary>
     internal RouteAircraft? Aircraft { get; set; }
+
+    /// <summary>
+    /// Distances computed since this router has an <see cref="Aircraft"/>, by source, and the closed nodes they were computed
+    /// with. One calculation on the UI thread then builds the clearance from up to six junctions, again for every taxiway it may
+    /// leave out, and each build asked for the same maps anew. Nobody writes to a map.
+    /// </summary>
+    private Dictionary<int, Dictionary<int, double>>? _distances;
+    private HashSet<int>? _distancesBlocked;
+
+    private void KeepDistances()
+    {
+        if (_distances == null ? Aircraft == null : _distancesBlocked!.SetEquals(BlockedNodes)) return;
+        (_distances, _distancesBlocked) = (new(), new(BlockedNodes));
+    }
 
     private TaxiRoute? ClearedPath(int startNodeId, int endNodeId, List<string> taxiwaySequence, bool destinationIsRunway)
     {
@@ -1652,19 +1667,25 @@ public class TaxiRouter
         int bestExit = -1, bestEntry = -1;
         double bestScore = double.MaxValue;
 
-        // O(N×M) over the two taxiways' nodes — cheap at hub scale.
+        // O(N×M) over the two taxiways' nodes, the second's collected once: looked for among all the airport's nodes for
+        // every node of the first, this was 50 to 70 ms at OMDB and LFPG, for every build of a clearance.
+        var entries = new List<(TaxiNode Node, double DestDist)>();
+        foreach (var nB in _graph.Nodes.Values)
+        {
+            if (!nB.TaxiwayNames.Contains(nextTaxiway)) continue;
+            if (BlockedNodes.Count > 0 && BlockedNodes.Contains(nB.NodeId)) continue;
+            if (distFromFinalDest.TryGetValue(nB.NodeId, out double destDist)) entries.Add((nB, destDist));
+        }
         foreach (var nA in _graph.Nodes.Values)
         {
             if (!nA.TaxiwayNames.Contains(currentTaxiway)) continue;
             if (BlockedNodes.Count > 0 && BlockedNodes.Contains(nA.NodeId)) continue;
             if (!distFromEntry.TryGetValue(nA.NodeId, out double entryDist)) continue;
 
-            foreach (var nB in _graph.Nodes.Values)
+            foreach (var (nB, destDist) in entries)
             {
-                if (!nB.TaxiwayNames.Contains(nextTaxiway)) continue;
-                if (BlockedNodes.Count > 0 && BlockedNodes.Contains(nB.NodeId)) continue;
-                if (!distFromFinalDest.TryGetValue(nB.NodeId, out double destDist)) continue;
-
+                // No gap is negative: this pair cannot come out shorter.
+                if (entryDist + destDist >= bestScore) continue;
                 double bridgeGap = TaxiGraph.CalculateDistanceMeters(
                     nA.Latitude, nA.Longitude, nB.Latitude, nB.Longitude);
                 if (bridgeGap > MAX_BRIDGE_METERS) continue;
@@ -2286,6 +2307,8 @@ public class TaxiRouter
     /// </summary>
     internal Dictionary<int, double> ComputeGraphDistancesFrom(int sourceId)
     {
+        KeepDistances();
+        if (_distances != null && _distances.TryGetValue(sourceId, out var known)) return known;
         var dist = new Dictionary<int, double>();
         if (!_graph.Nodes.ContainsKey(sourceId)) return dist;
 
@@ -2320,6 +2343,7 @@ public class TaxiRouter
             }
         }
 
+        _distances?.TryAdd(sourceId, dist);
         return dist;
     }
 

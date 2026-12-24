@@ -40,7 +40,7 @@ public static class RouteStraightOn
     public static TaxiRoute? Find(TaxiGraph graph, TaxiRoute turning, int destinationNodeId,
         IReadOnlyList<string> clearance, RouteAircraft aircraft, IReadOnlySet<int> blocked,
         Func<int, List<string>, TaxiRoute?> clearedFrom, Func<TaxiRoute, TaxiRoute, TaxiRoute?> join,
-        Func<IReadOnlyList<int>, TaxiRoute> build)
+        Func<IReadOnlyList<int>, TaxiRoute> build, Func<int, Dictionary<int, double>> distancesFrom)
     {
         if (clearance.Count == 0 || turning.ConstrainedFallbackReason != null) return null;
         if (!TurnsRoundAtStart(turning, aircraft.HeadingTrue)) return null;
@@ -55,22 +55,34 @@ public static class RouteStraightOn
         var goals = along ? new HashSet<int>(graph.GetNodesOnTaxiway(clearance[1]).Where(onFirst.Contains)) : onFirst;
         var rest = clearance.Skip(along ? 1 : 0).ToList();
 
+        // The shortest way from a junction to either end a route may have: what the clearance from there is at least.
+        int turningEnd = turning.Segments[^1].ToNode.NodeId;
+        var toDestination = distancesFrom(destinationNodeId);
+        var toTurningEnd = turningEnd == destinationNodeId ? toDestination : distancesFrom(turningEnd);
         TaxiRoute? best = null;
         foreach (var leg in LegsAhead(graph, start.NodeId, goals, along ? clearance[0] : null, onFirst, aircraft.HeadingTrue, blocked))
         {
             if (leg[^1] == destinationNodeId) continue;
+            var first = build(leg);
+            // A junction whose shortest way on is too long already costs no route: up to six are built, on the UI thread.
+            double atLeast = first.TotalDistanceMeters + Math.Min(
+                toDestination.GetValueOrDefault(leg[^1]), toTurningEnd.GetValueOrDefault(leg[^1]));
+            if (atLeast > (best?.TotalDistanceMeters ?? turning.TotalDistanceMeters + MaxExtraMetres) + 1.0) continue;
             var onward = clearedFrom(leg[^1], rest);
             if (onward is not { Segments.Count: > 0 } || onward.ConstrainedFallbackReason != null) continue;
             // Never back over the ground just taxied: that is the same turn-round, made later.
             var driven = new HashSet<int>(leg.Take(leg.Count - 1));
             if (onward.Segments.Any(s => driven.Contains(s.ToNode.NodeId))) continue;
-            var first = build(leg);
             var route = join(first, onward);
             if (route == null || route.TotalDistanceMeters > turning.TotalDistanceMeters + MaxExtraMetres) continue;
+            // Joined at another junction the last cleared taxiway can have no way on, and the router then ends the
+            // route at its far end ([RTE-17]): never short of a destination, nor at an end the turning route has not.
+            if (route.Segments[^1].ToNode.NodeId is var end && end != destinationNodeId && end != turningEnd) continue;
             if (best != null && route.TotalDistanceMeters >= best.TotalDistanceMeters) continue;
             if (TurnsRoundAtStart(route, aircraft.HeadingTrue)
                 || TurnsRoundWithin(route, first.TotalDistanceMeters + AfterJoinMetres)) continue;
-            if (MeetsMoreRunways(graph, route, turning)) continue;
+            if (RunwayRouteClassifier.MeetsMoreRunways(RunwayRouteClassifier.NodesFrom(route.Segments, 0),
+                RunwayRouteClassifier.NodesFrom(turning.Segments, 0), graph.RunwayCenterlines)) continue;
             best = route;
         }
         return best;
@@ -101,19 +113,6 @@ public static class RouteStraightOn
 
     private static double OffNose(double bearing, double heading)
         => Math.Abs(TaxiGraph.NormalizeAngle(bearing - heading));
-
-    /// <summary>True when the way on enters or crosses any runway more often than the turning route does.</summary>
-    private static bool MeetsMoreRunways(TaxiGraph graph, TaxiRoute route, TaxiRoute turning)
-    {
-        var runways = graph.RunwayCenterlines.Where(r => r != null).ToList();
-        var before = Met(turning);
-        return Met(route).Any(p => p.Value > before.GetValueOrDefault(p.Key));
-
-        Dictionary<string, int> Met(TaxiRoute r)
-            => RunwayRouteClassifier.ClassifyAll(RunwayRouteClassifier.NodesFrom(r.Segments, 0), runways)
-                .GroupBy(p => $"{p.Runway.Name1}/{p.Runway.Name2}")
-                .ToDictionary(g => g.Key, g => g.Count());
-    }
 
     /// <summary>
     /// The shortest way from the start to each of the nearest goals that leaves ahead: no first edge

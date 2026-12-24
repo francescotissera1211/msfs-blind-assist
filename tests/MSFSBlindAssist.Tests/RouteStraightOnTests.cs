@@ -75,6 +75,60 @@ public class RouteStraightOnTests
         Assert.True(RouteStraightOn.TurnsRoundAtStart(Route(far, "L9", "K", "L11", "J", "L10", "K"), OnL9.HeadingTrue));
     }
 
+    // ---- Fields of straight taxiways, in metres on the equator ----
+
+    private const double MetresPerDegree = 111132.0;
+
+    private static TaxiPath T(string name, double x1, double y1, double x2, double y2) => new()
+    {
+        Name = name, Type = "T", StartType = "N", EndType = "N", Width = 98,
+        StartLat = y1 / MetresPerDegree, StartLon = x1 / MetresPerDegree, EndLat = y2 / MetresPerDegree, EndLon = x2 / MetresPerDegree,
+    };
+
+    private static int At(TaxiGraph graph, double x, double y) => graph.FindNearestNode(y / MetresPerDegree, x / MetresPerDegree)!.NodeId;
+
+    /// <summary>
+    /// The aircraft on C at the origin, heading north. Behind it C meets B, which leads to F and over F to runway 09 at (200, -300).
+    /// Ahead C goes on to D, whose far end E comes down onto B at that same junction with F.
+    /// </summary>
+    private static TaxiGraph RunwayBehind()
+    {
+        var starts = new List<StartPosition>
+        {
+            new() { RunwayName = "09", Latitude = -300 / MetresPerDegree, Longitude = 200 / MetresPerDegree, Heading = 90 },
+            new() { RunwayName = "27", Latitude = -300 / MetresPerDegree, Longitude = 3200 / MetresPerDegree, Heading = 270 },
+        };
+        var runway = new Runway
+        {
+            RunwayID = "09", StartLat = starts[0].Latitude, StartLon = starts[0].Longitude, EndLat = starts[1].Latitude, EndLon = starts[1].Longitude,
+            Heading = 90, Width = 150, Length = 3000 / 0.3048,
+        };
+        return TaxiGraph.Build(new List<TaxiPath>
+        {
+            T("C", 0, -100, 0, 0), T("C", 0, 0, 0, 100), T("D", 0, 100, 200, 100), T("E", 200, 100, 200, -100),
+            T("B", -400, -100, 0, -100), T("B", 0, -100, 200, -100), T("B", 200, -100, 400, -100), T("B", 400, -100, 600, -100),
+            T("B", 600, -100, 900, -100), T("F", 200, -100, 200, -240), T("F", 200, -240, 200, -300),
+        }, new List<ParkingSpot>(), starts, new List<Runway> { runway });
+    }
+
+    // Joined at the junction with F, B has no leg left towards the runway: the router then ends the route at B's far end ([RTE-17]),
+    // 700 m from the runway it was cleared to. The route that turns round gets there (review of 2026-12-24).
+    [Fact]
+    public void A_way_on_that_ends_short_of_the_runway_the_turning_route_reaches_is_refused()
+    {
+        var graph = RunwayBehind();
+        int runway = At(graph, 200, -300);
+        var north = new RouteAircraft(0, 0, 0);
+
+        TaxiRoute Cleared(RouteAircraft? aircraft) => new TaxiRouter(graph) { Aircraft = aircraft }
+            .FindConstrainedPath(At(graph, 0, 0), runway, new List<string> { "B" }, destinationIsRunway: true)!;
+
+        var turning = Cleared(null);
+        Assert.True(RouteStraightOn.TurnsRoundAtStart(turning, north.HeadingTrue));
+        Assert.Equal(runway, turning.Segments[^1].ToNode.NodeId);
+        Assert.Equal(runway, Cleared(north).Segments[^1].ToNode.NodeId);
+    }
+
     private static string[] Names(TaxiRoute route)
     {
         var names = new List<string>();
