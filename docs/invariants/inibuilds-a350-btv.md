@@ -174,7 +174,7 @@ Tests: `A350NdWindowStepsTests` (`Closing_the_window_ends_a_run_that_waits_for_t
 `A_refused_button_after_the_last_a_brk_press_leaves_the_run_to_its_end`,
 `Another_aircraft_loaded_while_an_entry_is_typed_gets_none_of_its_keys`).
 
-## A350-62
+## A350-64
 
 Found at OMDB B1 on 2.0.0, 2026-12-25, on the airport map at 0.2 NM. The ND has two kinds of menu, which the aircraft keeps apart:
 
