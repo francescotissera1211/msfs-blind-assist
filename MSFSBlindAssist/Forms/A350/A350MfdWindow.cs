@@ -10,7 +10,8 @@ namespace MSFSBlindAssist.Forms.A350;
 /// each in the A380 window's words with no colour (<see cref="A350MfdPage.Shown"/>), kept in place as the page refreshes. The page's
 /// title is no row: it is said once as the page changes (the selection back to the first row) and stands in the window's caption.
 /// Enter acts on the selected line: a field takes what is in the scratchpad box (clicked, typed on the KCCU, ENTER), anything else
-/// is clicked. Backspace presses CLR; PageUp/PageDown page a list or scroll the page ("Previous page", "Next page"); F5
+/// is clicked. Letters typed while a list is open find its entry, paging it as far as needed (<see cref="TypeInList"/>).
+/// Backspace presses CLR; PageUp/PageDown page a list or scroll the page ("Previous page", "Next page"); F5
 /// refreshes; Alt+letter presses a KCCU page key and Alt+Shift+F SEC (<see cref="PressHotkey"/>), each a key the cockpit's KCCU
 /// has and nothing else [A350-28]; Alt+N, the NOTEPAD key, is followed by "Notepad open" or "Notepad closed" as the display shows
 /// it (<see cref="NotepadKeyAsync"/>). A new scratchpad message is spoken (<see cref="A350MfdWindowMessages"/>, handed over with the
@@ -148,6 +149,14 @@ public sealed class A350MfdWindow : Form
             AccessibleDescription = ListDescription,
         };
         _list.SetText("Loading the MFD...");
+        // What types without a key of its own (an on-screen keyboard, a sign) with a list open: the list's entries alone too [A350-61].
+        _list.KeyPress += (s, e) =>
+        {
+            if (!A350MfdListSearch.IsOpen(_listed)) return;
+            if (_searching) _searchStopped = true;
+            else if (char.IsAsciiLetterOrDigit(e.KeyChar)) TypeInList(e.KeyChar);
+            e.Handled = true;
+        };
 
         _scratchpad = new TextBox
         {
@@ -185,7 +194,7 @@ public sealed class A350MfdWindow : Form
         {
             await RefreshAsync(false);
             _timer = new System.Windows.Forms.Timer { Interval = 1000 };
-            _timer.Tick += async (s2, e2) => { if (!Entering) await RefreshAsync(false); };
+            _timer.Tick += async (s2, e2) => { if (!Entering && !_searching) await RefreshAsync(false); };
             _timer.Start();
         };
     }
@@ -738,29 +747,164 @@ public sealed class A350MfdWindow : Form
     /// <summary>The keys that page the list, then the window's list once the draw shows it moved; no key more once the window is closed.</summary>
     private async Task PageListAsync(int side, MfdList list, bool down, int presses)
     {
+        int first = down ? Math.Min(list.First + list.Visible, list.Total - list.Visible) : Math.Max(list.First - list.Visible, 0);
+        var paged = await MoveListAsync(side, list, first, presses);
+        if (IsDisposed) return;
+        await RefreshAsync(true);
+        if (paged is not { List: var moved }) return;
+        // The first new row: under the rows kept going down, the top row going up.
+        int scrolled = Math.Abs(moved.First - list.First);
+        int row = down ? Math.Max(0, moved.Visible - scrolled) : 0;
+        var items = _listed.Select((l, i) => (l, i)).Where(p => p.l.Kind == "menuitem").ToList();
+        if (row < items.Count && items[row].i < _list.Items.Count) _list.SelectedIndex = items[row].i;
+    }
+
+    /// <summary>How often the display is read after a list's keys, and for how long at most: a busy one answers late.</summary>
+    private const int ListReadPaceMs = 300, ListMovedWithinMs = 5000;
+
+    /// <summary>The list open on a fresh draw of the side's MFD, with the page's lines of that draw; null with none.</summary>
+    private async Task<(MfdList List, IReadOnlyList<MfdLine> Lines)?> ListShownAsync(int side) =>
+        await _drawNow(side) is { Ok: true } cap && A350MfdShapes.ListOfCapture(cap) is { } list ? (list, A350MfdShapes.ReadCapture(cap)) : null;
+
+    /// <summary>Presses the KCCU's DOWN or UP until the list's row <paramref name="first"/> is its top one, and gives the list as it then
+    /// stands: there, or where two reads in a row find it at rest (a key was not taken), never in the middle of its way. Null when it
+    /// did not move, the window closed or the pilot stopped the search.</summary>
+    private async Task<(MfdList List, IReadOnlyList<MfdLine> Lines)?> MoveListAsync(int side, MfdList list, int first, int presses)
+    {
         for (int i = 0; i < presses; i++)
         {
-            _input.Press(side, down ? "DOWN" : "UP");   // the side it read, even if the Side box changed since
+            _input.Press(side, first > list.First ? "DOWN" : "UP");   // the side it read, even if the Side box changed since
             await Wait(ListKeyPaceMs);
-            if (IsDisposed) return;
+            if (IsDisposed || _searchStopped) return null;
         }
-        for (int waited = 0; waited <= 3000; waited += 300)
+        (MfdList List, IReadOnlyList<MfdLine> Lines)? last = null;
+        for (int waited = 0; waited <= ListMovedWithinMs; waited += ListReadPaceMs)
         {
-            if (await _drawNow(side) is { Ok: true } now && A350MfdShapes.ListOfCapture(now) is { } moved && A350MfdPage.ListMoved(list, moved))
+            if (await ListShownAsync(side) is { } now && A350MfdPage.ListMoved(list, now.List))
             {
-                await RefreshAsync(true);
-                // The first new row: under the rows kept going down, the top row going up.
-                int scrolled = Math.Abs(moved.First - list.First);
-                int row = down ? Math.Max(0, moved.Visible - scrolled) : 0;
-                var items = _listed.Select((l, i) => (l, i)).Where(p => p.l.Kind == "menuitem").ToList();
-                if (row < items.Count && items[row].i < _list.Items.Count) _list.SelectedIndex = items[row].i;
+                if (now.List.First == first || last?.List == now.List) return now;
+                last = now;
+            }
+            await Wait(ListReadPaceMs);
+            if (IsDisposed || _searchStopped) return null;
+        }
+        return last;
+    }
+
+    /// <summary>The word being typed at an open list [A350-61], when its last letter came, that letter's number, and whether no entry on
+    /// screen has it.</summary>
+    private string _word = "";
+    private long _wordAt;
+    private int _letters;
+    private bool _wordUnfound;
+
+    /// <summary>A search through the open list goes on; a key stops it.</summary>
+    private bool _searching, _searchStopped;
+
+    /// <summary>A letter or digit typed while a list is open on the MFD: the entry on screen the word so far names, among the list's
+    /// alone. With none there the rest of the list is searched once the pilot stops typing: T of TOSN alone would page it at once.</summary>
+    private void TypeInList(char typed)
+    {
+        if (_running)
+        {
+            Refused();   // the list is on its way
+            return;
+        }
+        long now = Environment.TickCount64;
+        bool goesOn = _word.Length > 0 && now - _wordAt < A350MfdListSearch.PauseMs;
+        (_word, _wordAt) = ((goesOn ? _word : "") + char.ToUpperInvariant(typed), now);
+        int letter = ++_letters, on = _list.SelectedIndex;
+        int? row = A350MfdListSearch.Find(_listed, on, _word, next: _word.Length == 1);
+        if (row == null && A350MfdListSearch.IsOneLetter(_word) && A350MfdListSearch.Find(_listed, on, _word[..1], next: true) is int again)
+            (row, _word) = (again, _word[..1]);
+        _wordUnfound = row == null;
+        if (row is int found && found < _list.Items.Count) _list.SelectedIndex = found;
+        else if (_wordUnfound) _ = SearchOnceTypedAsync(letter);
+    }
+
+    private async Task SearchOnceTypedAsync(int letter)
+    {
+        await Wait(A350MfdListSearch.PauseMs);
+        if (!IsDisposed && letter == _letters && _wordUnfound) await SearchListAsync();
+    }
+
+    /// <summary>Ends the word being typed: a pause still running for it searches for nothing.</summary>
+    private void EndWord() => (_word, _wordUnfound, _letters) = ("", false, _letters + 1);
+
+    /// <summary>What a search through the list ended with, when not with the entry.</summary>
+    internal const string SearchStoppedSaid = "Search stopped", ListClosedSaid = "The list has closed", ListStuckSaid = "The MFD's list did not move";
+
+    /// <summary>Looks for the typed word in the open list past the rows on screen, paging it as Page Down does, and lands on the entry;
+    /// with none, the list goes back to where it stood and the pilot is told. One run of presses [A350-54]; any key stops it.</summary>
+    private async Task SearchListAsync()
+    {
+        string word = _word;
+        int side = Side;
+        EndWord();
+        if (word.Length == 0 || _linesSide != side || !A350MfdListSearch.IsOpen(_listed) || Refused()) return;
+        if (!BeginRun())
+        {
+            _announcer.AnnounceImmediate(StillBusy);
+            return;
+        }
+        (_searching, _searchStopped) = (true, false);
+        string? ended = null;
+        try { ended = await PageToWordAsync(side, word); }
+        catch (Exception ex)
+        {
+            // Best-effort, as a refresh is: a failed read ends the search, never the window.
+            ended = ListStuckSaid;
+            if (_refreshFailures.Add(ex.Message)) Utils.Logging.Log.Warn("A350Display", "MFD window list search: " + ex);
+        }
+        finally
+        {
+            (_searching, _searchStopped) = (false, false);
+            EndRun();
+        }
+        // A torn draw leaves the window's rows as they were: read again until they hold the entry.
+        for (int tries = 0; tries < 5 && !IsDisposed; tries++)
+        {
+            await RefreshAsync(true);
+            if (IsDisposed) return;
+            if (ended != null)
+            {
+                _announcer.AnnounceImmediate(ended);
                 return;
             }
-            await Wait(300);
-            if (IsDisposed) return;
+            if (A350MfdListSearch.Find(_listed, -1, word) is int found && found < _list.Items.Count)
+            {
+                _list.SelectedIndex = found;
+                return;
+            }
+            await Wait(ListReadPaceMs);
         }
-        await RefreshAsync(true);
     }
+
+    /// <summary>Pages the open list until an entry on screen has the word (null), else what to say (<see cref="SearchListAsync"/>).</summary>
+    private async Task<string?> PageToWordAsync(int side, string word)
+    {
+        if (await ListShownAsync(side) is not { } shown) return ListClosedSaid;
+        int began = shown.List.First;
+        bool up = false, told = false;
+        // Every step moves the list, so its rows down and up again are more steps than any search takes.
+        for (int step = 0; step <= 2 * shown.List.Total; step++)
+        {
+            if (A350MfdListSearch.Find(shown.Lines, -1, word) != null) return null;
+            if (A350MfdListSearch.NextFirst(shown.List, began, ref up) is not int next) break;
+            if (!told) _announcer.Announce("Searching for " + word);   // a screen takes some six seconds
+            told = true;
+            if (await MoveListAsync(side, shown.List, next, A350MfdPage.PressesTo(shown.List, next)) is not { } moved)
+                return await NotMovedAsync(side);
+            shown = moved;
+        }
+        if (shown.List.First != began
+            && await MoveListAsync(side, shown.List, began, A350MfdPage.PressesTo(shown.List, began)) == null && _searchStopped)
+            return SearchStoppedSaid;
+        return word + " is not in the list";
+    }
+
+    private async Task<string> NotMovedAsync(int side) =>
+        _searchStopped ? SearchStoppedSaid : IsDisposed || await ListShownAsync(side) != null ? ListStuckSaid : ListClosedSaid;
 
     /// <summary>What Alt+N says once the display shows what the key did (<see cref="NotepadKeyAsync"/>).</summary>
     internal const string NotepadOpenSaid = "Notepad open", NotepadClosedSaid = "Notepad closed";
@@ -854,9 +998,45 @@ public sealed class A350MfdWindow : Form
         return false;
     }
 
+    /// <summary>Bit 30 of a key message's lParam: the key was down before it, so the message is a held key's repeat.</summary>
+    private const long KeyWasDownBit = 1L << 30;
+
+    /// <summary>The letter or digit a key types: the digit row's with Shift or without, as a French keyboard has its digits on Shift.</summary>
+    private static char? LetterOf(Keys keyData) => (keyData & ~Keys.Shift) switch
+    {
+        >= Keys.A and <= Keys.Z and var letter => (char)letter,
+        >= Keys.D0 and <= Keys.D9 and var digit => (char)digit,
+        >= Keys.NumPad0 and <= Keys.NumPad9 and var pad => (char)('0' + (pad - Keys.NumPad0)),
+        _ => null,
+    };
+
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         var key = keyData & Keys.KeyCode;
+        // A modifier alone (Control hushes the screen reader) neither stops a search nor ends a word.
+        bool modifier = key is Keys.ShiftKey or Keys.ControlKey or Keys.Menu or Keys.LWin or Keys.RWin;
+        if (_searching && !modifier)
+        {
+            // Any key stops the search, and only that; a key still held down from before it (the Enter that began it) is no new press.
+            if (((long)msg.LParam & KeyWasDownBit) == 0) _searchStopped = true;
+            return true;
+        }
+        if (ActiveControl == _list && A350MfdListSearch.IsOpen(_listed) && !modifier)
+        {
+            // Taken here, as a key: no letter reaches the list box, whose own way with letters goes over every row of the page.
+            if (LetterOf(keyData) is char typed)
+            {
+                TypeInList(typed);
+                return true;
+            }
+            // Enter right after a word not on screen would press the entry the pilot has not left yet: it searches for the word.
+            if (keyData == Keys.Enter && _wordUnfound)
+            {
+                _ = SearchListAsync();
+                return true;
+            }
+            EndWord();
+        }
         // Alt+S: the scratchpad box (the A380 MFD window's key).
         if (keyData == (Keys.Alt | Keys.S))
         {

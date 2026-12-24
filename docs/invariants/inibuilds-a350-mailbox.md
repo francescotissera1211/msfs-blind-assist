@@ -51,3 +51,20 @@ Only WILCO, STANDBY and UNABLE have been seen drawn; the other answers are the d
 Not run in the sim: two messages of one header, which the tests make from the stored WILCO by its squawk.
 
 Pinned by `A350MailboxWindowPressTests` (`A_vanished_button_never_leaves_the_selection_on_one_that_acts`, `A_second_message_with_the_same_header_takes_the_selection_to_its_first_line`, `A_button_of_a_message_not_read_yet_is_refused_with_words`, `The_list_itself_never_carries_the_selection_to_another_messages_button`, `An_answer_picked_leads_to_send`, `A_key_still_there_keeps_the_selection`) and `A350MailboxTests` (`A_button_that_acts_is_followed_only_under_the_very_message_that_was_read`, `The_selection_never_lands_on_another_answer`, `Another_message_or_an_old_sent_is_no_word_of_the_message_sent`).
+
+## A350-61
+
+A list box finds a typed letter among all its rows. On the MFD's list those are the page's rows, the open list's entries among them, and only the nine entries the aircraft draws. At OTHH (2026-12-24, arrivals of runway 34L, 22 entries) TOSN typed on the first screen left the list for the page's "TRANS", then "TO: OTHH"; TOSN2J was one Page Down away.
+
+- **The entries alone** (`A350MfdListSearch.Find`): the menu items of the page, from the row the pilot stands on round to it, an exact name before a longer one, spaces and signs passed over. The same letter again goes to the next entry it names.
+- **Taken as keys, in `A350MfdWindow.ProcessCmdKey`**, so no character message reaches the list box, nor anything that listens for one (an app-wide search of every list by typed words would take the second letter before the window saw it). The list's KeyPress takes what comes with no key, an on-screen keyboard's letters. With no list open the letters stay the list box's own.
+- **The rest of the list is searched once the word is typed**, a second after its last letter (`PauseMs`) or at Enter. T alone would have begun to page, and O would have stopped it. Enter on a word that is not on screen searches and presses nothing: the pilot still stands on the entry they came from, and Enter would have chosen that one.
+- **The search is one run** ([A350-54]) of the presses Page Down makes, down to the end, then for a search begun below the top up to the top (`NextFirst`). Any key stops it and does nothing else; a modifier alone does not (Control hushes the screen reader), nor a held key's repeat. The timer's refreshes wait, or the screen reader would read each row passing under the selection.
+- **The list is read at rest** (`MoveListAsync`): where the keys should have brought it, or where two reads in a row find it, up to five seconds after the last key. A busy FMS takes the keys late, and a read in the middle of its way counted the next presses from the wrong row. Page Down and Page Up read it the same way.
+- **With no such entry** the list goes back to the row it began on and the pilot hears "TOSN is not in the list"; a list that takes no key says "The MFD's list did not move".
+
+The list that goes on is told by its scroll bar, as `A350MfdPage.ListOf` reads it: the first or last row says "more above" or "more below".
+
+Not run in the sim: the search. Page Down's presses were (2026-11-03 and 2026-12-24).
+
+Pinned by `A350MfdListSearchTests`, on a list that answers DOWN and UP as the aircraft's does, slowly too.
