@@ -20,13 +20,17 @@ public sealed class HandFlyAutoEnd
         _engaged = 0;
     }
 
+    /// <summary>Hand fly mode was turned off, by whoever: told as it happens, since the pilot can turn their own on again before
+    /// the next <see cref="Update"/>, which then never saw it off.</summary>
+    public void Stopped() => _ours = false;
+
     /// <summary>Asked once a second. True once, when the mode should be turned off now.</summary>
     public bool Update(bool handFlyActive, Func<bool?> autopilotEngaged)
     {
         if (!_ours) return false;
         if (!handFlyActive)
         {
-            _ours = false;   // the pilot, or an aircraft switch, turned it off: the next one on is not ours
+            Stopped();   // the pilot, or an aircraft switch, turned it off: the next one on is not ours
             return false;
         }
         _engaged = autopilotEngaged() == true ? _engaged + 1 : 0;

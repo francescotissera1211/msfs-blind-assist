@@ -32,4 +32,18 @@ public class HandFlyAutoEndTests
         Assert.False(end.Update(false, () => true));   // the pilot turned ours off...
         for (int i = 0; i < 5; i++) Assert.False(end.Update(true, () => true));   // ...and later theirs on
     }
+
+    // Off and on again between two of the once-a-second readings: no reading ever saw it off, and the pilot's own mode was ended.
+    [Fact]
+    public void A_mode_turned_off_and_on_between_two_readings_is_the_pilots()
+    {
+        var end = new HandFlyAutoEnd();
+        end.Started();
+        Assert.False(end.Update(true, () => false));
+        end.Stopped();
+        for (int i = 0; i < 5; i++) Assert.False(end.Update(true, () => true));
+        end.Started();   // the next take-off's is ours again
+        Assert.False(end.Update(true, () => true));
+        Assert.True(end.Update(true, () => true));
+    }
 }
