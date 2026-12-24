@@ -136,6 +136,10 @@ with the value drawn under it (`IsHeadings`).
 A cross or a flag says the item it marks (`A350NdMap.MarkedItem`): "Cross on runway 16R/34L: 6 o'clock, 2.7 km". 2.0.0 moved
 the cross within the ND's atlas (712,101); the flag's new place is in no recording yet, so it goes by its size, 18 by 26.
 
+The Displays panels and their hotkey read an open function panel in the window's words too, after what the ND shows
+(`A350NdPage.Panel`). "END" among the taxiway names is no taxiway: it is the exit line that ends with the runway
+([A350-23]), and reads "Runway end" (`A350NdMap.RunwayEnd`).
+
 BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
 rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
 480, 290, 140.

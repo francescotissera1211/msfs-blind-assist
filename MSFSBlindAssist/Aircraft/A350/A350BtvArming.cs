@@ -48,7 +48,7 @@ public static class A350BtvArming
     public sealed record ReadExitRow : Step;
 
     private static readonly Regex Landing = new(@"^Landing runway: (\S+),", RegexOptions.Compiled);
-    private static readonly Regex OnRunway = new(@"^Taxiway (\S+), [a-z]+: .*on runway (\S+), about (\d+) m from its threshold$", RegexOptions.Compiled);
+    private static readonly Regex OnRunway = new(@"^(?:Taxiway (\S+)|Runway end), [a-z]+: .*on runway (\S+), about (\d+) m from its threshold$", RegexOptions.Compiled);
     private static readonly Regex BtvExit = new(@"^BTV exit: (\d+) M\b", RegexOptions.Compiled);
 
     /// <summary>The landing runway's exits as the ND window reads an ND's zoomed map (its own capture): each taxiway on it with its
@@ -58,7 +58,7 @@ public static class A350BtvArming
         var lines = A350NdPage.Read(capture).Select(l => l.Spoken).ToList();
         string? runway = lines.Select(l => Landing.Match(l)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
         var exits = lines.Select(l => OnRunway.Match(l)).Where(m => m.Success && m.Groups[2].Value == runway)
-            .Select(m => new Exit(m.Groups[1].Value, int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture)))
+            .Select(m => new Exit(m.Groups[1].Success ? m.Groups[1].Value : A350LandingExits.RunwayEnd, int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture)))
             .DistinctBy(e => e.Name).OrderBy(e => e.Metres).ToList();
         return new ExitsRead(runway, exits);
     }

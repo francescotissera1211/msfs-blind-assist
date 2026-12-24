@@ -529,6 +529,39 @@ public class A350NdPageTests
         Assert.Equal((n.Y + s.Y) / 2, frame.Value.Y);
     }
 
+    // OTHH arrival, 2.0.0 (2026-12-24): the status display of an ND with its function panel open read "MAP DATA LANDING ARPT SEL STATUS,
+    // white", "M, grey" and "Vertical display: FROM THRESHOLD, white". The panel's texts read as the window reads them, after the ND's.
+    [Theory]
+    [InlineData("v2_nd_box_landing_tab", "LANDING tab, selected", "LDG PERF CODE: WET-5, cyan", "BTV EXIT AT: 2637 M FROM THRESHOLD, cyan")]
+    [InlineData("v2_nd_box_map_data_tab", "MAP DATA tab, selected", "Map item: none, cyan", "ADD CROSS button, grey")]
+    public void The_status_display_reads_an_open_function_panel_as_the_window_does(string fixture, params string[] expected)
+    {
+        var panel = A350NdPage.Panel(Nd(fixture));
+        var window = Lines(fixture).Select(l => l.Spoken).ToList();
+        Assert.All(expected, l => Assert.Contains(l, panel));
+        Assert.All(panel, l => Assert.Contains(l, window));
+        Assert.DoesNotContain(panel, l => l.StartsWith("Vertical display", StringComparison.Ordinal) || l.StartsWith("MAP DATA LANDING", StringComparison.Ordinal));
+        Assert.Equal("Ground speed: 416, green", panel[0]);
+        Assert.DoesNotContain(A350NdPage.FunctionButton, panel);
+        Assert.DoesNotContain(panel, l => l.StartsWith("Taxiway M5", StringComparison.Ordinal));   // the map's names one by one: the window's
+    }
+
+    [Fact]
+    public void With_the_function_panel_closed_the_status_display_reads_as_before() =>
+        Assert.Equal(A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_arc_10")), A350NdPage.Panel(Nd("v2_nd_cpt_arc_10")));
+
+    // The same capture: "END" among OTHH's taxiways is the exit line that ends with the runway ([A350-23]: measured at EDDB as BTV's last
+    // exit), drawn as a taxiway's name is.
+    [Fact]
+    public void The_runways_end_is_no_taxiway_but_still_an_exit()
+    {
+        var shown = Lines("v2_nd_box_landing_tab").Select(l => l.Spoken).ToList();
+        Assert.Contains(shown, l => l.StartsWith("Runway end, grey: north, ", StringComparison.Ordinal) && l.Contains("on runway 34L, about ", StringComparison.Ordinal));
+        Assert.Contains("Runway end: END, grey", shown);
+        Assert.DoesNotContain(shown, l => l.StartsWith("Taxiway", StringComparison.Ordinal) && l.Contains("END", StringComparison.Ordinal));
+        Assert.Contains(MSFSBlindAssist.Aircraft.A350.A350BtvArming.ExitsOf(Nd("v2_nd_box_landing_tab")).Exits, e => e.Name == A350LandingExits.RunwayEnd);
+    }
+
     // ---- BTV on the airport map ----
 
     // Live 2026-10-30, M9 set as OMDB 12L's exit on a wet runway: "RWY 12L - 3900 M - WET-5", "EXIT M9 2087 M", "ROT 63''",
@@ -952,7 +985,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(120, withNd);  // 115 before the five of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(122, withNd);  // 115 before the seven of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

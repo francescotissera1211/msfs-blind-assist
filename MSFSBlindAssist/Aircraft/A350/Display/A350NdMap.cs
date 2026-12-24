@@ -62,7 +62,17 @@ public static class A350NdMap
 
         /// <summary>The BTV exit set: the drawing of its name on the runway turns cyan.</summary>
         public bool IsBtvExit { get; init; }
+
+        /// <summary>What it is, in words: "Taxiway M9", "Runway end".</summary>
+        public string Said => SaidOf(Kind, Name);
     }
+
+    private static string SaidOf(string kind, string name) =>
+        kind.Equals(RunwayEnd, StringComparison.OrdinalIgnoreCase) ? kind : $"{kind} {name}";
+
+    /// <summary>What "END" on the map is: no taxiway, but the exit line that ends with the runway (<see cref="A350LandingExits.RunwayEnd"/>),
+    /// drawn as a taxiway's name is and, like one, to be picked as the BTV exit.</summary>
+    public const string RunwayEnd = "Runway end";
 
     /// <summary>A stand's name: a letter or two and a number ("A6", "GA5"), where a building has words.</summary>
     private static readonly System.Text.RegularExpressions.Regex StandName = new(@"^[A-Z]{0,3}\d+[A-Z]?$", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -430,9 +440,10 @@ public static class A350NdMap
         // A name drawn in both a taxiway's colour and cyan is the BTV exit: never a stand.
         var taxiwayNames = names.Where(t => AtLocal(t, 0, 0) && t.ColourName is not ("cyan" or "green")).Select(t => t.Text.Trim()).ToHashSet(StringComparer.Ordinal);
         string KindOf(DrawnText t) => AtLocal(t, 0, 5) ? "Runway"
-            : taxiwayNames.Contains(t.Text.Trim()) ? "Taxiway"
+            : taxiwayNames.Contains(t.Text.Trim()) ? t.Text.Trim() == A350LandingExits.RunwayEnd ? RunwayEnd : "Taxiway"
             : t.ColourName == "cyan" ? (StandName.IsMatch(t.Text.Trim()) ? "Stand" : "Building")
-            : t.ColourName == "green" ? "Landmark" : "Taxiway";
+            : t.ColourName == "green" ? "Landmark"
+            : t.Text.Trim() == A350LandingExits.RunwayEnd ? RunwayEnd : "Taxiway";
         var threshold = landing == null ? null : names.FirstOrDefault(t => AtLocal(t, 0, 5) && t.Text.Trim() == landing);
         string? otherEnd = landing == null ? null : OtherEnd(landing);
         var far = otherEnd == null ? null : names.FirstOrDefault(t => AtLocal(t, 0, 5) && t.Text.Trim() == otherEnd);
@@ -441,7 +452,8 @@ public static class A350NdMap
             {
                 var at = g.OrderBy(t => (t.X - frame.X) * (t.X - frame.X) + (t.Y - frame.Y) * (t.Y - frame.Y)).First();
                 string? onRunway = null;
-                if (g.Key.Kind == "Taxiway" && threshold != null && far != null)
+                bool isExit = g.Key.Kind is "Taxiway" or RunwayEnd;
+                if (isExit && threshold != null && far != null)
                 {
                     // The drawing nearest the centreline, when one is on the runway.
                     var nearest = g.OrderBy(t => LateralMetres(frame, (threshold.X, threshold.Y), (far.X, far.Y), t.X, t.Y)).First();
@@ -449,7 +461,7 @@ public static class A350NdMap
                         at = nearest;
                 }
                 return new NdMapItem(g.Key.Kind, g.Key.Name, at.ColourName, at.X, at.Y, Place(frame, at.X, at.Y))
-                    { OnRunway = onRunway, IsBtvExit = g.Key.Kind == "Taxiway" && g.Any(t => t.ColourName == "cyan") };
+                    { OnRunway = onRunway, IsBtvExit = isExit && g.Any(t => t.ColourName == "cyan") };
             }).ToList();
         foreach (var (name, first, _) in RunwayNames(texts))
             if (items.All(i => i.Name != name))
@@ -468,7 +480,7 @@ public static class A350NdMap
         var kinds = Items(texts).GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.First().Kind, StringComparer.Ordinal);
         var names = texts.Where(IsMapName).ToList();
         var places = names.Where(t => kinds.ContainsKey(t.Text.Trim()))
-            .Select(t => (Said: kinds[t.Text.Trim()].ToLowerInvariant() + " " + t.Text.Trim(), t.X, t.Y)).ToList();
+            .Select(t => (Said: SaidOf(kinds[t.Text.Trim()].ToLowerInvariant(), t.Text.Trim()), t.X, t.Y)).ToList();
         var ends = names.Where(t => AtLocal(t, 0, 5)).ToList();
         foreach (var end in ends)
             if (OtherEnd(end.Text.Trim()) is { } other && string.CompareOrdinal(end.Text.Trim(), other) < 0
@@ -535,7 +547,10 @@ public static class A350NdMap
             o.Add(colour.Length > 0 ? $"{label}: {string.Join(", ", nearest)}, {colour}" : $"{label}: {string.Join(", ", nearest)}");
         }
         Names("Runways", runways, runways.Select(t => t.ColourName).Distinct().Count() == 1 ? runways.FirstOrDefault()?.ColourName ?? "" : "");
+        var runwayEnds = taxiways.Where(t => t.Text.Trim() == A350LandingExits.RunwayEnd).ToList();
+        taxiways = taxiways.Except(runwayEnds).ToList();
         Names("Taxiways", taxiways, taxiways.Select(t => t.ColourName).Distinct().Count() == 1 ? taxiways.FirstOrDefault()?.ColourName ?? "" : "");
+        Names(RunwayEnd, runwayEnds, runwayEnds.FirstOrDefault()?.ColourName ?? "");
         Names("Stands and buildings", buildings, "cyan");
         Names("Landmarks", landmarks, "green");
         if (runwayNames.Count > 0)

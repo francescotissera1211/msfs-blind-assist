@@ -162,7 +162,17 @@ public static class A350NdPage
     /// range (<see cref="RangeOf"/>); null while unread.</param>
     /// <param name="trackSelected">The FCU in TRK/FPA (L:INI_TRACK_FPA_STATE): the selected mark reads "Selected track"
     /// (<see cref="A350GroundDisplays.ReadNd"/>).</param>
-    public static IReadOnlyList<MfdLine> Read(A350DrawCapture capture, int? mode = null, int? range = null, bool trackSelected = false)
+    public static IReadOnlyList<MfdLine> Read(A350DrawCapture capture, int? mode = null, int? range = null, bool trackSelected = false) =>
+        ReadAll(capture, mode, range, trackSelected).Lines;
+
+    /// <summary>An ND as its status display and its read-out say it: what it shows (<see cref="A350GroundDisplays.ReadNd"/>), and an open
+    /// function panel after it in the words of the ND window. (Read as plain rows, its tabs ran together, its fields fell apart and one
+    /// of its captions was called the vertical display's: OTHH arrival, 2026-12-24.)</summary>
+    public static IReadOnlyList<string> Panel(A350DrawCapture capture, bool trackSelected = false) =>
+        ReadAll(capture, null, null, trackSelected).Panel ?? A350GroundDisplays.ReadNd(capture, trackSelected: trackSelected);
+
+    /// <summary>The window's lines, and with the function panel open the status display's (else null).</summary>
+    private static (IReadOnlyList<MfdLine> Lines, IReadOnlyList<string>? Panel) ReadAll(A350DrawCapture capture, int? mode, int? range, bool trackSelected)
     {
         mode = ModeOf(capture) ?? mode;
         range = RangeOf(capture) ?? range;
@@ -365,6 +375,7 @@ public static class A350NdPage
             shown = shown.Where(l => l != question).ToList();
         }
         o.AddRange(lines.OrderBy(l => l.Y).ThenBy(l => l.X).Select(l => l.Line));
+        var panel = tabs.Count > 0 ? shown.Concat(o.Select(l => l.Spoken)).ToList() : null;
         if (button != null && (anf || tabs.Count > 0))
             o.Add(new MfdLine("button", FunctionButton, button.Cx, button.Cy));
         o.AddRange(shown.Select(l => new MfdLine("text", l, -1, -1)));
@@ -383,7 +394,7 @@ public static class A350NdPage
         {
             bool onScreen = item.X is >= 0 and < NdWidth && item.Y is >= 0 && item.Y < bottom;
             string mark = item.Kind == "Runway" && item.Colour == "cyan" ? " (landing)" : item.IsBtvExit ? " (BTV exit)" : "";
-            string said = $"{item.Kind} {item.Name}{mark}, {item.Colour}" + (item.Where is { } where ? $": {where}" : "");
+            string said = $"{item.Said}{mark}, {item.Colour}" + (item.Where is { } where ? $": {where}" : "");
             if (item.OnRunway is { } onRunway) said += $", {onRunway}";
             said += onScreen ? "" : ", off the screen";
             o.Add(onScreen ? new MfdLine("map", said, item.X, item.Y) : new MfdLine("text", said, -1, -1));
@@ -399,7 +410,7 @@ public static class A350NdPage
                         + (A350NdMap.Place(frame, x, y) is { } where ? $": {where}" : "") + (onScreen ? "" : ", off the screen");
                     o.Add(onScreen ? new MfdLine("map", said, x, y) : new MfdLine("text", said, -1, -1));
                 }
-        return o;
+        return (o, panel);
     }
 
     /// <summary>A row of the function panel as named values, as its fields read: white names what follows it, in its value's colour
