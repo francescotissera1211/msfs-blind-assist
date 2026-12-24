@@ -203,6 +203,24 @@ public class A350MfdPageTests
         Assert.DoesNotContain(spoken, l => l.Contains("DLH350 SEND", StringComparison.Ordinal) || l.Contains("DLH350 AUTO", StringComparison.Ordinal));
     }
 
+    // Two airports with a received ATIS (OMDB and OTHH, live 2026-12-24): each has an UPDATE OR PRINT and a >>> key, and each took the
+    // ATIS's text left of it into its name, read just before ("- 1228Z UPDATE OR PRINT", "DP 10. QNH 1020. TRL 150. CTN, INC >>>").
+    [Fact]
+    public void Each_of_two_received_atis_reads_once_and_its_keys_by_their_own_words()
+    {
+        var lines = Spoken("v2_mfd_datis_two_airports");
+        Assert.Equal(2, lines.Count(l => l == "UPDATE OR PRINT button"));
+        Assert.Equal(2, lines.Count(l => l == ">>> button"));
+        Assert.Single(lines, l => l.Contains("1116Z", StringComparison.Ordinal));
+        Assert.Single(lines, l => l.Contains("1228Z", StringComparison.Ordinal));
+        Assert.Single(lines, l => l.Contains("TRL 150. ADVS ON INITIAL CTC", StringComparison.Ordinal));
+        Assert.Single(lines, l => l.Contains("DP 10. QNH 1020", StringComparison.Ordinal));
+        // Each airport stands before its own ATIS and keys.
+        int omdb = lines.IndexOf("Airport: OMDB, cyan"), othh = lines.IndexOf("Airport: OTHH, cyan"), oedf = lines.IndexOf("Airport: OEDF, cyan");
+        Assert.True(omdb >= 0 && omdb < lines.IndexOf("UPDATE OR PRINT button") && lines.IndexOf(">>> button") < othh, string.Join(" | ", lines));
+        Assert.True(othh < lines.LastIndexOf("UPDATE OR PRINT button") && lines.LastIndexOf(">>> button") < oedf, string.Join(" | ", lines));
+    }
+
     // The notepad, live 2026-10-30 (KCCU NOTEPAD, Alt+N in the window): open, a light bar named NOTE PAD is painted across the
     // scratchpad's row, over CLEAR INFO and the FMS message, with its own box, a key for the saved notes and a key that closes it.
     [Fact(Skip = NeedsCapture + "the notepad open on an FMS page, HELLO WORLD typed in it")]

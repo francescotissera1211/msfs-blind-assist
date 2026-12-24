@@ -120,11 +120,11 @@ public static class A350MfdPage
     /// <summary>The screen's elements with their places.</summary>
     private static List<Ui> Placed(MfdScreen screen) => screen.Elements.Select((e, i) => new Ui(e, i)).ToList();
 
-    /// <summary>A text as the page reads it; <see cref="Index"/> is its place in the screen's texts (-1 for a text made from a
-    /// shape, before every element).</summary>
     /// <summary>Where a leg's own note (LEG RNP, its ditto) starts, right of the airway's column (live 2.0.0).</summary>
     private const float LegNoteX = 235;
 
+    /// <summary>A text as the page reads it; <see cref="Index"/> is its place in the screen's texts (-1 for a text made from a
+    /// shape, before every element).</summary>
     private sealed record Cell(string Text, string Colour, float X, float Y, int Index);
 
     public static IReadOnlyList<MfdLine> Read(MfdScreen screen)
@@ -638,7 +638,9 @@ public static class A350MfdPage
         // ALT and V/S; live 2026-10-30).
         // Down one column their row's label tells them apart (POSITION/TIME's MODIFY beside BLOCK TIME and FLIGHT TIME, the PRINTER page's
         // PRINT beside what it prints, live 2026-10-30).
-        foreach (var same in keys.GroupBy(k => k.Name).Where(g => g.Count() > 1))
+        // (Never D-ATIS's: the white text left of its UPDATE OR PRINT and >>> keys is the ATIS's own, its time and its last line, read just
+        // before them; with a second airport's ATIS both were read twice, OMDB and OTHH, live 2026-12-24.)
+        foreach (var same in keys.GroupBy(k => k.Name).Where(g => g.Count() > 1 && !datis))
         {
             foreach (var key in same)
             {
@@ -664,7 +666,7 @@ public static class A350MfdPage
             // with several, a tab name would mislead ("CRZ: ..." on PERF CRZ).
             // (A label may be drawn with its colon: NOTIFY TO ATC:. D-ATIS's boxes hold airports and have no label.)
             string name = f.Label?.Text.TrimEnd(':', ' ') ?? columnNames.GetValueOrDefault(k) ?? (inCmsOrder != null ? new[] { "CMS from", "CMS Mach", "CMS to" }[inCmsOrder.IndexOf(f.X0)] : null) ?? (unnamed == 1 ? pageTab : null)
-                ?? (titleRow.Any(c => c.Text.StartsWith("D-ATIS", StringComparison.Ordinal)) ? "Airport" : "Field");
+                ?? (datis ? "Airport" : "Field");
             if (f.Label?.Text is "H" or "MIN")
             {
                 var heading = cells.Where(c => !inFields.Contains(c) && c.Colour == "white" && c.Text is not ("H" or "MIN") && c.Y < f.Top && f.Top - c.Y <= 120 && c.X <= f.X1)

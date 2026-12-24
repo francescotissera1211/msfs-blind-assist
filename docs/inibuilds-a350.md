@@ -242,7 +242,8 @@ title.
     (`A350FmsNotices`), under the FMS messages' Ctrl+M row. ATC COM's own top line decides nothing.
   - ATC COM's REQUEST page reads a request's form first, then its menu of requests (`FormBeforeItsMenu`); the two were mixed row
     by row.
-  - D-ATIS: "TA’IF" is no torn text (`A350MfdPage.AsDrawn`).
+  - D-ATIS: "TA’IF" is no torn text (`A350MfdPage.AsDrawn`). Its keys read by their own words ("UPDATE OR PRINT", ">>>"): with two
+    received ATIS (OMDB and OTHH, 2026-12-24) each also took the ATIS's text left of it, already read as its own line.
   - The four FCU value windows are tracked apart (`ShowTrackedWindow`'s key). With the altitude window left open, the heading key
     brought that one forward and a heading typed there, 175, became an altitude of 200 ft.
 - The **mailbox** is drawn by the center upper unit's SD display, own y 0 to 270; its keys SEND (637, 9), CANCEL (637, 61),
