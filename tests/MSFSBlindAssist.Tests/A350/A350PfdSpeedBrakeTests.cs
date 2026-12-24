@@ -3,20 +3,21 @@ using MSFSBlindAssist.Aircraft.A350.Display;
 namespace MSFSBlindAssist.Tests.A350;
 
 /// <summary>The speed brake and the ground spoilers on the PFD's wing symbol (bottom left), which has no text: the boxes are those of the
-/// recordings of 2026-12-24 at OMDB (none, half and full lever) and of the flights before (armed; out on the runway).</summary>
+/// recordings of 2026-12-24 at OMDB (none, half and full lever) and of the flights before (armed; out on the runway), in the PFD's own
+/// coordinates as the app reads them ([A350-30]).</summary>
 public class A350PfdSpeedBrakeTests
 {
-    private static readonly DrawnShape Half = Fill(138.5f, 902.0f, 162.4f, 921.3f, "green"), Full = Fill(127.0f, 890.1f, 149.0f, 919.7f, "green"),
-        AtRest = Fill(139.4f, 920.0f, 168.5f, 928.5f, "green"), Upright = Fill(128.0f, 898.0f, 131.0f, 919.0f, "green"),
-        Arrow = Fill(124.0f, 884.0f, 137.0f, 898.0f, "cyan");
+    private static readonly DrawnShape Half = Fill(147.5f, 902.0f, 171.4f, 921.3f, "green"), Full = Fill(136.0f, 890.1f, 158.0f, 919.7f, "green"),
+        AtRest = Fill(148.4f, 920.0f, 177.5f, 928.5f, "green"), Upright = Fill(137.0f, 898.0f, 140.0f, 919.0f, "green"),
+        Arrow = Fill(133.0f, 884.0f, 146.0f, 898.0f, "cyan");
 
     private static DrawnShape Fill(float x0, float y0, float x1, float y1, string color) => new("fill", x0, y0, x1, y1, 0, A350Rgba.Of(color));
 
     /// <summary>The wing itself, its slat and the flap's scale: drawn whatever the spoilers do.</summary>
     private static readonly DrawnShape[] Wing =
     {
-        new("stroke", 90.2f, 919.2f, 172.8f, 942.8f, 0, A350Rgba.Of("white")), Fill(91, 925, 93, 941, "white"),
-        new("stroke", 78.1f, 924.2f, 92.2f, 941.8f, 0, A350Rgba.Of("white")), new("stroke", 169.2f, 926.9f, 195.2f, 942.8f, 0, A350Rgba.Of("white")),
+        new("stroke", 99.2f, 919.2f, 181.8f, 942.8f, 0, A350Rgba.Of("white")), Fill(100.0f, 925, 102.0f, 941, "white"),
+        new("stroke", 87.1f, 924.2f, 101.2f, 941.8f, 0, A350Rgba.Of("white")), new("stroke", 178.2f, 926.9f, 204.2f, 942.8f, 0, A350Rgba.Of("white")),
     };
 
     private static A350DrawCapture Capture(params DrawnText[] texts) =>
@@ -43,8 +44,8 @@ public class A350PfdSpeedBrakeTests
     [Fact]
     public void Between_the_marks_the_line_says_so()
     {
-        Assert.Equal("Speed brake: less than half, green", Line(Fill(140.0f, 913.5f, 168.0f, 922.4f, "green")));
-        Assert.Equal("Speed brake: more than half, green", Line(Fill(133.5f, 896.9f, 157.2f, 920.6f, "green")));
+        Assert.Equal("Speed brake: less than half, green", Line(Fill(149.0f, 913.5f, 177.0f, 922.4f, "green")));
+        Assert.Equal("Speed brake: more than half, green", Line(Fill(142.5f, 896.9f, 166.2f, 920.6f, "green")));
     }
 
     [Fact]
@@ -53,6 +54,18 @@ public class A350PfdSpeedBrakeTests
         Assert.Equal("Ground spoilers: armed, cyan", Line(Arrow, AtRest));
         Assert.Equal("Ground spoilers: extended, green", Line(Arrow, Upright));
         Assert.Equal("Speed brake: half, green; ground spoilers: armed, cyan", Line(Arrow, Half));
+    }
+
+    /// <summary>Whole units recorded in flight, the PFD cut out of them as the app does it.</summary>
+    [Theory]
+    [InlineData("v2_pfd_cpt_ground", null)]
+    [InlineData("v2_pfd_cpt_flight2_final_gs_loc", "Ground spoilers: armed, cyan")]
+    [InlineData("v2_pfd_fo_ils_rwy_56m", "Ground spoilers: armed, cyan")]
+    [InlineData("v2_pfd_cpt_flight2_stopped_on_runway", "Ground spoilers: extended, green")]
+    public void The_recorded_flights_ground_spoilers_read(string fixture, string? line)
+    {
+        var own = A350UnitSplit.Split(A350Fixtures.Capture(fixture + ".json")).Single(d => d.Display.Class == "PFD").Own;
+        Assert.Equal(line, A350PfdSpeedBrake.Line(own));
     }
 
     [Fact]
