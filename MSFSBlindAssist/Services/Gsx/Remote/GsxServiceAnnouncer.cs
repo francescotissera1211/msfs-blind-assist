@@ -174,13 +174,25 @@ public sealed class GsxServiceAnnouncer
                 }
             }
 
+            else if (!_baselined && GsxStatusNarration.VehicleLines(s.StatusText) is { Count: > 0 } standing)
+            {
+                // What stands there as GSX connects is known, or the next update reads it all; only a line that waits
+                // for the pilot is news to them, once.
+                _spoken[s.Id] = new Spoken(null, null, null, null, standing);
+                if (standing.Where(GsxStatusNarration.WaitsForThePilot).ToList() is { Count: > 0 } waiting)
+                {
+                    said.Add($"{Name(s)} {string.Join(", ", waiting)}.");
+                    Spoke(s.Id);
+                }
+            }
+
             _previous[s.Id] = now;
         }
 
         if (bypassed.Count > 1)
             said[bypassedAt] = $"Services bypassed: {string.Join(", ", bypassed)}.";
 
-        _baselined = true;
+        _baselined |= current.Count > 0;   // the hello carries no rows: the snapshot after it is the baseline
         return said;
     }
 

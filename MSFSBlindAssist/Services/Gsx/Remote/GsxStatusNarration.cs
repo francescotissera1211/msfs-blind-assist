@@ -107,6 +107,10 @@ internal static class GsxStatusNarration
         return lines;
     }
 
+    /// <summary>Whether GSX stands still until the pilot does something: "waiting for your action: close L1". Its "waiting for
+    /// baggage train empty rear to clear the way" waits for its own vehicles.</summary>
+    internal static bool WaitsForThePilot(string line) => line.StartsWith("waiting for your action", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// The lines in <paramref name="current"/> worth speaking given <paramref name="lastSpoken"/>
     /// — anything neither already said nor a digit-run variant of something already said, unless a count in it

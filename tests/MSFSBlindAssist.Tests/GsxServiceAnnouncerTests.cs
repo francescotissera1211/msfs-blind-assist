@@ -56,7 +56,7 @@ public class GsxServiceAnnouncerTests
     {
         var a = new GsxServiceAnnouncer();
         a.Update(new[] { Boarding("front loader raising belt") });
-        a.Update(new[] { Boarding("front loader raising belt") });
+        Assert.Empty(a.Update(new[] { Boarding("front loader raising belt") }));
 
         Assert.Empty(a.Update(new[] { Boarding("front loader raising belt") }));
     }
@@ -110,7 +110,7 @@ public class GsxServiceAnnouncerTests
     {
         var a = new GsxServiceAnnouncer();
         a.Update(new[] { Jetway("completed", "all 2 docked, 0:43:57 running $173") });
-        a.Update(new[] { Jetway("completed", "0:43:58 running $173") });
+        Assert.Empty(a.Update(new[] { Jetway("completed", "0:43:58 running $173") }));
 
         Assert.Equal(new[] { "OperateJetways service has been bypassed." },
             a.Update(new[] { Jetway("bypassed", "0:43:58 running $173") }));
@@ -124,11 +124,32 @@ public class GsxServiceAnnouncerTests
     {
         var a = new GsxServiceAnnouncer();
         a.Update(new[] { Boarding("front hold 5/6 ULDs") });
-        a.Update(new[] { Boarding("front hold 6/6 ULDs") });
+        Assert.Empty(a.Update(new[] { Boarding("front hold 6/6 ULDs") }));
 
         var said = a.Update(new[] { Row("Boarding", "Board", "completed", "", "waiting for your action: close L1, front hold 6/6 ULDs") });
 
         Assert.Equal(new[] { "Board complete.", "Board waiting for your action: close L1." }, said);
+    }
+
+    // Review 2026-12-24: after a reconnect the second update read every line that stood there. The hello comes first, with no rows.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_connection_reads_no_standing_line_but_the_one_that_waits_for_the_pilot(bool reconnect)
+    {
+        var a = new GsxServiceAnnouncer();
+        if (reconnect)
+        {
+            a.Update(new[] { Boarding("front loader approaching") });
+            a.Reset();
+            Assert.Empty(a.Update(Array.Empty<GsxServiceState>()));
+        }
+        var row = new[] { Boarding("front loader raising belt, waiting for your action: close L1, rear stairs in position") };
+
+        Assert.Equal(new[] { "Board waiting for your action: close L1." }, a.Update(row));
+        Assert.Empty(a.Update(row));
+        Assert.Equal(new[] { "Board front loader leaving." },
+            a.Update(new[] { Boarding("front loader leaving, waiting for your action: close L1, rear stairs in position") }));
     }
 
     // The block of the last run still stands as the next begins: its hold differs only in digits, but the count started over.
