@@ -456,7 +456,7 @@ The A350 also has an OIS on each side, with the performance pages and the loadsh
 
 The aircraft must be loaded and its tablet working; nothing needs installing in your Community folder. Each tablet's pages are described in [Airbus Aircraft](airbus-aircraft.md) and [Boeing Aircraft and the MD-11](boeing-aircraft-and-the-md-11.md).
 
-MSFS 2024 also has a tablet of its own, meant for its default aircraft, which have no tablet of their own. BA opens it from the Extras menu, but it is not a replacement for the tablets above: see [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet).
+MSFS 2024 also has a tablet of its own. Its Flight Planner is meant for the default aircraft, which have no tablet of their own, and the apps your add-ons install into it, such as GSX or AtmosphereMod, work with any aircraft. BA opens it from the Extras menu, but it is not a replacement for the tablets above: see [The In-Sim Tablet (MSFS 2024)](#in-sim-tablet).
 
 ### The flyPad, PMDG and MD-11 tablets {#the-flypad-pmdg-and-md-11-tablets}
 
@@ -547,13 +547,16 @@ What the window shows:
 - **A pop-up comes before the page,** such as the box for typing a route or an app's own dialog, and its title is spoken as it opens. Its buttons say which pop-up they belong to, for example *"Enter route string: Close"*.
 - **Buttons say their state** in brackets when they have one, for example *"Lower Jetway 1 (connected)"* or *"Settings (selected)"*. When a button's state changes after you press it, the new state is spoken.
 - **Buttons with the same name on several rows** say which row they are on, for example *"Default: LOAD"* beside each preset.
-- **A minus or plus button** says what it changes and its value, for example *"Increase HOOD 40%"*. After a press you hear the new value.
+- **A minus or plus button** says what it changes and its value, for example *"Increase HOOD 40%"*, and so do Less and More, or Decrease and Increase, on either side of a slider or a number: *"Haze strength: More (100 %)"*, *"Increase Exposure (0.00 EV)"*. After a press you hear the new value.
+- **A section that folds** says *"(collapsed)"* or *"(expanded)"*, for example *"Shortcuts & preferences (collapsed)"* in FS24 Native Tonemapper. Press it to open it; what it holds follows it.
 - **Fields that would share a name** say which one they are: a unit choice says *"unit"* (*"Cruise altitude unit"*), and the parts of a date or time say which part (*"Flight date month"*, *"Flight date day"*, *"Flight date year"*).
 - **Seats, cargo and fuel tanks** are edit fields named with their unit and limit, for example *"Co-Pilot (LBS, max 300)"*. Type a weight and press Enter.
-- **Sliders** that show their value as a number are edit fields marked *"(slider)"*: type the number you want and press Enter, or type *"+5"* or *"-5"* to move it from where it is. A slider with no number beside it is marked *"(slider, percent)"* and takes how far along it should be, 0 to 100. When something else sets the value, such as AtmosphereMod's haze while Haze from METAR is on, the box keeps showing that value after you type your own.
+- **Sliders** that show their value as a number are edit fields marked *"(slider)"*: type the number you want and press Enter, or type *"+5"* or *"-5"* to move it from where it is. You then hear the value it reached, for example *"Haze strength (slider): 105 %"*: a slider stops at its end, or at its nearest step. When something else sets the value, such as AtmosphereMod's haze while Haze from METAR is on, the box goes back to showing that value after you type your own.
+- **Other sliders** are real sliders that you move with the arrow keys, such as those in FS24 Native Tonemapper and UTL Ride Advisor. Their number is the app's own, which can differ from the one it writes above the slider, for example *"Exposure 0.00 EV"*. The few whose position the app does not show are edit fields marked *"(slider, percent)"*: type how far along it should be, 0 to 100.
 - **Password boxes** say their name and how many characters they hold, never the password, for example *"Password, 7 characters"*.
 - **Checklist items, switches and tick boxes** are check boxes, and **drop-down lists** are combo boxes, including an app's own drop-downs such as GSX's settings (*"Automated reposition"*: No, Yes or Auto). Choosing an entry opens the list and picks it, as you would with the mouse.
 - **GSX's menu:** while it is closed, *"GSX Menu Tap to open"* opens it. While it is open, its title is read as a heading (for example *"Activate Services at VCBI"*) followed by its entries, and **Close the GSX menu** closes it. GSX also closes its menu by itself after a while.
+- **Messages** an app shows for a moment, such as *"Preset saved"*, are spoken as they come up, where the app marks them for screen readers.
 - **Dimmed controls** are ones the tablet does not take right now. For example the Settings app's tablet size and orientation only work while the sim shows the tablet: press Show the tablet in the sim first.
 - **The Import, Save and Send menus** show as one button for each choice in them.
 - **Flight Planner waypoints** are one line each, for example *"SOONE: Hdg 138°, Dist 24.6 NM"*.
@@ -600,7 +603,9 @@ You need your SimBrief username in BA's settings first: see [Setting your SimBri
 - ***"The tablet button was pressed, but it is not known whether the sim shows the tablet."*** (or *"still shows"*, after Hide) The window lost its link to the tablet just after the press, or BA could not press the button a second time to undo a press the sim did not draw. Press F5 a few seconds later: if the button after the dock reads Show the tablet in the sim, the tablet is not showing, and pressing it tries again; if there is no such button, the tablet is showing, and the sim's toolbar button closes it.
 - ***"Something went wrong with the tablet in the sim."*** An unexpected error; BA wrote it to its log. Try again.
 - ***"Still working on the tablet in the sim."*** The last press of Show or Hide has not finished yet. Wait a second and try again.
-- **A value you typed into a slider was not taken.** BA sets a slider only when it can hear its number change as it moves it; if the number never moves, the slider is put back where it was.
+- ***"… was not changed."*** (with the name of the slider, box or tick box) The tablet did not take what you set, and the window shows the tablet's own value again. BA sets a slider only when it can hear its number change as it moves it; if the number never moves, the slider is put back where it was. A choice marked *"(one of a group)"* is unticked by ticking another one.
+- ***"The in-sim tablet did not answer. … may not have changed."*** The link to the tablet was lost or slow just then. Read the value again (F5), and set it again if it did not change.
+- ***"This part of the app is a page inside its page, which cannot be read."*** The app shows another page inside its own there. BA cannot read that part.
 
 ## The In-Sim Toolbar (MSFS 2024) {#in-sim-toolbar}
 
