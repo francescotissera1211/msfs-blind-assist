@@ -792,8 +792,9 @@ public static class A350GroundDisplays
         }
         Column("autothrust", 0, 520);
         Column("vertical", 520, 760);
-        Column("lateral", 760, 1100);
-        Column("engagement", 1100, float.MaxValue);
+        Column("lateral", 760, 1000);
+        Column("approach", 1000, 1150);   // APPR1, LAND3 over SINGLE (x 1082): the PFD's own column
+        Column("engagement", 1150, float.MaxValue);
         if (minimum != null) o.Add(minimum);
         void Named(string name, Func<DrawnCell, bool> which, string separator = " ")
         {

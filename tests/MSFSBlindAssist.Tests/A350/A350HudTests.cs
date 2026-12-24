@@ -110,7 +110,8 @@ public class A350HudTests
     {
         var lines = Read("v2_hud_cpt_flight_turn");
         Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
-        Assert.Contains("FMA lateral: HDG APPR1, green", lines);
+        Assert.Contains("FMA lateral: HDG, green", lines);
+        Assert.Contains("FMA approach: APPR1, green", lines);   // the PFD's own column; "HDG APPR1" before
         Assert.Contains("Minimum: BARO 229, green", lines);
         Assert.Contains("Selected heading: 300, green", lines);
         Assert.Contains("Selected altitude: 3000, green", lines);
@@ -164,14 +165,16 @@ public class A350HudTests
     [InlineData("033", "MACH", "ALT CRZ", "NAV")]
     [InlineData("059", "THR DES; BTV", "DES; ALT", "NAV")]
     [InlineData("084", "THR IDLE; BTV", "DES; ALT", "NAV")]
-    [InlineData("109", "SPEED; BTV", "ALT*", "HDG APPR1")]
-    [InlineData("183", "SPEED; BTV", "ALT; G/S", "LOC* LAND3; SINGLE")]
-    public void The_fma_reads_by_column_in_flight(string recording, string autothrust, string vertical, string lateral)
+    [InlineData("109", "SPEED; BTV", "ALT*", "HDG", "APPR1")]
+    [InlineData("159", "SPEED; BTV", "ALT; G/S", "HDG; LOC", "LAND3; SINGLE")]
+    [InlineData("183", "SPEED; BTV", "ALT; G/S", "LOC*", "LAND3; SINGLE")]
+    public void The_fma_reads_by_column_in_flight(string recording, string autothrust, string vertical, string lateral, string? approach = null)
     {
         var lines = Read("v2_hud_cpt_flight1_" + recording);
         Assert.Contains($"FMA autothrust: {autothrust}, green", lines);
         Assert.Contains($"FMA vertical: {vertical}, green", lines);
         Assert.Contains($"FMA lateral: {lateral}, green", lines);
+        Assert.Equal(approach == null ? null : $"FMA approach: {approach}, green", lines.FirstOrDefault(l => l.StartsWith("FMA approach: ", StringComparison.Ordinal)));
         Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
     }
 
