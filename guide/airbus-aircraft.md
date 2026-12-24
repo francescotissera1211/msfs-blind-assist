@@ -556,7 +556,7 @@ Each line ends with a word that tells you what you can do with it:
 - **button**: press Enter to activate it. Flight plan waypoints and discontinuities are buttons too; Enter opens their menu.
 - **edit**: a field you can type into. An empty one reads "blank".
 - **combo box**: a dropdown, which also says whether it is collapsed or expanded and what is selected. Press Enter to open it; its choices then appear right underneath as "option" lines.
-- **option**: a choice in an open menu. Arrow to it and press Enter.
+- **option**: a choice in an open menu. Arrow to it, or type its first letters or digits quickly (34R), and press Enter.
 - **dimmed**: the aircraft is not accepting that control right now. This is usually correct aircraft behaviour, not a fault.
 
 To enter a value:

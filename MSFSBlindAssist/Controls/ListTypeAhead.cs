@@ -13,7 +13,7 @@ internal interface ITypedWordTarget
 /// Letters typed one after another in a drop-down box or a list choose the item that starts with all of them: "34L" lands
 /// on runway 34L. Windows' own look at one letter at a time ("3", then nothing for "4" and "L"), so typing a runway chose
 /// the first one of its number, 34C before 34L. Active for every <see cref="ComboBoxStyle.DropDownList"/> box and every
-/// single-choice <see cref="ListBox"/> of the app; the first letter, and letters no item starts with, stay Windows' (the
+/// single-choice <see cref="ListBox"/> of the app, the A380's and A350's MFD pages included; the first letter, and letters no item starts with, stay Windows' (the
 /// same letter again goes on to the next item).
 /// <para>
 /// A letter taken here never reaches the control's KeyPress, so a control whose letters mean something else says so with
@@ -41,15 +41,42 @@ internal sealed class ListTypeAhead : IMessageFilter
     internal ListTypeAhead(Func<long> clock) => _clock = clock;
 
     /// <summary>The item to choose for the letters typed: the chosen one while it still starts with them, else the next
-    /// that does, round the end; -1 for none.</summary>
+    /// that does, round the end; -1 for none. An item that starts with the letters as typed comes before one that does so only
+    /// without its spaces ("A5" for "A 5 - Gate", as the gate search reads it), and in each the whole name before a longer one:
+    /// "A5" is stand A 5, not A 50.</summary>
     internal static int Find(IReadOnlyList<string> items, int current, string typed)
     {
-        for (int i = 0; i < items.Count; i++)
+        string bare = WithoutSpaces(typed);
+        if (bare.Length == 0) return -1;
+        int best = -1, bestRank = int.MaxValue;
+        for (int i = 0; i < items.Count && bestRank > 0; i++)
         {
             int at = (Math.Max(current, 0) + i) % items.Count;
-            if (items[at].TrimStart().StartsWith(typed, StringComparison.OrdinalIgnoreCase)) return at;
+            string item = items[at].TrimStart();
+            int rank = item.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? (EndsAt(item, typed.Length) ? 0 : 1)
+                : LengthWithSpaces(item, bare) is int length and > 0 ? (EndsAt(item, length) ? 2 : 3)
+                : int.MaxValue;
+            if (rank < bestRank) (best, bestRank) = (at, rank);
         }
-        return -1;
+        return best;
+    }
+
+    private static string WithoutSpaces(string text) => string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
+
+    /// <summary>The name ends there: no letter or digit follows.</summary>
+    private static bool EndsAt(string item, int length) => length >= item.Length || !char.IsLetterOrDigit(item[length]);
+
+    /// <summary>How much of the item the letters take up when its spaces are passed over; 0 when it does not start with them.</summary>
+    private static int LengthWithSpaces(string item, string bare)
+    {
+        int matched = 0;
+        for (int i = 0; i < item.Length; i++)
+        {
+            if (char.IsWhiteSpace(item[i])) continue;
+            if (char.ToUpperInvariant(item[i]) != char.ToUpperInvariant(bare[matched])) return 0;
+            if (++matched == bare.Length) return i + 1;
+        }
+        return 0;
     }
 
     public bool PreFilterMessage(ref Message m)

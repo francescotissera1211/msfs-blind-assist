@@ -240,7 +240,7 @@ Use **Cross** when ATC clears you across a runway: "cross runway 24L". A Cross s
 To enter a crossing:
 
 1. Press Alt+X. Focus moves to the name box, "Runway or taxiway to cross". It lists the runways first, with those the taxiway of your last Via step crosses at the top, then the taxiways.
-2. Choose the runway: press its first digit.
+2. Choose the runway: type its name, for example 24L.
 3. If ATC said where ("cross runway 24L at P"), press Tab to reach the **At (optional)** box and choose the place. Otherwise leave it on **(none)**.
 4. Press Enter. You hear, for example, *"Step 3: cross runway 24L at P."* The step reads *"Cross runway 24L at P"*, or *"Cross runway 24L"* with no place.
 

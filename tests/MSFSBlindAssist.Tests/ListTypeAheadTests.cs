@@ -12,6 +12,13 @@ public class ListTypeAheadTests
 {
     private static readonly string[] Runways = { "16C", "16L", "16R", "34C", "34L", "34R" };
 
+    private sealed class SilentBridge : MSFSBlindAssist.SimConnect.IMcduBridge
+    {
+        public event EventHandler<MSFSBlindAssist.SimConnect.EFBStateUpdateEventArgs>? StateUpdated { add { } remove { } }
+        public bool IsBridgeConnected => false;
+        public void EnqueueCommand(string command, Dictionary<string, string>? payload = null) { }
+    }
+
     /// <summary>One filter with its own clock, typing into controls of a form that is never shown.</summary>
     private sealed class Typist
     {
@@ -67,6 +74,36 @@ public class ListTypeAheadTests
     [InlineData(0, "35", -1)]
     public void The_item_that_starts_with_all_the_letters_is_chosen(int current, string typed, int expected) =>
         Assert.Equal(expected, ListTypeAhead.Find(Runways, current, typed));
+
+    // A stand reads "A 5 - Gate": its spaces are not typed. A row that starts with the letters as typed comes before one that does so
+    // only without its spaces, and the whole name before a longer one, also when the longer one is chosen (after "A").
+    [Theory]
+    [InlineData(-1, "A5", 1)]
+    [InlineData(2, "A5", 1)]
+    [InlineData(2, "A50", 2)]
+    [InlineData(0, "a 5", 1)]
+    [InlineData(0, "A1", 0)]
+    [InlineData(0, "A6", 4)]
+    [InlineData(4, "B5", 3)]
+    [InlineData(0, "A9", -1)]
+    public void A_stand_is_found_without_its_spaces(int current, string typed, int expected) =>
+        Assert.Equal(expected, ListTypeAhead.Find(
+            new[] { "A 1 - Gate Heavy", "A 5 - Gate Heavy (Jetway)", "A 50 - Ramp GA", "B 5A - Gate Medium", "A6 (A 60 - Gate Heavy)", "A 6 - Gate Heavy" },
+            current, typed));
+
+    [Fact]
+    public void Typing_a_stand_in_the_open_box_lands_on_it()
+    {
+        var box = With(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, "A 1 - Gate Heavy", "A 5 - Gate Heavy", "A 50 - Ramp GA");
+        OnForm(box, typist =>
+        {
+            box.SelectedIndex = 2;   // as Windows leaves it after "A", pressed on A 5
+            Assert.Equal(new[] { false, true }, typist.Type(box, "A5"));
+            Assert.Equal(1, box.SelectedIndex);
+            Assert.Equal(new[] { true }, typist.Type(box, "0"));
+            Assert.Equal(2, box.SelectedIndex);
+        });
+    }
 
     [Fact]
     public void An_empty_list_has_none() => Assert.Equal(-1, ListTypeAhead.Find(Array.Empty<string>(), -1, "3"));
@@ -189,12 +226,40 @@ public class ListTypeAheadTests
         });
     }
 
-    /// <summary>An MCDU or CDU screen built as a plain ListBox would take typed words.</summary>
+    // The A380 has no MCDU: its window shows the MFD's page, whose open lists (runways, arrivals) read as the A350's do.
+    [Fact]
+    public void The_a380s_mfd_list_takes_a_typed_word()
+    {
+        Exception? failed = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var form = new MSFSBlindAssist.Forms.FBWA380.FBWA380MCDUForm(new SilentBridge(), new SpeechCapture());
+                var list = form.Controls.OfType<ListBox>().Single();
+                Assert.False(list is ITypedWordTarget { TakesTypedWords: false });
+                _ = form.Handle;
+                _ = list.Handle;
+                list.Items.AddRange(new object[] { "RWY: 34L, combo box, expanded", "34L 4250M, option", "34R 4850M, option", "RETURN, button" });
+                list.SelectedIndex = 1;
+                Assert.Equal(new[] { false, true, true }, new Typist().Type(list, "34R"));
+                Assert.Equal(2, list.SelectedIndex);
+            }
+            catch (Exception ex) { failed = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(20000));
+        if (failed != null) throw new Xunit.Sdk.XunitException(failed.ToString());
+    }
+
+    /// <summary>An MCDU or CDU screen built as a plain ListBox would take typed words (the A380's MFD window should).</summary>
     [Fact]
     public void No_flight_computer_window_builds_a_plain_list()
     {
         var plain = Directory.GetFiles(Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "Forms"), "*.cs", SearchOption.AllDirectories)
             .Where(f => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), "(?i)(?<!d)cdu|fmcform"))
+            .Where(f => Path.GetFileName(f) != "FBWA380MCDUForm.cs")   // the A380's MFD: a page as lines, no letter is a key
             .ToList();
         Assert.True(plain.Count >= 10, "the windows moved: " + plain.Count);
         Assert.Empty(plain.Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"new (System\.Windows\.Forms\.)?ListBox\b")).Select(Path.GetFileName));
