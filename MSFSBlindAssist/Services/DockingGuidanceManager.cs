@@ -111,6 +111,7 @@ public sealed class DockingGuidanceManager : IDisposable
     private const double RearmBackupMetres = 3.0;
     // A bad ending waits for a second approach; survives ResetLocked, which re-arms for that approach.
     private volatile bool _retryPending;
+    private string _failedWhy = "";    // what was wrong with it, as said then
     private double _failedAlongM;      // distance still to run when the bad ending was called
     private double _retryFarthestM;    // the furthest from the stop (along) since the bad ending or the last back-up
     private double _retryNearestM;     // the nearest to it since the second approach engaged
@@ -122,6 +123,9 @@ public sealed class DockingGuidanceManager : IDisposable
     public Func<bool> ActivePause { get; init; } = () => false;
     /// <summary>Further than this (m) from the stop after a bad ending, the pilot has left the stand and no retry is awaited.</summary>
     private const double RetryAbandonMetres = 300.0;
+    /// <summary>Further than this (m) between two frames the aircraft was moved, not taxied: the pilot is somewhere else, and nothing is said there.</summary>
+    private const double RetryJumpMetres = 100.0;
+    private double _frameLat, _frameLon;   // where the last frame was
     /// <summary>Standing still this long after a bad ending, the pilot has accepted the park and no retry is awaited.</summary>
     private static readonly TimeSpan RetryStandstill = TimeSpan.FromMinutes(10);
     /// <summary>A longer gap between two frames is a pause of the simulator, not time spent standing still.</summary>
@@ -205,12 +209,12 @@ public sealed class DockingGuidanceManager : IDisposable
             string what = _gate?.IsDeiceArea == true ? "deicing pad" : "stop";
             // A CONCLUDED good park is finished, not a position to keep holding — "Hold position."
             // would invite the pilot to keep steering to a park that is already verified square
-            // and on the stop. The bad endings (overshoot / lateral miss / askew) keep the old
-            // wording: they ARE unresolved, and their own callout already said what to do.
+            // and on the stop. The bad endings (overshoot / lateral miss / askew) say again what
+            // their callout said, until the aircraft has backed up.
             if (_state == DockState.Stopped)
                 return _completedGood
                     ? $"Parked at the {what}. Guidance complete."
-                    : "At the stop. Hold position.";
+                    : $"Docking not finished. {_failedWhy} Back up and try again.";
             if (_state == DockState.Docking)
             {
                 // Append the live steering demand in degrees — the pan tone saturates at
@@ -239,11 +243,11 @@ public sealed class DockingGuidanceManager : IDisposable
     }
 
     /// <summary>
-    /// The position stream died with the connection, and after a reconnect only taxi guidance starts it
-    /// again: a second approach still awaited is over, or Output Y would go on telling its old distance
-    /// ([DCK-46]). A first approach keeps its stand.
+    /// Ends a second approach still awaited, without a word ([DCK-46]): another flight or aircraft was loaded, or
+    /// the connection and with it the position stream is gone, which only taxi guidance starts again, and
+    /// Output Y would go on telling the old distance. A first approach keeps its stand.
     /// </summary>
-    public void OnConnectionLost() { lock (_lock) { if (_retryPending) EndRetryLocked(); } }
+    public void ForgetRetry() { lock (_lock) { if (_retryPending) EndRetryLocked(); } }
 
     /// <summary>"left" / "right" / "" — the preferred passenger door side, for jetway orientation.</summary>
     public void SetDoorSide(string side) { lock (_lock) { _doorSide = side ?? ""; } }
@@ -360,6 +364,10 @@ public sealed class DockingGuidanceManager : IDisposable
                 // Do not reintroduce it. The door SIDE still feeds the jetway-side cue.)
                 double alongM = DockingGeometry.AlongTrackMetres(distM, hdgErr);
                 _lastAlongM = alongM;
+                bool moved = _retryPending
+                    && NavigationCalculator.CalculateDistance(lat, lon, _frameLat, _frameLon) * DockingGeometry.MetresPerNm > RetryJumpMetres;
+                _frameLat = lat; _frameLon = lon;
+                if (moved) { EndRetryLocked(); return; }
                 if (_retryPending && RetryGivenUpLocked(distM, groundSpeedKts))
                 {
                     EndRetryLocked();
@@ -426,8 +434,7 @@ public sealed class DockingGuidanceManager : IDisposable
                         }
                         if (DockingGeometry.IsOvershoot(alongM))
                         {
-                            _announcer.AnnounceImmediate("Stop. You have passed the stop position.");
-                            EndBadlyLocked(alongM); fireCompleted = true; break;
+                            EndBadlyLocked(alongM, "You have passed the stop position."); fireCompleted = true; break;
                         }
                         // Lateral miss — the approach can no longer converge (off the centerline
                         // in the squaring zone by more than the full intercept could close).
@@ -440,9 +447,7 @@ public sealed class DockingGuidanceManager : IDisposable
                         if (_gate?.IsDeiceArea != true && DockingGeometry.IsLateralMiss(alongM, absCrossM))
                         {
                             string side = crossFt > 0 ? "left" : "right"; // + = left of centerline
-                            _announcer.AnnounceImmediate(
-                                $"Stop. Too far {side} of the gate centerline. Back up and try again.");
-                            EndBadlyLocked(alongM); fireCompleted = true; break;
+                            EndBadlyLocked(alongM, $"Too far {side} of the gate centerline."); fireCompleted = true; break;
                         }
                         // Reaching the stop band on the centerline is NOT enough to call the
                         // park complete — the aircraft must also be SQUARE with the gate axis.
@@ -470,9 +475,7 @@ public sealed class DockingGuidanceManager : IDisposable
                             // (RearmBackupMetres) start a clean re-dock. Naming where the aircraft
                             // IS rather than commanding a turn is deliberate — a steering command
                             // would contradict "Back up and try again."
-                            _announcer.AnnounceImmediate(
-                                $"Stop. {AskewDescription(headingOffDeg)}. Back up and try again.");
-                            EndBadlyLocked(alongM); fireCompleted = true; break;
+                            EndBadlyLocked(alongM, $"{AskewDescription(headingOffDeg)}."); fireCompleted = true; break;
                         }
 
                         // Square by now — the askew case broke out above, and deice pads set
@@ -630,8 +633,10 @@ public sealed class DockingGuidanceManager : IDisposable
     /// Ends the approach on a bad park: silent, never the solid "docked" tone, and waiting for the
     /// second approach. The beeper is silenced, not disposed, so that approach has working audio.
     /// </summary>
-    private void EndBadlyLocked(double alongM)
+    private void EndBadlyLocked(double alongM, string why)
     {
+        _failedWhy = why;
+        _announcer.AnnounceImmediate($"Stop. {why} Back up and try again.");
         SilenceLocked();
         _overshootStop = true;
         _retryPending = true;

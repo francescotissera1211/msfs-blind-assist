@@ -203,6 +203,7 @@ public partial class MainForm
             return;
         }
         _lastAircraftLoadedTick = Environment.TickCount64;
+        dockingGuidanceManager?.ForgetRetry();
         currentAircraft?.OnSimContextReset();
         RestartPmdg737DisplaysIfSimulatorChanged();
         RestartBbs757DisplaysIfSimulatorChanged();
@@ -271,7 +272,7 @@ public partial class MainForm
         }
         currentAircraft?.OnSimContextReset();
         currentAircraft?.OnVariableCacheCleared();
-        dockingGuidanceManager?.OnConnectionLost();
+        dockingGuidanceManager?.ForgetRetry();
     }
 
     private void OnConnectionStatusChanged(object? sender, string status)

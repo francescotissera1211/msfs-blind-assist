@@ -72,7 +72,7 @@ public sealed class DockingRetryTests : IDisposable
     {
         // Past the stop on the line, with the good-park band skipped as a fast roll does.
         Roll(20, 0.5); Frame(-1.25);
-        Assert.Equal("Stop. You have passed the stop position.", _speech.All[^1]);
+        Assert.Equal("Stop. You have passed the stop position. Back up and try again.", _speech.All[^1]);
         int said = _speech.All.Count;
 
         Roll(-1.25, 15);
@@ -219,14 +219,14 @@ public sealed class DockingRetryTests : IDisposable
         Miss();
         Roll(5.8, 12);
         int said = _speech.All.Count;
-        _docking.OnConnectionLost();
+        _docking.ForgetRetry();
         Assert.False(_docking.NeedsPositionFeed);
         Assert.False(_docking.IsActive);
         Assert.Equal("", _docking.GetStatusAnnouncement());
         Assert.Empty(SaidAfter(said));
 
         _docking.SetDestinationGate(_gate);
-        _docking.OnConnectionLost();
+        _docking.ForgetRetry();
         Roll(20, 0);
         Assert.Equal(Done, _speech.All[^1]);
     }
@@ -235,7 +235,7 @@ public sealed class DockingRetryTests : IDisposable
     public void Leaving_the_stand_a_new_destination_or_switching_docking_off_ends_the_retry()
     {
         Miss();
-        Frame(400);
+        Roll(5.8, 301);
         Assert.False(_docking.NeedsPositionFeed);
         Assert.Equal(GivenUp, _speech.All[^1]);
 
@@ -249,6 +249,37 @@ public sealed class DockingRetryTests : IDisposable
         SettingsManager.Current.DockingGuidanceEnabled = false;
         Frame(5);
         Assert.False(_docking.NeedsPositionFeed);
+    }
+
+    // A teleport: the pilot is at another place, where "Docking guidance ended" means nothing.
+    [Theory]
+    [InlineData(5000, 0)]
+    [InlineData(150, 0)]
+    [InlineData(5, 200)]
+    public void An_aircraft_moved_elsewhere_ends_the_retry_without_a_word(double toGo, double right)
+    {
+        Miss();
+        int said = _speech.All.Count;
+        Frame(toGo, right);
+        Stand(11, toGo);
+        Assert.False(_docking.NeedsPositionFeed);
+        Assert.Equal("", _docking.GetStatusAnnouncement());
+        Assert.Empty(SaidAfter(said));
+    }
+
+    // "At the stop. Hold position." contradicted the callout, and a miss is called up to 6 m out.
+    [Fact]
+    public void Until_the_aircraft_has_backed_up_the_status_says_what_the_callout_said()
+    {
+        Miss();
+        Assert.Equal("Docking not finished. Too far right of the gate centerline. Back up and try again.", _docking.GetStatusAnnouncement());
+        Roll(5.8, 12);
+        Assert.Equal("Docking not finished. 10 metres to stop.", _docking.GetStatusAnnouncement());
+        Roll(12, 0.5); Frame(-1.25);
+        Assert.Equal("Docking not finished. You have passed the stop position. Back up and try again.", _docking.GetStatusAnnouncement());
+        Roll(-1.25, 15); Roll(15, 0, headingOff: 12);
+        Assert.StartsWith("Stop. ", _speech.All[^1]);
+        Assert.Equal("Docking not finished. " + _speech.All[^1]["Stop. ".Length..], _docking.GetStatusAnnouncement());
     }
 
     [Fact]
