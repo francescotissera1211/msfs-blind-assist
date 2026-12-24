@@ -356,7 +356,7 @@ public class A350NdPageTests
     {
         Assert.DoesNotContain(Lines("v2_nd_mapdata_34l"), l => l.Spoken.StartsWith("Cross", StringComparison.Ordinal));
         var cross = Assert.Single(Lines("v2_nd_mapdata_cross"), l => l.Spoken.StartsWith("Cross", StringComparison.Ordinal));
-        Assert.Matches(@"^Cross on runway 16R/34L: 6 o'clock, \d\.\d km, off the screen$", cross.Spoken);
+        Assert.Equal("Cross on runway 16R/34L: 6 o'clock, 1.5 km, off the screen", cross.Spoken);
         Assert.Equal("text", cross.Kind);
         // On the map and clear of the panel it is a place to press, as a name is; so is a flag, known by its size.
         var nd = Nd("v2_nd_mapdata_cross");

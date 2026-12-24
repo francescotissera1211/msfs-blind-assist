@@ -133,7 +133,8 @@ The function panel's rows read as names with their values (`A350NdPage.PanelRow`
 nothing entered on LANDING, "RWY: none, green; ROW LDG DIST: none, green". STATUS's headings each read
 with the value drawn under it (`IsHeadings`).
 
-A cross or a flag says the item it marks (`A350NdMap.MarkedItem`): "Cross on runway 16R/34L: 6 o'clock, 2.7 km". 2.0.0 moved
+A cross or a flag says the item it marks (`A350NdMap.MarkedItem`): "Cross on runway 16R/34L: 6 o'clock, 1.5 km, off the
+screen" (`v2_nd_mapdata_cross`, where the function panel covers it). 2.0.0 moved
 the cross within the ND's atlas (712,101); the flag's new place is in no recording yet, so it goes by its size, 18 by 26.
 
 The Displays panels and their hotkey read an open function panel in the window's words too, after what the ND shows
@@ -162,8 +163,8 @@ grey too); the MFD's note pad, open, takes a typed ND entry's keys, and the entr
 
 Far from the airport the zoomed ND says ARPT MAP LOADING for up to a minute, with no name, exit or function panel on it. The
 window's BTV steps wait for it ([A350-57], `A350BtvArming.MapStillLoadingAsync`), saying "The airport map is loading." once.
-
 Closing the window ends the run and puts the ND back ([A350-59]).
+
 After the last A/BRK press and before the ND goes back, Arm exit reads the BTV block's exit row
 (`A350BtvArming.ReadExitRow`, the run's last step on the zoomed map) and its read-back says what the row shows beside the
 distance, in the aircraft's own words and without the color: "BTV armed, exit K9, 1839 meters. The ND shows TOO SHORT. ND
