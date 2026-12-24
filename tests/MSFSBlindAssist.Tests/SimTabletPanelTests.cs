@@ -18,6 +18,7 @@ public class SimTabletPanelTests
         public bool Shown;                  // the sim draws the panel, so frames come
         public bool Draws = true;           // a press changes what the sim draws (false: paused, in a menu)
         public bool ToggleWorks = true;     // the toolbar's button was reached and pressed
+        public bool ToggleAnswerLost;       // pressed, but the toolbar's answer never came (TBAR-13)
         public bool ReaderAnswers = true;
         public bool ProbeAnswers = true;
         public bool ProbeDiesOnPress;       // the reader stops answering once the button is pressed
@@ -61,7 +62,7 @@ public class SimTabletPanelTests
             bool works = ToggleWorks && TogglesThatWork-- > 0;
             if (works && Draws) Shown = !Shown;
             if (works && ProbeDiesOnPress) ProbeAnswers = false;
-            return Task.FromResult(works);
+            return Task.FromResult(works && !ToggleAnswerLost);
         }
 
         // Stamped right before every press and right after every one that was made.
@@ -132,11 +133,35 @@ public class SimTabletPanelTests
     }
 
     [Fact]
-    public async Task Show_WithoutTheButton_FailsAndChecksNothing()
+    public async Task Show_WithoutTheButton_Fails_AndIsNotUndone()
     {
         var v = new FakeView { ToggleWorks = false };
         Assert.Equal(Outcome.Failed, await SimTabletPanel.ShowAsync(v.Eval, v.Toggle, v.Delay));
-        Assert.DoesNotContain(SimTabletPanel.FrameProbeStart, v.Evals);
+        Assert.Equal(1, v.Toggles);
+        Assert.Equal("false", v.Mark);
+    }
+
+    [Fact]
+    public async Task Show_WhosePressLostItsAnswer_IsShownOnceFramesCome_SoItCanBeHidden()
+    {
+        var v = new FakeView { ToggleAnswerLost = true };
+        Assert.Equal(Outcome.Shown, await SimTabletPanel.ShowAsync(v.Eval, v.Toggle, v.Delay));
+        Assert.Equal(1, v.Toggles);
+        Assert.Equal("true", v.Mark);
+        Assert.Contains(SimTabletPanel.ReleaseKeyboard, v.Evals);
+    }
+
+    [Fact]
+    public async Task Hide_WhosePressLostItsAnswer_IsHiddenOnceFramesStop()
+    {
+        var v = new FakeView { Shown = true, Mark = "true", ToggleAnswerLost = true };
+        Assert.Equal(Outcome.Hidden, await SimTabletPanel.HideAsync(v.Eval, v.Toggle, delay: v.Delay));
+        Assert.Equal(1, v.Toggles);
+        Assert.Equal("false", v.Mark);
+
+        var unreached = new FakeView { Shown = true, Mark = "true", ToggleWorks = false };
+        Assert.Equal(Outcome.Failed, await SimTabletPanel.HideAsync(unreached.Eval, unreached.Toggle, delay: unreached.Delay));
+        Assert.Equal("true", unreached.Mark);
     }
 
     [Fact]
@@ -281,6 +306,36 @@ public class SimTabletPanelTests
         toolbar.Hold.SetResult();
         Assert.True(await first);
         Assert.Single(toolbar.Presses);
+    }
+
+    // A UI thread that has stopped pumping, as on exit while it waits for the toolbar window's own close.
+    private sealed class FrozenUi : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
+    public async Task APressAskedForOnAFrozenUiThread_StillLetsTheToolbarGo()
+    {
+        var pages = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int asked = 0;
+        var toolbar = new CoherentSimToolbar(_ => { asked++; return pages.Task; }, (_, _, _) => Task.FromResult(""), () => "script");
+        var before = SynchronizationContext.Current;
+        Task<bool> press;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(new FrozenUi());
+            press = SimTabletPanel.ToggleAsync(toolbar, null);
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref asked) == 1, 5000));
+        pages.SetResult("[]");
+
+        // The exit's own calls on the same page: they wait for the press's lock.
+        var next = Task.Run(() => toolbar.ListAsync(null, CancellationToken.None));
+        Assert.Same(next, await Task.WhenAny(next, Task.Delay(5000)));
+        Assert.Same(press, await Task.WhenAny(press, Task.Delay(5000)));
+        Assert.False(await press);
     }
 
     [Fact]

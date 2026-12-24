@@ -976,7 +976,8 @@ public partial class MainForm
         }
     }
 
-    // One press of the sim toolbar's tablet button (STAB-16), never on the page the toolbar window holds.
+    // One press of the sim toolbar's tablet button (STAB-16), never on the page the toolbar window holds. Called on
+    // the UI thread; the press itself runs off it.
     private Task<bool> PressSimTabletButtonAsync() => SimTabletPanel.ToggleAsync(simToolbarPage, coherentSimToolbar?.HeldPageId);
 
     private bool SimTabletWindowShown => simTabletForm is { IsDisposed: false, Visible: true };
@@ -1077,7 +1078,8 @@ public partial class MainForm
             // The page says whether MSFSBA showed a panel (HideAsync reads its mark first): AlreadyHidden
             // when it showed none, Unknown when the tablet does not answer (no sim, MSFS 2020), which
             // returns at once and leaves nothing known to hide.
-            var hide = Task.Run(() => SimTabletPanel.HideAsync(client.EvaluateAsync, PressSimTabletButtonAsync, verify: false));
+            int? held = coherentSimToolbar?.HeldPageId;        // read here, on the UI thread
+            var hide = Task.Run(() => SimTabletPanel.HideAsync(client.EvaluateAsync, () => SimTabletPanel.ToggleAsync(simToolbarPage, held), verify: false));
             if (!hide.Wait(2500)) Log.Warn("SimTablet", "hide panel on exit: timed out");
             else if (hide.Result is not (SimTabletPanel.Outcome.Hidden or SimTabletPanel.Outcome.AlreadyHidden or SimTabletPanel.Outcome.Unknown))
                 Log.Warn("SimTablet", $"hide panel on exit: {hide.Result}");

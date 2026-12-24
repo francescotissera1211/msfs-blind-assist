@@ -73,10 +73,18 @@ public static class SimTabletPanel
     /// toolbar page or its tablet button could not be reached (logged), a press is still running
     /// (one at a time: a second toggle would undo it), or MSFSBA is exiting.
     /// <paramref name="heldPageId"/> is the page the in-sim toolbar window's link holds, never evaluated on.
+    /// The press runs off the caller's thread whole: asked for on the UI thread, it would else hold the
+    /// toolbar page's lock until that thread pumps, and exit blocks it while the toolbar window's panel
+    /// waits for the same lock to close.
     /// </summary>
-    internal static async Task<bool> ToggleAsync(ISimToolbar toolbar, int? heldPageId)
+    internal static Task<bool> ToggleAsync(ISimToolbar toolbar, int? heldPageId)
     {
-        if (IsShutDown || !await OnePress.WaitAsync(0)) return false;
+        if (IsShutDown || !OnePress.Wait(0)) return Task.FromResult(false);
+        return Task.Run(() => PressToolbarAsync(toolbar, heldPageId));
+    }
+
+    private static async Task<bool> PressToolbarAsync(ISimToolbar toolbar, int? heldPageId)
+    {
         try
         {
             bool pressed = await toolbar.ToggleAsync(PanelId, heldPageId, ShutDownToken.Token);
@@ -143,7 +151,8 @@ public static class SimTabletPanel
     /// <summary>
     /// Shows the panel: presses the button, then waits for the view's frames. With none, the press
     /// is undone (it may have closed a panel the sim shows but does not draw, paused or in its menu),
-    /// so the panel is left as it was. Nothing is pressed while the reader does not answer, as no
+    /// so the panel is left as it was. A press that answers false may still have reached the sim (TBAR-13):
+    /// frames then say it did, and with none it is not undone, as an undo could open the panel. Nothing is pressed while the reader does not answer, as no
     /// press could then be checked or undone.
     /// </summary>
     public static async Task<Outcome> ShowAsync(Func<string, Task<string>> eval, Func<Task<bool>> toggle, Func<int, Task>? delay = null)
@@ -151,7 +160,8 @@ public static class SimTabletPanel
         var wait = new Waiter(delay);
         if (await eval(ReadShown) is not ("true" or "false")) return Outcome.Unknown;
         await eval(ClearFocusRecord);
-        if (!await PressAsync(eval, toggle)) return Outcome.Failed;
+        bool pressed = await PressAsync(eval, toggle);
+        if (!pressed && IsShutDown) return Outcome.Failed;
         bool? frames = await ViewGetsFramesAsync(eval, wait, 1500, 250);
         // A check that got no answer is asked once more after a moment (the reader re-installing): a
         // panel up but unmarked could not be hidden from the window later.
@@ -162,6 +172,7 @@ public static class SimTabletPanel
             await eval(ReleaseKeyboard);
             return Outcome.Shown;
         }
+        if (!pressed) return Outcome.Failed;
         // No frames: undo the press; an undo that could not be pressed leaves it unknown.
         if (frames == false) return await PressAsync(eval, toggle) ? Outcome.NotShown : Outcome.Unverified;
         return Outcome.Unverified;
@@ -185,7 +196,8 @@ public static class SimTabletPanel
     /// tries again once frames come. <paramref name="cancel"/>, checked after the frame check,
     /// stops it (the window opened again meanwhile). The press counts only once the frames stop
     /// (<paramref name="verify"/>; exit skips it to stay within its time); else StillShown, keeping
-    /// the mark, or Unverified when the check got no answer. Unknown (nothing pressed) keeps it too.
+    /// the mark, or Unverified when the check got no answer. A press that answers false is checked too, and
+    /// is Hidden when the frames stop, else Failed. Unknown (nothing pressed) keeps it too.
     /// </summary>
     public static async Task<Outcome> HideAsync(Func<string, Task<string>> eval, Func<Task<bool>> toggle, Func<bool>? cancel = null, bool verify = true, Func<int, Task>? delay = null)
     {
@@ -196,10 +208,12 @@ public static class SimTabletPanel
         bool? frames = await ViewGetsFramesAsync(eval, wait, 1000, 250);
         if (frames == null || cancel?.Invoke() == true) return Outcome.Unknown;
         if (frames == false) return Outcome.NotDrawn;
-        if (!await PressAsync(eval, toggle)) return Outcome.Failed;
+        bool pressed = await PressAsync(eval, toggle);
+        if (!pressed && (!verify || IsShutDown)) return Outcome.Failed;
         if (verify)
         {
             bool? stopped = await ViewStopsFramesAsync(eval, wait, 2500, 500, 250);
+            if (!pressed && stopped != true) return Outcome.Failed;
             if (stopped == null) return Outcome.Unverified;
             if (stopped == false) return Outcome.StillShown;
         }
