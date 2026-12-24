@@ -11,11 +11,23 @@ Moved 2026-10-10 from gsx-stands-docking.md (split for the rule budget).
 
 ## DCK-18
 
-- `DockingGeometry.ClampStopToOccupancy` must never be removed or simplified to clamp on `gatedistancethreshold` unconditionally, and must clamp only the `.py`-shifted stop, never the navdata base point — it must remain a no-op for deice pads, navdata-only gates, already-inside-circle datums, and VDGS-reliant gates whose stop sits beyond the threshold. → [gsx.md](../gsx.md)
+- `DockingGeometry.ClampStopToOccupancy` must never be removed or simplified to clamp on `gatedistancethreshold` unconditionally, and must clamp only the `.py`-shifted stop, never the navdata base point — it must remain a no-op for deice pads, navdata-only gates, already-inside-circle datums, and VDGS-reliant gates whose stop sits beyond the threshold. Behind the parking position the circle holds for every stop, shifted or not. → [gsx.md](../gsx.md)
 
-Corrected 2026-12-24: the circle is about the DATUM, so the clamp is given datum points, the stop position less the nosewheel distance (DCK-16). The old target lay one nosewheel distance too deep and the clamp hid it at hundreds of gates; now it moves almost nothing: over the installed profiles, 647 stands to 1 for an A350-900 and 638 to 0 for a 777-300ER at gates with a stop function. The "VDGS-reliant" gates were mostly that same error: EDDF A66 (stop 25.1 m, threshold 15 m) puts a 777-300ER's datum 3.7 m past the parking position. The exception stays for a small aircraft at a deep stop (an A320 there: 16.7 m).
+Corrected 2026-12-24: the circle is about the DATUM, so the clamp is given datum points, the stop position less the nosewheel distance (DCK-16). The old target lay one nosewheel distance too deep and the clamp hid it at hundreds of gates; ahead of the parking position it now moves almost nothing: over the installed profiles, 3 stands for a 777-300ER that fits them, hundreds before. The "VDGS-reliant" gates were mostly that same error: EDDF A66 (stop 25.1 m, threshold 15 m) puts a 777-300ER's datum 3.7 m past the parking position. The exception stays for a small aircraft at a deep stop (an A320 there: 16.7 m).
+
+The side behind, added 2026-12-24: a long aircraft at a stand whose profile gives it no offset can have its datum further behind the parking position than the circle reaches, and GSX would offer to reposition after "GSX docking complete". 69 of 3,096 stands that fit a 777-300ER, 54 for an A350-900 (up to 18 m too far, EDDL V11A); those stop 2 m inside the circle now, never past the parking position. Proven: the circle reaches behind (KBOS E13, 10 m behind, accepted). Not proven: that GSX accepts a stop placed by this side at its edge, and where its own parking display then says to stop; check it in the simulator.
 
 Moved 2026-10-10 from gsx-stands-docking.md (split for the rule budget).
+
+## DCK-48
+
+- A GSX stop offset is never guessed. `GsxPython` runs the part of Python the profiles write their offsets in, the way the author wrote it; what it cannot know is unknown, a condition on it is followed both ways, and an offset counts only when all ways agree. Otherwise it is null, "there is an offset and it cannot be read", which must never become `GsxOffset.Zero`: docking then guides to the parking position, says "GSX stop for this aircraft unknown, guiding to the parking position." and ends without "GSX docking complete". An error the profile itself would raise is no offset. A handler script (`<profile>_handler.py`) that calls `gate.setStopPositionOffset` replaces the `.py` function: GSX's manual says so. → [gsx.md](../gsx.md)
+
+Added 2026-12-24. Before, four shapes of function were matched with regular expressions and anything else was silently 0 or a wrong number. Checked against a second evaluator written separately, in Python, over all 120 installed profiles with stands, 10,700 stands and nine aircraft types.
+
+Two installed handlers set offsets. EDDM's holds the tables for the whole airport while every function of the `.py` returns 0: gate 155 gives a 777-300ER 14 m, which puts its datum 6.5 m behind the parking position (threshold 7 m); with 0 it stood 20.5 m behind. It looks a stand up by `gate.number` and `gate.suffix`; that GSX gives the letter of a `GATE_A` stand as its suffix is an assumption, to be checked at a lettered EDDM stand. LTFM's sets one only for the active half of a MARS stand (`gate.activeMarsId`), which Blind Assist cannot know: null at 32 stands, the `.py` function everywhere else.
+
+It is a reader for downloaded files, so it stays closed: no import, no file, no network, limited steps, paths and depth. Never replace it with a Python that runs the profile.
 
 ## DCK-19
 

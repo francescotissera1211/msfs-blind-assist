@@ -1,4 +1,5 @@
 using MSFSBlindAssist.Database.Models;
+using MSFSBlindAssist.Navigation;
 using MSFSBlindAssist.Services.Gsx;
 
 namespace MSFSBlindAssist.Services;
@@ -8,7 +9,7 @@ namespace MSFSBlindAssist.Services;
 /// position, for the occupancy clamp's log line.
 /// </summary>
 public readonly record struct DockingStop(
-    double Latitude, double Longitude, double HeadingTrue, bool NosewheelUnknown,
+    double Latitude, double Longitude, double HeadingTrue, bool NosewheelUnknown, bool OffsetUnknown,
     bool Clamped, double BaseStopAlong, double DesiredAlong, double ClampedAlong);
 
 /// <summary>
@@ -23,7 +24,11 @@ public readonly record struct DockingStop(
 /// </summary>
 public static class DockingStopResolver
 {
-    public static DockingStop Resolve(ParkingSpot gate, GsxOffset offset, double? nosewheelMetres)
+    /// <summary>A stop position no further than this from the parking position is that same point.</summary>
+    private const double SamePointMetres = 1.0;
+
+    /// <param name="offset">Null: the profile moves the stop, and by how much cannot be read ([DCK-48]).</param>
+    public static DockingStop Resolve(ParkingSpot gate, GsxOffset? offset, double? nosewheelMetres)
     {
         double heading = gate.StopHeading ?? gate.Heading;
 
@@ -32,12 +37,21 @@ public static class DockingStopResolver
         // stop: GSX's manual says their stop is a nosewheel point too, which nobody has measured.
         if (gate.StopLatitude is not { } stopLat || gate.StopLongitude is not { } stopLon || gate.IsDeiceArea)
             return new DockingStop(gate.StopLatitude ?? gate.Latitude, gate.StopLongitude ?? gate.Longitude,
-                heading, false, false, 0, 0, 0);
+                heading, false, false, false, 0, 0, 0);
+
+        // The parking position is where the scenery puts a parked datum: the best point there is when the
+        // stop is not known, and the right one when the profile's stop is that very point and nothing
+        // shifts it, because then nobody measured a nosewheel there (about 100 stands: VCBI, WSSL, KATL ...).
+        if (offset is not { } shift)
+            return new DockingStop(gate.Latitude, gate.Longitude, heading, false, true, false, 0, 0, 0);
+        if (shift == GsxOffset.Zero
+            && NavigationCalculator.CalculateDistance(gate.Latitude, gate.Longitude, stopLat, stopLon) * DockingGeometry.MetresPerNm <= SamePointMetres)
+            return new DockingStop(gate.Latitude, gate.Longitude, heading, false, false, false, 0, 0, 0);
 
         double nosewheel = nosewheelMetres ?? 0.0;
         DockingGeometry.ShiftStopMetres(stopLat, stopLon, heading, -nosewheel, 0.0, out double baseLat, out double baseLon);
         DockingGeometry.ShiftStopMetres(stopLat, stopLon, heading,
-            offset.LongitudinalMetres - nosewheel, offset.LateralMetres, out double lat, out double lon);
+            shift.LongitudinalMetres - nosewheel, shift.LateralMetres, out double lat, out double lon);
 
         if (nosewheelMetres == null)
         {
@@ -45,16 +59,16 @@ public static class DockingStopResolver
             // position is where the scenery puts a parked datum, so never go past it: short, not far.
             double past = DockingGeometry.AlongTrackFrom(gate.Latitude, gate.Longitude, lat, lon, heading);
             if (past > 0) DockingGeometry.ShiftStopMetres(lat, lon, heading, -past, 0.0, out lat, out lon);
-            return new DockingStop(lat, lon, heading, true, false, 0, 0, 0);
+            return new DockingStop(lat, lon, heading, true, false, false, 0, 0, 0);
         }
 
         if (gate.GateDistanceThreshold is not { } threshold)
-            return new DockingStop(lat, lon, heading, false, false, 0, 0, 0);
+            return new DockingStop(lat, lon, heading, false, false, false, 0, 0, 0);
 
         // Keep the datum inside the circle in which GSX counts the aircraft as parked ([DCK-18]).
         bool clamped = DockingGeometry.ClampStopToOccupancy(
             gate.Latitude, gate.Longitude, baseLat, baseLon, heading, threshold, ref lat, ref lon,
             out double baseAlong, out double desiredAlong, out double clampedAlong);
-        return new DockingStop(lat, lon, heading, false, clamped, baseAlong, desiredAlong, clampedAlong);
+        return new DockingStop(lat, lon, heading, false, false, clamped, baseAlong, desiredAlong, clampedAlong);
     }
 }

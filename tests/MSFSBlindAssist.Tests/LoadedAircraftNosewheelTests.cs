@@ -28,7 +28,7 @@ public sealed class LoadedAircraftNosewheelTests : IDisposable
     private string Aircraft(string package, string relative, string text)
         => Write(Path.Combine("Packages", "Community", package, "SimObjects", "Airplanes", relative), text);
 
-    private GsxAirplaneProfile Profile() => new(GsxAirplanes, Packages);
+    private GsxAirplaneProfile Profile() => new(GsxAirplanes, () => Packages);
 
     private static string Type(string icao) => $"[GENERAL]\nicao_type_designator = {icao}";
     private static string Model(double feet) => FormattableString.Invariant($"[CONTACT_POINTS]\npoint.0 = 1, {feet}, 0, -5\npoint.1 = 1, -15, 9, -5");
@@ -75,6 +75,41 @@ public sealed class LoadedAircraftNosewheelTests : IDisposable
         Aircraft("base", @"FNX320\flight_model.cfg", Model(27.7));
         Aircraft("livery", @"FNX320_DLH\aircraft.cfg", "[VARIATION]\nbase_container = \"..\\FNX320\"");
         Nosewheel(8.44, "flight_model.cfg", @"SimObjects\Airplanes\FNX320_DLH\aircraft.CFG", "A320");
+    }
+
+    // The simulator lays the packages over one another: a small add-on that brings only an aircraft.cfg stands beside
+    // the aircraft's own files, and of two packages with the same file the later name counts, whole.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_mod_with_the_same_folder_does_not_hide_the_aircraft_s_own_files(bool fullPath)
+    {
+        string mod = Aircraft("a-mod", @"PMDG 737-800\config\aircraft.cfg", "[FLTSIM.0]\ntitle = x");
+        Aircraft("pmdg-800", @"PMDG 737-800\config\aircraft.cfg", Type("B738"));
+        Aircraft("pmdg-800", @"PMDG 737-800\config\flight_model.cfg", Model(40.0));
+        string file = fullPath ? mod : @"SimObjects\Airplanes\PMDG 737-800\config\aircraft.cfg";
+        Nosewheel(12.19, "flight_model.cfg", file, "B738");
+
+        Aircraft("z-mod", @"PMDG 737-800\config\flight_model.cfg", "[CONTACT_POINTS]\npoint.1 = 1, 30, 0, -5");
+        Nosewheel(9.14, "flight_model.cfg", file, "B738");
+        // An official package is always below the pilot's own.
+        Write(@"Packages\Official\OneStore\zz-asobo\SimObjects\Airplanes\PMDG 737-800\config\flight_model.cfg", Model(50));
+        Nosewheel(9.14, "flight_model.cfg", file, "B738");
+    }
+
+    // With both simulators installed the packages of the one that runs count, and it may not have run yet when the scan was warmed.
+    [Fact]
+    public void The_packages_are_those_of_the_simulator_that_runs()
+    {
+        Write(@"2020\Community\p\SimObjects\Airplanes\X\gsx.cfg", Gsx("A359", 20.0));
+        Write(@"2024\Community\p\SimObjects\Airplanes\X\gsx.cfg", Gsx("A359", 24.0));
+        string running = "2024";
+        var profile = new GsxAirplaneProfile(GsxAirplanes, () => Path.Combine(_root, running));
+        Assert.Equal((24.0, "gsx.cfg of the type"), profile.GetNosewheel(null, "A359"));
+        running = "2020";
+        Assert.Equal((20.0, "gsx.cfg of the type"), profile.GetNosewheel(null, "A359"));
+        Assert.Contains("new(packages: () => AircraftCfgCatalog.FindInstalledPackagesPath(simConnectManager.DetectedSimulatorVersion))",
+            Source("MSFSBlindAssist", "MainForm.cs"));
     }
 
     [Fact]

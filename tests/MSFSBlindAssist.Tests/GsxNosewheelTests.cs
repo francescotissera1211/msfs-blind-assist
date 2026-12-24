@@ -74,6 +74,12 @@ public class GsxNosewheelTests
     [Fact]
     public void An_unknown_type_has_no_fallback()
     {
+        // Types without a profile of their own among the measured ones, between their neighbours' figures.
+        Assert.InRange(GsxNosewheel.TypeFallback("B78X")!.Value, 25.0, 28.88);
+        Assert.InRange(GsxNosewheel.TypeFallback("BCS1")!.Value, 11.0, 13.1);
+        Assert.InRange(GsxNosewheel.TypeFallback("BCS3")!.Value, 13.0, 15.3);
+        Assert.InRange(GsxNosewheel.TypeFallback("CRJ7")!.Value, 12.5, 15.01);
+        Assert.InRange(GsxNosewheel.TypeFallback("CRJX")!.Value, 16.5, 18.80);
         Assert.Null(GsxNosewheel.TypeFallback("ZZZZ"));
         Assert.Null(GsxNosewheel.TypeFallback(null));
         Assert.Equal(GsxNosewheel.TypeFallback("A388"), GsxNosewheel.TypeFallback("A380"));

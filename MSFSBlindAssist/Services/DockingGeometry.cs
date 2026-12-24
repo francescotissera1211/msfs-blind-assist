@@ -326,6 +326,12 @@ public static class DockingGeometry
     /// otherwise land outside their circle are moved).
     /// </para>
     /// <para>
+    /// Behind the parking position the same circle holds: a datum more than the threshold behind it (a long
+    /// aircraft at a stand whose profile gives it no offset) is brought forward to the same 2 m inside, never
+    /// past the parking position. That the circle reaches behind is measured (KBOS E13, 10 m); a stop placed
+    /// by this side of the clamp has not been checked in the simulator yet.
+    /// </para>
+    /// <para>
     /// Verified live (KBOS E13, B772, 2026-06-13): datum 31.5 m → 23 m → GSX arrival services
     /// + jetway connects; EDDF A66 / KATL C20 untouched. See [DCK-18], [DCK-3] and
     /// docs/gsx.md, "Developer internals" (its GSX static occupancy clamp bullet). Pure function;
@@ -344,6 +350,14 @@ public static class DockingGeometry
         desiredAlong  = AlongTrackFrom(ppLat, ppLon, sLat, sLon, stopHeadingTrue);
         clampedAlong  = desiredAlong;
 
+        double inside = Math.Max(0.0, gateDistanceThreshold - OccupancyClampMarginMetres);
+        if (desiredAlong < -gateDistanceThreshold)
+        {
+            clampedAlong = -inside;
+            ShiftStopMetres(sLat, sLon, stopHeadingTrue, clampedAlong - desiredAlong, 0.0, out sLat, out sLon);
+            return true;
+        }
+
         // (a) Base stop sits clearly beyond the static circle → VDGS-reliant gate; clamping
         // would pull the datum short of the profile's own stop.
         // The tolerance keeps the author-set-threshold-==-stop-distance knife-edge (KBOS E13:
@@ -358,7 +372,7 @@ public static class DockingGeometry
         // bad scenery data degrades to "datum on the parking point" (still inside any positive
         // circle) rather than inverting the geometry. pullBack stays > 0: desiredAlong is already
         // > gateDistanceThreshold >= 0, and clampedAlong <= gateDistanceThreshold - margin.
-        clampedAlong = Math.Max(0.0, gateDistanceThreshold - OccupancyClampMarginMetres);
+        clampedAlong = inside;
         double pullBack = desiredAlong - clampedAlong; // > 0
         ShiftStopMetres(sLat, sLon, stopHeadingTrue, -pullBack, 0.0, out sLat, out sLon);
         return true;

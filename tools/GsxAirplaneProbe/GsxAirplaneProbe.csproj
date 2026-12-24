@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxAirplaneProfile.cs" Link="Linked\GsxAirplaneProfile.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\GsxNosewheel.cs" Link="Linked\GsxNosewheel.cs" />
+    <Compile Include="..\..\MSFSBlindAssist\Services\AircraftCfgCatalog.cs" Link="Linked\AircraftCfgCatalog.cs" />
     <Compile Include="..\..\MSFSBlindAssist\Services\Gsx\LoadedAircraftFiles.cs" Link="Linked\LoadedAircraftFiles.cs" />
     <!-- The package-folder layout the profile scan walks (Community, Community2024, Official*); dependency-free by design so it can be linked here. -->
     <Compile Include="..\..\MSFSBlindAssist\Database\MsfsPackageLayout.cs" Link="Linked\MsfsPackageLayout.cs" />

@@ -98,9 +98,10 @@ public sealed class DockingGuidanceManager : IDisposable
     // variable that decides whether the squaring turn can be finished before the stop,
     // and it is the one a blind pilot cannot poll mid-turn — both hands are busy.
     private readonly DockingSpeedCallout _speedCallout = new();
-    private GsxOffset _stopOffset = GsxOffset.Zero; // GSX .py per-aircraft stop offset (metres); Zero = the stop position itself
+    private GsxOffset? _stopOffset = GsxOffset.Zero; // GSX per-aircraft stop offset (metres); Zero = the stop position itself, null = cannot be read
     private double? _nosewheelMetres;  // nosewheel ahead of the datum; null = not known
     private bool _nosewheelUnknown;    // the current stop was resolved without it (spoken at engage)
+    private bool _offsetUnknown;       // ... or without the profile's offset for this aircraft (spoken too)
     // Cue 2: GSX gatedistancethreshold override for engage range (null = use DockingGeometry.EngageRangeMetres).
     // Clamped to [20, 70] m when non-null. Set from the .ini gate's gatedistancethreshold field.
     private double? _engageRangeOverrideMetres;
@@ -224,9 +225,10 @@ public sealed class DockingGuidanceManager : IDisposable
     /// <c>LongitudinalMetres</c> forward along the gate stop heading, <c>LateralMetres</c>
     /// perpendicular (right = +). Shifts the stop TARGET so the park ends where GSX's VDGS
     /// would stop this airframe, instead of the bare navdata base. <see cref="GsxOffset.Zero"/>
-    /// (the default, and the value for deice areas) reproduces today's behaviour exactly.
+    /// (the default, and the value for deice areas) leaves the stop where it is. Null when the profile
+    /// moves it by an amount that cannot be read: docking then guides to the parking position and says so.
     /// </summary>
-    public void SetStopOffset(GsxOffset offset) { lock (_lock) { _stopOffset = offset; } }
+    public void SetStopOffset(GsxOffset? offset) { lock (_lock) { _stopOffset = offset; } }
 
     /// <summary>
     /// Override the engage range (metres) from the gate's GSX <c>gatedistancethreshold</c> value.
@@ -281,6 +283,7 @@ public sealed class DockingGuidanceManager : IDisposable
                 DockingStop stop = DockingStopResolver.Resolve(_gate, _stopOffset, _nosewheelMetres);
                 double sLat = stop.Latitude, sLon = stop.Longitude, centerHdg = stop.HeadingTrue;
                 _nosewheelUnknown = stop.NosewheelUnknown;
+                _offsetUnknown = stop.OffsetUnknown;
                 if (stop.Clamped && !_occupancyClampLogged)
                 {
                     _occupancyClampLogged = true;
@@ -416,7 +419,7 @@ public sealed class DockingGuidanceManager : IDisposable
                             // fires; the pilot creeps on and gets the overshoot "Stop." at −1 m —
                             // still a verbal closure.
                             _announcer.AnnounceImmediate(
-                                CompletionPhrase(deice, _gate?.StopLatitude != null && !_nosewheelUnknown));
+                                CompletionPhrase(deice, _gate?.StopLatitude != null && !_nosewheelUnknown && !_offsetUnknown));
                             _tone.Stop();      // lateral steering done — kill the pan tone
                             // Keep the SOLID hold tone (the beeper's continuous mode, which fires
                             // at alongM <= StopTolerance) for CompletedHoldToneSeconds so the
@@ -600,9 +603,9 @@ public sealed class DockingGuidanceManager : IDisposable
                 ? $"Docking guidance. {dist} to stop."
                 : $"Docking guidance. {vdgs}. {dist} to stop.";
             // The stop is then only the parking position, and a VDGS display will disagree with it.
-            string nosewheel = _nosewheelUnknown
-                ? " Nosewheel distance unknown, guiding to the parking position." : "";
-            _announcer.AnnounceImmediate(baseMsg + nosewheel + steer + orientationPhrase);
+            string unknown = _nosewheelUnknown ? " Nosewheel distance unknown, guiding to the parking position."
+                : _offsetUnknown ? " GSX stop for this aircraft unknown, guiding to the parking position." : "";
+            _announcer.AnnounceImmediate(baseMsg + unknown + steer + orientationPhrase);
         }
 
         _tone.InvertPan = SettingsManager.Current.TaxiGuidanceInvertSteeringTone;
@@ -775,7 +778,7 @@ public sealed class DockingGuidanceManager : IDisposable
                 "stopLat={12:F8} stopLon={13:F8} acLat={14:F8} acLon={15:F8}",
                 _state, gs, distM, alongM,
                 hdgErr, lineupErr, crossFt, stopHeadingTrue, acHdgTrue,
-                _stopOffset.LongitudinalMetres, _stopOffset.LateralMetres,
+                _stopOffset?.LongitudinalMetres, _stopOffset?.LateralMetres,
                 _gate?.IsDeiceArea == true, stopLat, stopLon, acLat, acLon,
                 _nosewheelMetres));
         }

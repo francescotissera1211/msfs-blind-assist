@@ -1,6 +1,10 @@
 ---
 paths:
   - "MSFSBlindAssist/Services/Docking*.cs"
+  - "MSFSBlindAssist/Services/Gsx/GsxOffset.cs"
+  - "MSFSBlindAssist/Services/Gsx/GsxPython.cs"
+  - "MSFSBlindAssist/Services/Gsx/GsxStopOffsetResolver.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*GsxStopOffset*.cs"
   - "MSFSBlindAssist/Services/DistanceFormatter.cs"
   - "MSFSBlindAssist/Settings/DistanceUnit.cs"
   - "tests/MSFSBlindAssist.Tests/**/*Docking*.cs"
@@ -12,7 +16,7 @@ paths:
 Loaded when Claude reads matching code. Background: docs/gsx.md. Full text of each rule: docs/invariants/gsx-docking.md.
 
 - [DCK-17] The docking lateral cue must use the heading-error angle, never `CalculateCrossTrackError`, which yields +/-180 deg garbage when docking from behind. Full: docs/invariants/gsx-docking.md#dck-17
-- [DCK-18] Never remove `DockingGeometry.ClampStopToOccupancy` or clamp on `gatedistancethreshold` unconditionally; it takes DATUM points (stop less the nosewheel distance), moves only a `.py`-shifted stop, and stays a no-op for deice pads and navdata-only gates (more: see full). Full: docs/invariants/gsx-docking.md#dck-18
+- [DCK-18] Never remove `DockingGeometry.ClampStopToOccupancy`; it takes DATUM points (stop less the nosewheel distance), pulls back from beyond `gatedistancethreshold` only a `.py`-shifted stop whose base lies inside, brings forward any stop further behind than it, and stays a no-op for deice pads and navdata-only gates (more: see full). Full: docs/invariants/gsx-docking.md#dck-18
 - [DCK-19] Docking's lateral tone must use the runway-lineup PRECISION profile (`UpdateHeadingErrorWithThresholds`), never the width-scaled overload, whose MIN_SCALE clamp is too loose for parking. Full: docs/invariants/gsx-docking.md#dck-19
 - [DCK-20] `DockingCompleted` must fire `taxiGuidanceManager.StopGuidance()` exactly once, with the event raised outside the docking lock, or taxi guidance stays stuck in LiningUp. Full: docs/invariants/gsx-docking.md#dck-20
 - [DCK-21] Arrival ownership stays ENGAGE-LATCHED (docking `IsActive` = Docking or Stopped), never widened back to gate-set semantics, which left pilots silent when docking never engaged. Full: docs/invariants/gsx-docking.md#dck-21
@@ -33,3 +37,4 @@ Mirrored from simconnect-data.md (it governs the heading `DockingGuidanceManager
 
 Mirrored from taxi-steering.md (it names the docking tone, which `DockingGuidanceManager` drives; change it there and here together):
 - [STR-26] Gate lineup, docking, the backtracks' centerline phases and the rollout tone take NO yaw-rate lead; never add one unmeasured. Full: docs/invariants/taxi-steering.md#str-26
+- [DCK-48] Never guess a GSX offset: `GsxPython` runs the profile's own code, a handler's `gate.setStopPositionOffset` replaces the `.py` offset, and one that cannot be read is null, never `GsxOffset.Zero`: docking then guides to the parking position, says so and never speaks "GSX docking complete". Full: docs/invariants/gsx-docking.md#dck-48

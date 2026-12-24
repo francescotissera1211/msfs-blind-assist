@@ -98,4 +98,42 @@ public class DockingNosewheelStopTests
         Assert.True(far.Clamped);
         Assert.Equal(23.0, far.Latitude * DockingGeometry.MetresPerDegLat, 0.01);
     }
+
+    // The circle has a back as well: outside it GSX offers to reposition, and "docking complete" would be wrong.
+    [Theory]
+    [InlineData(4.0, 0.0, 15.0, -13.0)]     // 22.7 m behind: brought to 2 m inside
+    [InlineData(12.0, 0.0, 15.0, -14.7)]    // inside, however little: left where the profile puts it
+    [InlineData(6.2, 14.0, 7.0, -6.5)]      // EDDM 155 with its handler's 14 m: inside its 7 m
+    [InlineData(4.0, 0.0, 1.0, 0.0)]        // a threshold smaller than the margin
+    public void The_occupancy_clamp_holds_behind_the_parking_position_too(double gap, double offset, double threshold, double expected)
+        => Assert.Equal(expected, DatumAlong(Stand(gap, threshold), new GsxOffset(offset, 0), 26.7), 0.05);
+
+    // 104 stands (VCBI, WSSL, KATL ...) have their "stop position" on the parking position: nobody measured a
+    // nosewheel there, and a 777-300ER would stop 26.7 m behind the stand.
+    [Theory]
+    [InlineData(0.0, 25.0)]
+    [InlineData(0.9, 25.0)]
+    [InlineData(-0.9, 60.0)]
+    public void A_stop_on_the_parking_position_is_a_datum_position(double gap, double threshold)
+    {
+        Assert.Equal(0.0, DatumAlong(Stand(gap, threshold), GsxOffset.Zero, 26.7), 0.01);
+        Assert.Equal(0.0, DatumAlong(Stand(gap, threshold), GsxOffset.Zero, null), 0.01);
+    }
+
+    // PHNL C5: the author left the stop on the parking position and counts the nosewheel from it.
+    [Fact]
+    public void An_offset_from_a_stop_on_the_parking_position_still_counts_from_it()
+        => Assert.Equal(2.1, DatumAlong(Stand(0), new GsxOffset(28.8, 0), 26.7), 0.05);
+
+    // The profile moves the stop by an amount nobody can read: not zero, so not the stop position.
+    [Theory]
+    [InlineData(26.7)]
+    [InlineData(null)]
+    public void An_unreadable_offset_guides_to_the_parking_position_and_says_so(double? nosewheel)
+    {
+        DockingStop stop = DockingStopResolver.Resolve(Stand(20), null, nosewheel);
+        Assert.True(stop.OffsetUnknown);
+        Assert.Equal((0.0, 0.0), (stop.Latitude, stop.Longitude));
+        Assert.False(DockingStopResolver.Resolve(Stand(20), GsxOffset.Zero, nosewheel).OffsetUnknown);
+    }
 }

@@ -319,7 +319,7 @@ public partial class MainForm : Form
     // your left/right" cue) and the nosewheel distance; the stop math takes no door offset.
     // Constructed once; background scan is warmed at startup so the first docking session has them ready.
     // Thread-safe internally (single-flight Lazy build).
-    private readonly MSFSBlindAssist.Services.Gsx.GsxAirplaneProfile _gsxAirplaneProfile = new();
+    private MSFSBlindAssist.Services.Gsx.GsxAirplaneProfile _gsxAirplaneProfile = null!;
 
     // Tracks ICAOs that have already triggered a Refresh() so we only rebuild the map once
     // per distinct ICAO miss (a Refresh re-scans the package folders — seconds on a cold
@@ -792,6 +792,8 @@ public partial class MainForm : Form
         simConnectManager.SimRateChanged += OnSimRateChanged;
         simConnectManager.ConnectionLost += OnConnectionLost;
 
+        // With both simulators installed, the packages of the one that is flown.
+        _gsxAirplaneProfile = new(packages: () => AircraftCfgCatalog.FindInstalledPackagesPath(simConnectManager.DetectedSimulatorVersion));
         // Warm the GSX door-offset map in the background so docking sessions have
         // offsets ready without blocking the UI thread for the ~12 s scan.
         System.Threading.Tasks.Task.Run(() =>

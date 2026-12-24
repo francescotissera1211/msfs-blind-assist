@@ -6144,15 +6144,15 @@ public class TaxiAssistForm : Form
     /// A380 = 6.3 m). <see cref="Services.DockingStopResolver"/> applies it, together with the
     /// nosewheel distance, and leaves it out at a gate without a stop position to count from.
     /// Resolves the aircraft id from SimConnect ICAO + wingspan.
-    /// Any miss (no profile / unknown aircraft / parse fail) yields
-    /// <see cref="Services.Gsx.GsxOffset.Zero"/> — the safe base position. Never throws.
+    /// No profile, no function or no aircraft yields <see cref="Services.Gsx.GsxOffset.Zero"/>; an offset
+    /// that is there and cannot be read yields null, which docking says ([DCK-48]). Never throws.
     /// </summary>
     private void ApplyGsxStopOffset(Database.Models.ParkingSpot? spot)
     {
         if (_dockingManager == null) return;
 
         // Default to base position; only a successful resolution moves the stop.
-        var offset = Services.Gsx.GsxOffset.Zero;
+        Services.Gsx.GsxOffset? offset = Services.Gsx.GsxOffset.Zero;
         // Diagnostic breadcrumbs for the stop-offset chain (why stopOffL was 0 at runtime).
         string dIcaoType = "", dAcId = "";
         int dNumber = spot?.Number ?? -1;
@@ -6188,7 +6188,7 @@ public class TaxiAssistForm : Form
                 }
             }
         }
-        catch (Exception ex) { offset = Services.Gsx.GsxOffset.Zero; dAcId += $" EX:{ex.GetType().Name}"; }
+        catch (Exception ex) { offset = null; dAcId += $" EX:{ex.GetType().Name}"; }
 
         // One-line diagnostic so a live dock reveals exactly why the offset resolved the way it
         // did (airport icao, gate number/suffix as parsed, whether a .ini stop was present, the
@@ -6197,9 +6197,9 @@ public class TaxiAssistForm : Form
         {
             _dockingAircraftLog.Info(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
-                "STOPOFFSET  icao='{0}' gate#={1} suffix='{2}' stopLatSet={3} ac='{4}' acId={5} -> long={6:F2} lat={7:F2}",
+                "STOPOFFSET  icao='{0}' gate#={1} suffix='{2}' stopLatSet={3} ac='{4}' acId={5} -> long={6:F2} lat={7:F2}{8}",
                 _currentIcao, dNumber, dSuffix, dStopLatSet, dIcaoType, dAcId,
-                offset.LongitudinalMetres, offset.LateralMetres));
+                offset?.LongitudinalMetres, offset?.LateralMetres, offset == null ? " unreadable" : ""));
         }
         catch { }
 

@@ -1,6 +1,6 @@
 // Characterization tests for MSFSBlindAssist.Services.Gsx.GsxPyOffsetEvaluator.
 //
-// Cases derived by reading Evaluate (the four dispatch idioms: ByIdMajor,
+// Cases derived by reading Evaluate (the four shapes profiles write most: ByIdMajor,
 // HandleAircraftOffsets, IcaoAircraftOffsets, ByGroup) and the GsxOffset.Zero
 // strict-no-op degradation on any resolver miss, then confirmed by running the tests
 // against synthetic .py fixture text built with the real GsxPyProfileReader parser
@@ -23,7 +23,7 @@ public class GsxPyOffsetEvaluatorTests
     [Fact]
     public void Null_profile_degrades_to_Zero()
     {
-        var off = GsxPyOffsetEvaluator.Evaluate(null!, 66, "", Ac("B77W", 777, 300));
+        var off = GsxPyOffsetEvaluator.Evaluate(null!, 66, "", Ac("B77W", 777, 300))!.Value;
         Assert.Equal(GsxOffset.Zero, off);
     }
 
@@ -41,7 +41,7 @@ public class GsxPyOffsetEvaluatorTests
     public void Null_aircraft_id_degrades_to_Zero()
     {
         var profile = GsxPyProfileReader.FromText(GateOnlyPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 66, "", null!);
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 66, "", null!)!.Value;
         Assert.Equal(GsxOffset.Zero, off);
     }
 
@@ -49,14 +49,7 @@ public class GsxPyOffsetEvaluatorTests
     public void Unmapped_gate_number_degrades_to_Zero()
     {
         var profile = GsxPyProfileReader.FromText(GateOnlyPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 999, "", Ac("B77W", 777, 300));
-        Assert.Equal(GsxOffset.Zero, off);
-    }
-
-    [Fact]
-    public void Null_function_degrades_to_Zero()
-    {
-        var off = GsxPyOffsetEvaluator.Evaluate((GsxPyProfileReader.OffsetFunction)null!, Ac("B77W", 777, 300));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 999, "", Ac("B77W", 777, 300))!.Value;
         Assert.Equal(GsxOffset.Zero, off);
     }
 
@@ -74,7 +67,7 @@ public class GsxPyOffsetEvaluatorTests
     public void ByIdMajor_scalar_table_value_maps_to_longitudinal_only()
     {
         var profile = GsxPyProfileReader.FromText(ByIdMajorPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 10, "", Ac("B738", 737, 800));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 10, "", Ac("B738", 737, 800))!.Value;
 
         Assert.Equal(1.5, off.LongitudinalMetres);
         Assert.Equal(0.0, off.LateralMetres);
@@ -84,7 +77,7 @@ public class GsxPyOffsetEvaluatorTests
     public void ByIdMajor_tuple_table_value_maps_longitudinal_and_lateral()
     {
         var profile = GsxPyProfileReader.FromText(ByIdMajorPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 10, "", Ac("B77W", 777, 300));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 10, "", Ac("B77W", 777, 300))!.Value;
 
         Assert.Equal(2.5, off.LongitudinalMetres);
         Assert.Equal(-1.0, off.LateralMetres);
@@ -94,7 +87,7 @@ public class GsxPyOffsetEvaluatorTests
     public void ByIdMajor_no_table_entry_falls_to_Zero()
     {
         var profile = GsxPyProfileReader.FromText(ByIdMajorPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 10, "", Ac("A320", 320, 0));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 10, "", Ac("A320", 320, 0))!.Value;
 
         Assert.Equal(GsxOffset.Zero, off);
     }
@@ -114,7 +107,7 @@ public class GsxPyOffsetEvaluatorTests
     public void HandleAircraftOffsets_hits_the_specific_idMinor_subtable_entry()
     {
         var profile = GsxPyProfileReader.FromText(HandlePy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 20, "", Ac("B738", 737, 800));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 20, "", Ac("B738", 737, 800))!.Value;
 
         Assert.Equal(1.5, off.LongitudinalMetres);
     }
@@ -123,7 +116,7 @@ public class GsxPyOffsetEvaluatorTests
     public void HandleAircraftOffsets_tuple_subtable_entry_carries_lateral()
     {
         var profile = GsxPyProfileReader.FromText(HandlePy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 20, "", Ac("B739", 737, 900));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 20, "", Ac("B739", 737, 900))!.Value;
 
         Assert.Equal(2.0, off.LongitudinalMetres);
         Assert.Equal(-0.5, off.LateralMetres);
@@ -135,7 +128,7 @@ public class GsxPyOffsetEvaluatorTests
         // idMajor 737 IS in specificTables, but idMinor 999 misses AND the fallback key (0)
         // isn't in table737 either -> Python's None -> Distance.fromMeters(None) -> 0 (base).
         var profile = GsxPyProfileReader.FromText(HandlePy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 20, "", Ac("B737", 737, 999));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 20, "", Ac("B737", 737, 999))!.Value;
 
         Assert.Equal(GsxOffset.Zero, off);
     }
@@ -144,7 +137,7 @@ public class GsxPyOffsetEvaluatorTests
     public void HandleAircraftOffsets_idMajor_not_in_specificTables_falls_to_the_generic_table()
     {
         var profile = GsxPyProfileReader.FromText(HandlePy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 20, "", Ac("A320", 320, 0));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 20, "", Ac("A320", 320, 0))!.Value;
 
         Assert.Equal(3.0, off.LongitudinalMetres);
     }
@@ -165,7 +158,7 @@ public class GsxPyOffsetEvaluatorTests
     public void IcaoAircraftOffsets_ICAO_table_hit_takes_priority()
     {
         var profile = GsxPyProfileReader.FromText(IcaoPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 29, "", Ac("B77W", 999, 999, "Heavy", "ARC-E"));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 29, "", Ac("B77W", 999, 999, "Heavy", "ARC-E"))!.Value;
 
         Assert.Equal(5.0, off.LongitudinalMetres);
     }
@@ -174,7 +167,7 @@ public class GsxPyOffsetEvaluatorTests
     public void IcaoAircraftOffsets_falls_to_idMajor_table_when_ICAO_misses()
     {
         var profile = GsxPyProfileReader.FromText(IcaoPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 29, "", Ac("ZZZZ", 777, 300));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 29, "", Ac("ZZZZ", 777, 300))!.Value;
 
         Assert.Equal(2.0, off.LongitudinalMetres);
     }
@@ -183,7 +176,7 @@ public class GsxPyOffsetEvaluatorTests
     public void IcaoAircraftOffsets_falls_to_group_table_when_ICAO_and_idMajor_both_miss()
     {
         var profile = GsxPyProfileReader.FromText(IcaoPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 29, "", Ac("ZZZZ", 999, 0, "Heavy", "ARC-E"));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 29, "", Ac("ZZZZ", 999, 0, "Heavy", "ARC-E"))!.Value;
 
         Assert.Equal(1.0, off.LongitudinalMetres);
     }
@@ -192,7 +185,7 @@ public class GsxPyOffsetEvaluatorTests
     public void IcaoAircraftOffsets_all_three_miss_degrades_to_Zero()
     {
         var profile = GsxPyProfileReader.FromText(IcaoPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 29, "", Ac("ZZZZ", 999, 0, "Medium", "ARC-C"));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 29, "", Ac("ZZZZ", 999, 0, "Medium", "ARC-C"))!.Value;
 
         Assert.Equal(GsxOffset.Zero, off);
     }
@@ -211,7 +204,7 @@ public class GsxPyOffsetEvaluatorTests
     public void ByGroup_matches_the_ARC_code_as_written()
     {
         var profile = GsxPyProfileReader.FromText(GroupPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 40, "", Ac("B77W", 777, 300, "Heavy", "ARC-E"));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 40, "", Ac("B77W", 777, 300, "Heavy", "ARC-E"))!.Value;
 
         Assert.Equal(6.1, off.LongitudinalMetres);
     }
@@ -220,7 +213,7 @@ public class GsxPyOffsetEvaluatorTests
     public void ByGroup_falls_back_to_the_broad_category_bucket_when_ARC_misses()
     {
         var profile = GsxPyProfileReader.FromText(GroupPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 40, "", Ac("XXXX", 0, 0, "Heavy", "ARC-X"));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 40, "", Ac("XXXX", 0, 0, "Heavy", "ARC-X"))!.Value;
 
         Assert.Equal(2.0, off.LongitudinalMetres);
     }
@@ -229,19 +222,19 @@ public class GsxPyOffsetEvaluatorTests
     public void ByGroup_both_ARC_and_category_miss_degrades_to_Zero()
     {
         var profile = GsxPyProfileReader.FromText(GroupPy);
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 40, "", Ac("XXXX", 0, 0, "Medium", "ARC-C"));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 40, "", Ac("XXXX", 0, 0, "Medium", "ARC-C"))!.Value;
 
         Assert.Equal(GsxOffset.Zero, off);
     }
 
-    // --- Zero / unclassified idiom --------------------------------------------------
+    // --- No offset --------------------------------------------------
 
     [Fact]
     public void Distance_with_no_args_classifies_Zero_regardless_of_aircraft()
     {
         var profile = GsxPyProfileReader.FromText(
             "parkings = {\n50 : (Cat, offsetZero, ),\n}\ndef offsetZero(ad):\n    return Distance()\n");
-        var off = GsxPyOffsetEvaluator.Evaluate(profile, 50, "", Ac("B77W", 777, 300));
+        var off = GsxPyOffsetEvaluator.Evaluate(profile, 50, "", Ac("B77W", 777, 300))!.Value;
 
         Assert.Equal(GsxOffset.Zero, off);
     }
@@ -271,13 +264,14 @@ public class GsxPyOffsetEvaluatorTests
     public void A_stand_takes_the_function_of_its_own_concourse(string concourse, int number, double expected)
     {
         var profile = GsxPyProfileReader.FromText(ConcoursePy);
-        Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, null, concourse, number, "", Ac("A320", 320, 0)).LongitudinalMetres);
+        Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, null, concourse, number, "", Ac("A320", 320, 0))!.Value.LongitudinalMetres);
     }
 
     // --- What Python does not run, or runs last ----------------------------------
 
     // eddm-Sw2026.py keeps an older function commented out right below the live one, whose tables
-    // were read as the live one's: 18 m for a 777 at every Munich stand that GSX leaves alone.
+    // were read as the live one's: 18 m for a 777 at every Munich stand, where the live one returns 0 (the
+    // handler script then sets the offset: GsxStopOffsetResolverTests).
     [Fact]
     public void A_commented_out_function_gives_no_offset()
     {
@@ -299,7 +293,7 @@ public class GsxPyOffsetEvaluatorTests
             "def f53(ad):\n    table = {0: 1, 330: 10.3}\n" + body +
             "def f53(ad):\n    table = {0: 1, 330: 5.3}\n" + body);
 
-        Assert.Equal(5.3, GsxPyOffsetEvaluator.Evaluate(profile, "GATE_F", "F", 53, "", Ac("A333", 330, 300)).LongitudinalMetres);
+        Assert.Equal(5.3, GsxPyOffsetEvaluator.Evaluate(profile, "GATE_F", "F", 53, "", Ac("A333", 330, 300))!.Value.LongitudinalMetres);
     }
 
     // A letter borrowed from navdata: GSX's own group for that stand has none.
@@ -307,7 +301,7 @@ public class GsxPyOffsetEvaluatorTests
     public void A_letter_the_profile_lacks_reads_the_groups_without_a_letter_first()
     {
         var profile = GsxPyProfileReader.FromText(ConcoursePy.Replace("\t\t9 : (", "\t\t1 : ("));
-        Assert.Equal(3.0, GsxPyOffsetEvaluator.Evaluate(profile, null, "Z", 1, "", Ac("A320", 320, 0)).LongitudinalMetres);
+        Assert.Equal(3.0, GsxPyOffsetEvaluator.Evaluate(profile, null, "Z", 1, "", Ac("A320", 320, 0))!.Value.LongitudinalMetres);
     }
 
     // --- Groups that share a letter ------------------------------------------------
@@ -336,7 +330,7 @@ public class GsxPyOffsetEvaluatorTests
     public void A_stand_is_looked_up_in_the_group_of_its_own_profile_section(string? group, string letter, int number, double expected)
     {
         var profile = GsxPyProfileReader.FromText(SharedLetterPy);
-        Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, group, letter, number, "", Ac("A320", 320, 0)).LongitudinalMetres);
+        Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, group, letter, number, "", Ac("A320", 320, 0))!.Value.LongitudinalMetres);
     }
 
     // LIMC's profile writes the simulator's numbers for the group names, VRMM's quotes its stands with
@@ -350,7 +344,7 @@ public class GsxPyOffsetEvaluatorTests
     {
         var profile = GsxPyProfileReader.FromText(
             "parkings = {\n\t" + groups + ",\n}\n" + SharedLetterPy[SharedLetterPy.IndexOf("def six", StringComparison.Ordinal)..]);
-        Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, group, letter, number, suffix, Ac("A320", 320, 0)).LongitudinalMetres);
+        Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, group, letter, number, suffix, Ac("A320", 320, 0))!.Value.LongitudinalMetres);
     }
 
     // The 747-8's own number in GSX was never read: profiles key it on 8, a few on 800.
@@ -365,6 +359,6 @@ public class GsxPyOffsetEvaluatorTests
             "parkings = {\n\tGATE_A : {\n\t\t1 : (Names, f, ),\n\t},\n}\n" +
             $"def f(ad):\n    table = {{0: 0}}\n    table747 = {table}\n" +
             "    return Distance.fromMeters(HandleAircraftOffsets(aircraftData, {747: (table747, 400)}, table))\n");
-        Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, "GATE_A", "A", 1, "", ac).LongitudinalMetres);
+        Assert.Equal(expected, GsxPyOffsetEvaluator.Evaluate(profile, "GATE_A", "A", 1, "", ac)!.Value.LongitudinalMetres);
     }
 }

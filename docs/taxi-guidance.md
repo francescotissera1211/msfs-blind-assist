@@ -4010,10 +4010,12 @@ parked ~5.3 m short at every `.ini` airport (EDDF included).
 When the aircraft id is known, `TaxiAssistForm.ApplyGsxStopOffset` resolves the
 offset and feeds it to `DockingGuidanceManager.SetStopOffset`:
 
-- `GsxStopOffsetResolver` locates the airport's `.py` (`GsxProfileLocator.TryFindPyProfile`,
+- `GsxStopOffsetResolver` asks the profile's `_handler.py` first (`gate.setStopPositionOffset`
+  replaces the `.py` offset), then locates the airport's `.py` (`GsxProfileLocator.TryFindPyProfile`,
   most-recent match, `_handler.py` companions excluded), parses it with
   `GsxPyProfileReader` (cached by path + last-write-time), and evaluates the gate's
-  function with `GsxPyOffsetEvaluator` for the resolved `GsxAircraftId`.
+  function with `GsxPyOffsetEvaluator` for the resolved `GsxAircraftId`. `GsxPython` runs both;
+  an offset it cannot read is null: docking guides to the parking position and says so (DCK-48).
 - **Aircraft id resolution is UNIVERSAL** (`GsxAircraftIdMap.TryResolve(icao, wingspanMetres)`):
   the PRIMARY mechanism DERIVES `idMajor`/`idMinor` from the ICAO type designator
   pattern (Boeing `B7Xd` → 707+X·10; Airbus `A3YZ` narrowbody literal / widebody
@@ -4144,7 +4146,9 @@ GSX's stop position, moved by the airport's `.py` offset, is where the
 **nosewheel** stops. The simulator reports the aircraft **datum**, so
 `DockingStopResolver` puts the datum the nosewheel distance short of it. A parking
 position (`this_parking_pos`, navdata) is a datum position already: a stand without
-a GSX stop position gets no shift. The "Stop" threshold is **0.3 m**
+a GSX stop position gets no shift, and one within 1 m of the parking position, with no
+offset, is taken as that position. A datum that would end up further behind the parking
+position than the gate's `gatedistancethreshold` is brought inside it (DCK-18). The "Stop" threshold is **0.3 m**
 (`StopToleranceMetres`, see *Docking precision & GSX stop* below).
 
 Measured on 2026-12-24 on the Safedock display at OTHH A7 (A350-900): the datum

@@ -37,16 +37,20 @@ public sealed class GsxAirplaneProfile
     // multi-second gsx.cfg scan runs EXACTLY ONCE even when two callers race (e.g. MainForm's
     // startup warm task and the first AircraftIcaoTypeDetected handler) — the loser BLOCKS on
     // and reuses the winner's result rather than launching a second concurrent scan. Refresh()
-    // swaps in a fresh Lazy under the lock so a later rescan picks up new profiles.
-    private Lazy<ScanResult> _lazyMap;
+    // swaps in a fresh Lazy under the lock so a later rescan picks up new profiles, and Current one for
+    // the other simulator's packages once that is the one that runs.
+    private Lazy<ScanResult>? _lazyMap;
+    private string? _scannedRoot;
 
-    private readonly string? _gsxAirplanes, _packages;
+    private readonly string? _gsxAirplanes;
+    private readonly Func<string?> _packages;
 
-    public GsxAirplaneProfile(string? gsxAirplanes = null, string? packages = null)
+    /// <param name="packages">The packages root of the simulator that runs, asked for on every use: with both
+    /// simulators installed it is known only once one is connected.</param>
+    public GsxAirplaneProfile(string? gsxAirplanes = null, Func<string?>? packages = null)
     {
         _gsxAirplanes = gsxAirplanes;
-        _packages = packages;
-        _lazyMap = NewLazyMap();
+        _packages = packages ?? AircraftCfgCatalog.FindInstalledPackagesPath;
     }
 
     /// <summary>What one scan of the gsx.cfg files found, by ICAO type.</summary>
@@ -59,7 +63,17 @@ public sealed class GsxAirplaneProfile
 
     private ScanResult Current
     {
-        get { Lazy<ScanResult> lazy; lock (_lock) { lazy = _lazyMap; } return lazy.Value; }
+        get
+        {
+            string? root = _packages();
+            Lazy<ScanResult> lazy;
+            lock (_lock)
+            {
+                if (_lazyMap == null || root != _scannedRoot) (_lazyMap, _scannedRoot) = (NewLazyMap(), root);
+                lazy = _lazyMap;
+            }
+            return lazy.Value;
+        }
     }
 
     private Dictionary<string, GsxAircraftGeometry> Map => Current.Geometry;
@@ -95,7 +109,7 @@ public sealed class GsxAirplaneProfile
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Virtuali", "Airplanes");
 
     private IEnumerable<string> PackageDirs()
-        => (_packages ?? FindInstalledPackagesPath()) is { } root
+        => _packages() is { } root
             ? Database.MsfsPackageLayout.PackageFolders(root).SelectMany(SafeDirs)
             : Array.Empty<string>();
 
@@ -238,42 +252,6 @@ public sealed class GsxAirplaneProfile
                         yield return f;
                 }
         }
-    }
-
-    private static string? FindInstalledPackagesPath()
-    {
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        string[] candidates = {
-            System.IO.Path.Combine(local, "Packages", "Microsoft.Limitless_8wekyb3d8bbwe", "LocalCache", "UserCfg.opt"),
-            System.IO.Path.Combine(appdata, "Microsoft Flight Simulator 2024", "UserCfg.opt"),
-            System.IO.Path.Combine(local, "Packages", "Microsoft.FlightSimulator_8wekyb3d8bbwe", "LocalCache", "UserCfg.opt"),
-            System.IO.Path.Combine(appdata, "Microsoft Flight Simulator", "UserCfg.opt"),
-        };
-        foreach (var c in candidates)
-        {
-            try
-            {
-                if (!System.IO.File.Exists(c)) continue;
-                foreach (var l in System.IO.File.ReadAllLines(c))
-                {
-                    var t = l.Trim();
-                    // Match the ACTIVE packages path only. "InstalledPackagesPathNextBoot" also
-                    // StartsWith "InstalledPackagesPath" but points at a NOT-YET-ACTIVE location
-                    // (set after a user relocates packages) — resolving it would scan the wrong
-                    // tree. Mirror AircraftCfgCatalog's two-check pattern: accept the prefix, then
-                    // explicitly reject the NextBoot variant.
-                    if (!t.StartsWith("InstalledPackagesPath", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (t.StartsWith("InstalledPackagesPathNextBoot", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    int q1 = t.IndexOf('"'); int q2 = t.LastIndexOf('"');
-                    if (q2 > q1 && q1 >= 0) { var p = t.Substring(q1 + 1, q2 - q1 - 1); if (System.IO.Directory.Exists(p)) return p; }
-                }
-            }
-            catch { }
-        }
-        return null;
     }
 
     /// <summary>
