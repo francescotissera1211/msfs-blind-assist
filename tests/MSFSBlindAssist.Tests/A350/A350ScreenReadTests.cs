@@ -23,7 +23,7 @@ public class A350ScreenReadTests
 
     /// <summary>A component on measured units, scripted: the rows' facts, the classes they name, a capture per unit, and what is
     /// torn by reading (the first is 1).</summary>
-    internal sealed class Scripted : A350FakeEngine
+    internal class Scripted : A350FakeEngine
     {
         public List<Row> Rows;
         public readonly Dictionary<int, A350DrawCapture> Draws = new();

@@ -90,10 +90,11 @@ public static class A350MfdPage
     /// <summary>What a torn text reads as: a reading that spans two frames caught a label the A350 rebuilds every frame half
     /// made (FCU BKUP's HPA -> INHG key, live 2026-10-30). No A350 MFD text holds a control character (127 captures); a torn
     /// one nearly always does, but not every one: it can hold another label's printable text (a torn VERT REV title read
-    /// "12000.000000").</summary>
+    /// "12000.000000"). One can hold no control character either, but letters no A350 text has (",Ñ$", a check box's name,
+    /// 2026-12-24): <see cref="A350TornText.Is"/>.</summary>
     public const string Unreadable = "unreadable";
 
-    private static bool Torn(string text) => text.Any(char.IsControl);
+    private static bool Torn(string text) => A350TornText.Is(text);
 
     /// <summary>A typographic apostrophe inside a word, whose bytes come as control characters: Taif's D-ATIS begins "TA’IF RGNL
     /// ARPT", which read as torn on every read (flown 2026-12-23). Its forms: Windows-1252's 0x92, UTF-8's three bytes, and
