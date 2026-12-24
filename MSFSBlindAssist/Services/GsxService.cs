@@ -312,6 +312,7 @@ public sealed class GsxService : IDisposable
     // The GSX "message" slot text last SPOKEN (not last seen) — see AnnounceMessageIfChanged.
     private string _lastAnnouncedMessage = string.Empty;
     private readonly GsxSaidBanner _saidBanner = new();
+    private readonly GsxPassengerCount _passengerCount = new();
     // False until the first snapshot has seeded _lastAnnouncedMessage — see AnnounceMessageIfChanged.
     private bool _messageBaselined;
     // Longer than one phrase: what separates GSX's rotating progress ticker from its
@@ -1221,6 +1222,13 @@ public sealed class GsxService : IDisposable
     private void Announce(string phrase, GsxSpeechSource source)
     {
         if (string.IsNullOrWhiteSpace(phrase)) return;
+
+        // GSX's banner and the service row count the same passengers: a milestone is said once. Low-rate, so logged.
+        if (_passengerCount.JustSaidByTheOther(phrase, DateTime.UtcNow))
+        {
+            GsxDiagnosticLog.Hushed(source, phrase, "pax-twice", "the same passenger count was just said from the other source");
+            return;
+        }
 
         // Record the ROUTE, never "spoke": background monitoring is OFF by default and
         // AccessGSXForm is built lazily, so a pilot who has never opened Access GSX has
