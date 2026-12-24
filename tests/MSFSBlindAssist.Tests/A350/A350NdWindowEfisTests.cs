@@ -284,6 +284,21 @@ public class A350NdWindowEfisTests
         Assert.Equal("CSTR: On", form.EfisButtons[0].Text);
     }
 
+    // OTHH, 2026-12-24: 34L picked from the open Map item list left the pilot on "ARPT SEL tab", the row number 34L had had.
+    [Fact]
+    public async Task A_pick_from_the_map_item_list_puts_the_pilot_on_its_field()
+    {
+        var nd = Nd("v2_nd_mapdata_rwy_list");
+        using var form = new A350NdWindow(_ => nd, _ => Task.FromResult<A350DrawCapture?>(nd), _ => false,
+            new A350NdInput(_ => { }), new SpeechCapture(), (_, _, _) => { }, (_, _) => null, null, new StateRows());
+        await form.RefreshAsync(true);
+        var list = form.Controls.OfType<MSFSBlindAssist.Forms.DisplayListBox>().Single();
+        list.SelectedIndex = Array.IndexOf(Items(form), "34L");
+        nd = Nd("v2_nd_mapdata_34l");
+        await form.RefreshAsync(true);
+        Assert.Equal("Map item: 34L, cyan", Items(form)[list.SelectedIndex]);
+    }
+
     // Plan 26's review minor: the ND window differed from the other five (its list named "ND", its title, no taskbar entry).
     [Fact]
     public void It_is_named_and_shown_as_the_other_display_windows()

@@ -1268,10 +1268,21 @@ public static class A350MfdPage
         }
         int at = now.ToList().FindIndex(l => l.Kind == opener.Kind && Math.Abs(l.ClickX - opener.ClickX) < 2 && Math.Abs(l.ClickY - opener.ClickY) < 2);
         return at < 0 ? null : at;
-
-        // The page's own name: a pick makes the plan temporary, and "; TMPY" joins the title.
-        static string? Page(IReadOnlyList<MfdLine> lines) => PageTitle(lines)?.Split(';', ',')[0];
     }
+
+    /// <summary>The page's own name: a pick makes the plan temporary, and "; TMPY" joins the title.</summary>
+    private static string? Page(IReadOnlyList<MfdLine> lines) => PageTitle(lines)?.Split(';', ',')[0];
+
+    /// <summary>The line the pilot stood on when a question came up (SURV's SELECT XPDR IN STBY?), kept while one is shown, a second
+    /// question in the first one's place included; <paramref name="asked"/> is the one kept so far. Null with no question shown.</summary>
+    public static A350LinePlace? AskedFrom(A350LinePlace? asked, IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
+        !now.Any(l => l.Popup) ? null : before.Any(l => l.Popup) ? asked : A350LinePlace.Of(before, on);
+
+    /// <summary>Where the MFD window moves when the question the pilot was in has just been answered with its page still up: the line it
+    /// was asked from (<see cref="AskedFrom"/>), or its nearest neighbour still there; null otherwise.</summary>
+    public static int? QuestionJustClosed(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, A350LinePlace? asked) =>
+        asked != null && on is int i && i >= 0 && i < before.Count && before[i].Popup && !now.Any(l => l.Popup) && Page(asked.Lines) == Page(now)
+            ? asked.In(now) : null;
 
     /// <summary>Where the MFD window moves when a menu has just opened: its first item, as a sighted pilot's eyes go to
     /// it; null while none opened since the last read (an open menu keeps the pilot's own place). A pop-up likewise: a

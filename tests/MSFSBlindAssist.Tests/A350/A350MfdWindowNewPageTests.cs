@@ -169,4 +169,20 @@ public class A350MfdWindowNewPageTests
         Assert.Equal(new[] { "CANCEL, button", "CONFIRM *, button" }, rig.Rows.Skip(rig.List.SelectedIndex + 1).Take(2));
         Assert.DoesNotContain(rig.Rows, r => System.Text.RegularExpressions.Regex.IsMatch(r, @"\b(white|green|cyan|amber|magenta|yellow|grey)\b"));
     }
+
+    [Fact]
+    public async Task An_answered_question_puts_the_pilot_back_on_the_row_it_was_asked_from()
+    {
+        using var rig = new Rig("v2_mfd_surv_controls");
+        await rig.ReadAsync();
+        rig.List.SelectedIndex = rig.Rows.FindIndex(r => r.StartsWith("MODE: STBY", StringComparison.Ordinal));
+        await rig.ShowAsync("v2_mfd_surv_stby_question");
+        Assert.Equal("SELECT XPDR IN STBY?", rig.Selected);
+        rig.List.SelectedIndex += 2;
+        Assert.Equal("CONFIRM *, button", rig.Selected);
+        await rig.ReadAsync();
+        Assert.Equal("CONFIRM *, button", rig.Selected);
+        await rig.ShowAsync("v2_mfd_surv_xpdr_stby");
+        Assert.Equal("MODE: STBY, radio button, selected", rig.Selected);
+    }
 }

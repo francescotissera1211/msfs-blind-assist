@@ -125,6 +125,10 @@ steps make), the Displays panels' Captain ND and First Officer ND and their hotk
 `IniBuildsA350Definition.TrackSelected` (through `ReadDisplay`). Changing ARC to ROSE moves the aircraft's own range
 selector (80 to 160 and back), and MSFSBA says that range change (F4).
 
+Picking from the function panel's list puts the selection on the field it belongs to, which shows the pick; a closed menu or
+erase dialog puts it back on the line it was opened from, or the nearest one left (`A350NdPage.SelectionFor`,
+`A350LinePlace`). The MFD window does the same with a question of the aircraft's (`A350MfdPage.QuestionJustClosed`).
+
 BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
 rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
 480, 290, 140.

@@ -292,6 +292,9 @@ public sealed class A350NdWindow : Form
         finally { _settingKnobs = false; }
     }
 
+    /// <summary>Where the pilot stood when the menu or dialog shown came up (<see cref="A350NdPage.OpenedFrom"/>).</summary>
+    private A350LinePlace? _openedFrom;
+
     internal async Task RefreshAsync(bool now)
     {
         if (IsDisposed) return;
@@ -316,15 +319,17 @@ public sealed class A350NdWindow : Form
             ReadKnobs();
             RefreshEfisStates();
             var before = _lines;
+            int on = _list.SelectedIndex;   // the pilot's own line, before the list changes under it
             (_lines, var shown) = PageLines(cap, _isDark(side), (int?)_knob(side, true), (int?)_knob(side, false), _said?.Invoke(side),
                 _crash?.Invoke(), cap == null ? _refused?.Invoke() : null, _trackSelected?.Invoke() == true);
             _linesSide = side;
             _list.SetLines(shown);
             if (cap != null && BtvStatus(cap, _pfdLatest?.Invoke(side)) is var status && _btvStatus.Text != status) _btvStatus.Text = status;
-            // A menu or dialog just opened takes the selection to where a sighted pilot looks, and a tab just opened
-            // says itself once, as the MFD's pages do.
-            if (A350NdPage.SelectionFor(before, _lines) is int opened && opened < _list.Items.Count)
+            // A menu or dialog just opened takes the selection to where a sighted pilot looks, one just closed back to
+            // where it was opened, and a tab just opened says itself once, as the MFD's pages do.
+            if (A350NdPage.SelectionFor(before, _lines, on, _openedFrom) is int opened && opened < _list.Items.Count)
                 _list.SelectedIndex = opened;
+            _openedFrom = A350NdPage.OpenedFrom(_openedFrom, before, _lines, on);
             if (TabOf(_lines) is { } tab && tab != TabOf(before))
             {
                 _announcer.Announce(tab);

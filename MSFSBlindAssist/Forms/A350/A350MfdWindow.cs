@@ -324,6 +324,9 @@ public sealed class A350MfdWindow : Form
     /// keep the last good page, so without it the lines stayed the other side's (review 2026-10-29).</summary>
     private bool _refreshAgain, _refreshAgainNow;
 
+    /// <summary>Where the pilot stood when the question shown came up (<see cref="A350MfdPage.AskedFrom"/>).</summary>
+    private A350LinePlace? _askedFrom;
+
     private async Task RefreshAsync(bool now)
     {
         if (IsDisposed) return;
@@ -371,6 +374,10 @@ public sealed class A350MfdWindow : Form
             // A list the pilot picked from has closed: back on the control that opened it, which shows the pick.
             else if (ListedIndex(_lines, A350MfdPage.MenuJustClosed(before, _lines, on)) is int opener && opener < _list.Items.Count)
                 _list.SelectedIndex = opener;
+            // The aircraft's question the pilot answered is gone: back on the row it was asked from.
+            else if (ListedIndex(_lines, A350MfdPage.QuestionJustClosed(before, _lines, on, _askedFrom)) is int asked && asked < _list.Items.Count)
+                _list.SelectedIndex = asked;
+            _askedFrom = A350MfdPage.AskedFrom(_askedFrom, before, _lines, on);
             // The FMS message, in the scratchpad or, on the checklists, in its place: said as it appears.
             if (_messages.Observe(_lines, _linesSide) is { } message)
                 _announcer.Announce(message);

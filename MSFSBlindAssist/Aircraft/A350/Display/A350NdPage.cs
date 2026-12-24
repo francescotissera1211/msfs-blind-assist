@@ -375,20 +375,38 @@ public static class A350NdPage
     }
 
     /// <summary>Where the selection goes as the page changes, null to leave it: a menu just opened to its first item, an erase dialog to
-    /// its question, where a sighted pilot looks.</summary>
-    public static int? SelectionFor(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now)
+    /// its question, where a sighted pilot looks. One just closed under the pilot (<paramref name="on"/>, their line in
+    /// <paramref name="before"/>): from the function panel's list its field, which shows the pick; else the line it was opened from
+    /// (<paramref name="openedFrom"/>), or its nearest neighbour still there.</summary>
+    public static int? SelectionFor(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on = null, A350LinePlace? openedFrom = null)
     {
-        static int First(IReadOnlyList<MfdLine> lines, Func<MfdLine, bool> what)
-        {
-            for (int n = 0; n < lines.Count; n++)
-                if (what(lines[n])) return n;
-            return -1;
-        }
-        static bool IsMenu(MfdLine l) => l.Kind == "menu";
-        static bool IsDialog(MfdLine l) => l.Kind == "text" && l.Spoken.StartsWith("ERASE ALL ", StringComparison.Ordinal);
         if (First(now, IsMenu) is >= 0 and var menu && First(before, IsMenu) < 0) return menu;
         if (First(now, IsDialog) is >= 0 and var dialog && First(before, IsDialog) < 0) return dialog;
-        return null;
+        if (IsOver(now) || !IsOver(before) || on is not int i || i < 0 || i >= before.Count || now.Any(l => A350LinePlace.Same(before[i], l)))
+            return null;
+        // The panel's list hangs under its field, in line with it; a menu on the map has no field above it.
+        if (First(before, IsMenu) is >= 0 and var item && First(before, IsField) is >= 0 and var field && First(now, IsField) is >= 0 and var shows
+            && A350LinePlace.Same(before[field], now[shows]))
+            return shows;
+        return openedFrom?.In(now);
+
+        bool IsField(MfdLine l) => l.Kind == "field" && Math.Abs(l.ClickX - before[item].ClickX) < 2 && l.ClickY < before[item].ClickY;
+    }
+
+    /// <summary>The line a menu or an erase dialog was opened from, kept while either is shown (the dialog follows the menu);
+    /// <paramref name="kept"/> is the one kept so far. Null with neither shown.</summary>
+    public static A350LinePlace? OpenedFrom(A350LinePlace? kept, IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
+        !IsOver(now) ? null : IsOver(before) ? kept : A350LinePlace.Of(before, on);
+
+    private static bool IsMenu(MfdLine l) => l.Kind == "menu";
+    private static bool IsDialog(MfdLine l) => l.Kind == "text" && l.Spoken.StartsWith("ERASE ALL ", StringComparison.Ordinal);
+    private static bool IsOver(IReadOnlyList<MfdLine> lines) => lines.Any(l => IsMenu(l) || IsDialog(l));
+
+    private static int First(IReadOnlyList<MfdLine> lines, Func<MfdLine, bool> what)
+    {
+        for (int n = 0; n < lines.Count; n++)
+            if (what(lines[n])) return n;
+        return -1;
     }
 
     /// <summary>The range map's area: under the ND's top lines, above the vertical display. On 2.0.0 the map reaches the screen's top

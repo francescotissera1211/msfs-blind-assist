@@ -648,6 +648,29 @@ public class A350MfdPageTests
         Assert.Null(A350MfdPage.MenuJustOpened(asked, page));    // answered
     }
 
+    // OTHH, 2026-12-24: CONFIRM * of SELECT XPDR IN STBY? left the window on "G/S MODE: OFF", the row number CONFIRM * had stood at.
+    [Fact]
+    public void An_answered_question_goes_back_to_the_row_it_was_asked_from()
+    {
+        var page = PageLines("v2_mfd_surv_controls").ToList();
+        var asked = PageLines("v2_mfd_surv_stby_question").ToList();
+        var answered = PageLines("v2_mfd_surv_xpdr_stby").ToList();
+        int stby = page.FindIndex(l => l.Spoken.StartsWith("MODE: STBY", StringComparison.Ordinal));
+        int confirm = asked.FindIndex(l => l.Popup && l.Spoken == "CONFIRM * button");
+
+        var from = A350MfdPage.AskedFrom(null, page, asked, stby);
+        from = A350MfdPage.AskedFrom(from, asked, asked, confirm);   // read again while it is shown
+        Assert.Equal("MODE: STBY, selected, white", answered[A350MfdPage.QuestionJustClosed(asked, answered, confirm, from)!.Value].Spoken);
+        Assert.Null(A350MfdPage.QuestionJustClosed(asked, asked, confirm, from));                        // still asked
+        Assert.Null(A350MfdPage.QuestionJustClosed(asked, answered, asked.FindIndex(l => l.Kind == "field"), from));   // the pilot had left it
+        Assert.Null(A350MfdPage.QuestionJustClosed(asked, PageLines("v2_mfd_surv_traffic"), confirm, from));   // another page came
+        Assert.Null(A350MfdPage.AskedFrom(from, asked, answered, confirm));
+
+        // A row the answer took away (ALT RPTG has no ON in standby): its own group's other row.
+        int on = page.FindIndex(l => l.Spoken.StartsWith("ALT RPTG: ON", StringComparison.Ordinal));
+        Assert.Equal("ALT RPTG: OFF, selected, white", answered[A350LinePlace.Of(page, on)!.In(answered)!.Value].Spoken);
+    }
+
     // Live at Dubai, 2026-12-24: NABI3F picked in DEPARTURE's SID list, the cursor was on the page's last line.
     [Fact]
     public void Picking_from_a_list_goes_back_to_the_control_that_opened_it()

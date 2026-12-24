@@ -332,6 +332,35 @@ public class A350NdPageTests
         Assert.Contains("BTV EXIT AT: none M FROM THRESHOLD, cyan", held);
     }
 
+    // 34L picked from the open Map item list (OTHH, 2026-12-24): the window stayed at the row number, on "ARPT SEL tab".
+    [Fact]
+    public void A_pick_from_the_panels_list_goes_back_to_its_field()
+    {
+        var open = Lines("v2_nd_mapdata_rwy_list").ToList();
+        var picked = Lines("v2_nd_mapdata_34l").ToList();
+        int item = open.FindIndex(l => l.Kind == "menu" && l.Spoken == "34L");
+        Assert.Equal("Map item: 34L, cyan", picked[A350NdPage.SelectionFor(open, picked, item)!.Value].Spoken);
+        Assert.Null(A350NdPage.SelectionFor(open, picked, open.FindIndex(l => l.Spoken == "ARPT SEL tab")));   // the pilot had left the list
+        Assert.Null(A350NdPage.SelectionFor(open, open, item));
+    }
+
+    // A menu of the map's own, and the erase dialog after it, go back to the name they were opened on, wherever the map moved it.
+    [Fact]
+    public void A_menu_on_the_map_goes_back_to_the_name_it_was_opened_on()
+    {
+        MfdLine Text(string said) => new("text", said, -1, -1);
+        var map = new[] { Text("Ground speed: 0, green"), new MfdLine("map", "Taxiway M9, grey: east, 480 m", 500, 300), new MfdLine("map", "Taxiway L, grey: east, 600 m", 600, 300) };
+        var menu = map.Prepend(new MfdLine("menu", "ERASE ALL CROSSES", 520, 340)).Prepend(new MfdLine("menu", "ADD CROSS", 520, 310)).ToList();
+        var dialog = new[] { Text("ERASE ALL CROSSES?"), new MfdLine("button", "CANCEL button", 300, 400), new MfdLine("button", "CONFIRM button", 400, 400) }.Concat(map).ToList();
+        var after = new[] { map[0], map[2], map[1] with { ClickX = 420, Spoken = "Taxiway M9, grey: east, 300 m" } };
+
+        var from = A350NdPage.OpenedFrom(null, map, menu, 1);
+        Assert.Equal(2, A350NdPage.SelectionFor(menu, after, 0, from));
+        from = A350NdPage.OpenedFrom(from, menu, dialog, 1);
+        Assert.Equal(2, A350NdPage.SelectionFor(dialog, after, 2, from));
+        Assert.Null(A350NdPage.OpenedFrom(from, dialog, after, 2));
+    }
+
     [Fact(Skip = "needs a 2.0.0 capture: the ARPT SEL tab open, an airport found")]
     public void The_airport_tab_reads_its_choices_and_the_airport_found()
     {
@@ -891,7 +920,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(115, withNd);  // 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(117, withNd);  // 115 before the two of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced
