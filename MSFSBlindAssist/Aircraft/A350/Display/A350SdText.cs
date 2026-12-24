@@ -23,7 +23,7 @@ public static class A350SdText
 
     /// <summary>The page drawn under the SD page number and its title: the STATUS key with nothing for STATUS shows another page
     /// under its number, said as "Status page, showing the Cruise page" and read as that page.
-    /// A draw whose title names no page MSFSBA reads (<see cref="A350SdPage.UnknownTitle"/>: C/B) is named by its title as
+    /// A draw whose title names no page MSFSBA reads (<see cref="A350SdPage.UnknownTitle"/>) is named by its title as
     /// drawn and read as no page (<see cref="UnreadablePage"/>), so its reader refuses it in words whatever the variable says.</summary>
     public static (string Title, int Page) Shown(IReadOnlyList<IReadOnlyList<DrawnCell>> rows, double page)
     {
@@ -89,6 +89,7 @@ public static class A350SdText
             o.AddRange(symbols.Select(A350SdSymbols.Speak));
         }
         if (shown == A350SdPage.VideoPage && A350SdPage.DrawsPicture(own)) o.Add(A350SdPage.Picture);
+        if (view.PageMenu != null) o.Add(view.PageMenu);   // drawn over the permanent data for a few seconds after ALL
         o.Add("Permanent data:");
         o.AddRange(A350SdPage.ReadPermanentData(view.PermanentData));
         return string.Join("\r\n", o);

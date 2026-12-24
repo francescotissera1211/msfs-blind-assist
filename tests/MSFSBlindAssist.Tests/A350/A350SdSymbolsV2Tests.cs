@@ -415,7 +415,7 @@ public class A350SdSymbolsV2Tests
         Assert.Empty(A350SdSymbols.Read("CRUISE", A350Fixtures.OwnOf("v2_sd_cruise_air.json", "EWD")!));
         Assert.Equal("FUEL", A350SdPage.TitleOfPage(8));
         var fuel = Own("fuel_apu");
-        foreach (var page in new[] { "CRUISE", "C/B", "", "OVHD PNL" })
+        foreach (var page in new[] { "CRUISE", "CB", "", "OVHD PNL" })
         {
             Assert.Empty(A350SdSymbols.Read(page, fuel));
             Assert.Empty(A350SdSymbols.Read(page, null, null));
@@ -428,8 +428,8 @@ public class A350SdSymbolsV2Tests
                 _ = A350SdSymbols.Read(page, own);
         }
         // The window's text of an unknown page: its title as drawn, the refusal, no symbol line.
-        var lines = A350SdText.Build(A350SdPageTests.Retitled("eng_engines", "C/B"), A350SdText.UnreadablePage).Split("\r\n");
-        Assert.Equal(new[] { "C/B page", A350MfdPage.NotReadableYet, "Permanent data:" }, lines.Take(3));
+        var lines = A350SdText.Build(A350SdPageTests.Retitled("eng_engines", "SEATS"), A350SdText.UnreadablePage).Split("\r\n");
+        Assert.Equal(new[] { "SEATS page", A350MfdPage.NotReadableYet, "Permanent data:" }, lines.Take(3));
     }
 
     // Pair: v2_sd_elac_apu / v2_sd_elac_switched (the bus tie off: A350_ELEC_BUS_TIE 1 to 0). AC 2A's bus indicator at 763, 605 is a green

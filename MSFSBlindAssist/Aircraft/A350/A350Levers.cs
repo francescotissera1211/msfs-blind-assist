@@ -218,14 +218,17 @@ internal static class A350Levers
     }
 
     /// <summary>The SD page's name by its page number (`INI_ECAM_ACTIVE_PAGE`: 8 is "Fuel"), or null. CRUISE (13) has no
-    /// ECP key: the SD shows it in cruise, and STS with nothing to show brings it up (live 2026-10-28).</summary>
+    /// ECP key: the SD shows it in cruise, and STS with nothing to show brings it up (live 2026-10-28). C/B (15) has none either: the
+    /// ALL key steps to it after VIDEO (live 2026-12-24).</summary>
     public static string? SdPageWord(double page) =>
-        SdPages.Where(p => p.Page == page).Select(p => p.Word).FirstOrDefault() ?? (page == 13 ? "Cruise" : null);
+        SdPages.Where(p => p.Page == page).Select(p => p.Word).FirstOrDefault() ?? KeylessSdPages.GetValueOrDefault(page);
+
+    private static readonly Dictionary<double, string> KeylessSdPages = new() { [13] = "Cruise", [15] = "C/B" };
 
     /// <summary>The words a row says for a state no pick selects (SimVarDefinition.SpokenOnlyDescriptions), or null: the
-    /// SD page row's CRUISE (review 2026-10-29: said "13.0").</summary>
+    /// SD page row's CRUISE and C/B (said "13.0", review 2026-10-29, and "15.0", live 2026-12-24).</summary>
     public static Dictionary<double, string>? SpokenOnlyWordsFor(string controlId) =>
-        Same(controlId, "MSFSBA_SD_PAGE") ? new Dictionary<double, string> { [13] = SdPageWord(13)! } : null;
+        Same(controlId, "MSFSBA_SD_PAGE") ? new Dictionary<double, string>(KeylessSdPages) : null;
 
     /// <summary>A lever's position words, or null for any other control.</summary>
     public static IReadOnlyDictionary<double, string>? WordsFor(string controlId) =>
