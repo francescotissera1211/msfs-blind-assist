@@ -770,7 +770,29 @@ public static class A350MfdPage
         // Only the common frame was read: the pilot hears it, then that the page's body cannot be read yet.
         if (!screen.BodyDescribed)
             ordered.Add(new MfdLine("text", NotReadableYet, NoClick, NoClick));
-        return ordered;
+        return ChecklistItems(ordered);
+    }
+
+    /// <summary>The key only an open checklist has.</summary>
+    private const string ChecklistDone = "C/L COMPLETE button";
+
+    /// <summary>An open checklist's items as the check boxes they are drawn as: an open item is cyan beside an empty box, a done
+    /// one (ticked, or sensed by the aircraft: "SEAT BELTS ON") green. The window says no colours, so a ticked line read as an
+    /// open one does, on the press too (flown 2026-12-23, OMDB-OEJN). The page's own keys are white.</summary>
+    internal static List<MfdLine> ChecklistItems(List<MfdLine> lines)
+    {
+        if (!lines.Any(l => l.Kind == "button" && l.Spoken.StartsWith(ChecklistDone, StringComparison.Ordinal))) return lines;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (lines[i] is not { Kind: "button" } item) continue;
+            foreach (var (drawn, state) in new[] { (" button, cyan", "not checked"), (" button, green", "checked") })
+                if (item.Spoken.EndsWith(drawn, StringComparison.Ordinal))
+                {
+                    lines[i] = item with { Kind = "checkbox", Spoken = $"{item.Spoken[..^drawn.Length]} check box, {state}" };
+                    break;
+                }
+        }
+        return lines;
     }
 
     /// <summary>

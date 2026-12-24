@@ -181,7 +181,10 @@ public sealed class A350MailboxWindow : Form
             if (IsDisposed) return;
             (_lines, var shown) = PageLines(reading, _crash(), reading == null ? _refused() : null);
             _listed = reading;
+            var before = _list.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+            int? follow = A350Mailbox.Follow(before, _list.SelectedIndex, shown);
             _list.SetLines(shown);
+            if (follow is { } line && line < _list.Items.Count) _list.SelectedIndex = line;
         }
         catch (Exception ex)
         {

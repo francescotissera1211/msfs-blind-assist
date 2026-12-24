@@ -342,6 +342,22 @@ public class A350MailboxTests
     public void A_line_is_said_without_its_colours(string kind, string read, string said) =>
         Assert.Equal(said, A350Mailbox.Said(new MfdLine(kind, read, -1, -1)));
 
+    // Flown 2026-12-23 (the Dubai DCL): WILCO pressed, the list kept its index and stood on UNABLE.
+    [Fact]
+    public void The_selection_never_lands_on_another_answer()
+    {
+        string[] asked = { "2052Z FROM OMDB", "CLEARED TO OEJN", "OPEN", "UNABLE button", "WILCO button", "PRINT button" };
+        string[] answered = { "2052Z FROM OMDB", "CLEARED TO OEJN", "WILCO", "PRINT button", "UNABLE button", "SEND button" };
+        string[] sent = { "2052Z FROM OMDB", "CLEARED TO OEJN", "WILCO, sent", "PRINT button", "CLOSE button" };
+        Assert.Equal(5, A350Mailbox.Follow(asked, 4, answered));      // WILCO -> SEND
+        Assert.Equal(2, A350Mailbox.Follow(answered, 5, sent));       // SEND gone -> what became of it
+        Assert.Equal(3, A350Mailbox.Follow(asked, 5, answered));      // a button still there is followed
+        Assert.Equal(2, A350Mailbox.Follow(asked, 3, new[] { "a", "b", "c", "CLOSE button" }));
+        Assert.Null(A350Mailbox.Follow(asked, 1, answered));          // reading the message: nothing moves
+        Assert.Null(A350Mailbox.Follow(asked, 2, answered));          // OPEN became WILCO on the same line
+        Assert.Null(A350Mailbox.Follow(asked, -1, answered));
+    }
+
     // The keys drawn at SEND's place with nothing of their own (the request draws CLOSE's and others there) are no buttons.
     [Fact]
     public void A_button_drawn_over_another_hides_it()

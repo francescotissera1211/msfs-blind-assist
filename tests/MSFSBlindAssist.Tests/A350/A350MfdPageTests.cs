@@ -505,10 +505,26 @@ public class A350MfdPageTests
     public void A_checklist_item_reads_without_its_dot_leader()
     {
         var lines = Page("v2_mfd_cl_cockpit_prep");
-        Assert.Contains("GEAR PINS & COVERS: REMOVED button, cyan", lines);
-        Assert.Contains("FUEL QUANTITY: blank KG button, cyan", lines);
-        Assert.Contains("BARO REF: blank (BOTH) button, cyan", lines);
+        Assert.Contains("GEAR PINS & COVERS: REMOVED check box, not checked", lines);
+        Assert.Contains("FUEL QUANTITY: blank KG check box, not checked", lines);
+        Assert.Contains("BARO REF: blank (BOTH) check box, not checked", lines);
         Assert.Contains("C/L COMPLETE button", lines);
+    }
+
+    // LINE-UP and APPROACH, flown 2026-12-23: an open item is cyan, a done one green; the window says no colours, so ticked and
+    // open read alike. They are check boxes on a page with C/L COMPLETE, and only there; its own keys stay buttons.
+    [Fact]
+    public void A_checklists_items_say_whether_they_are_done()
+    {
+        static MfdLine Key(string spoken) => new("button", spoken, 0, 0);
+        var read = A350MfdPage.ChecklistItems(new List<MfdLine>
+        {
+            Key("BARO REF: blank (BOTH) button, cyan"), Key("SEAT BELTS ON button, green"), Key("RESET button"), Key("C/L COMPLETE button"),
+        });
+        Assert.Equal(new[] { "BARO REF: blank (BOTH), check box, not checked", "SEAT BELTS ON, check box, checked", "RESET, button", "C/L COMPLETE, button" },
+            read.Select(A350MfdPage.Shown));
+        var elsewhere = A350MfdPage.ChecklistItems(new List<MfdLine> { Key("SYS 1 button, green"), Key("DEP button, cyan") });
+        Assert.All(elsewhere, l => Assert.Equal("button", l.Kind));
     }
 
     // AFTER START with every item ticked (live 2026-10-28): a ticked item is drawn "ANTI ICE : SET", its leader
@@ -517,9 +533,9 @@ public class A350MfdPageTests
     public void A_ticked_checklist_item_reads_its_colon_unspaced()
     {
         var lines = Page("v2_mfd_cl_after_start_ticked");
-        Assert.Contains("ANTI ICE: SET button, green", lines);
-        Assert.Contains("FLIGHT CONTROLS: CHECKED button, green", lines);
-        Assert.Contains("GROUND CLEARANCE: RECEIVED button, green", lines);
+        Assert.Contains("ANTI ICE: SET check box, checked", lines);
+        Assert.Contains("FLIGHT CONTROLS: CHECKED check box, checked", lines);
+        Assert.Contains("GROUND CLEARANCE: RECEIVED check box, checked", lines);
         Assert.DoesNotContain(lines, l => l.Contains(" : "));
     }
 

@@ -96,6 +96,24 @@ public static class A350Mailbox
     public static IReadOnlyList<string> MessageWords(IEnumerable<MfdLine> lines) =>
         lines.Where(l => l.Kind == "text" && !IsCount(l) && !IsStatusWord(l)).Select(Said).ToList();
 
+    /// <summary>The line to select once the mailbox changed under the selection. On an answer that is gone (WILCO pressed: the
+    /// message then draws UNABLE at its place and SEND beside it, 2026-12-23), the list kept its index and stood on UNABLE, one
+    /// Enter from the opposite answer: SEND is selected when it is there, for that is what the message now asks, else the line
+    /// over the buttons. A button still there is followed; a text line never becomes a button. Null: the selection stays.</summary>
+    public static int? Follow(IReadOnlyList<string> before, int selected, IReadOnlyList<string> now)
+    {
+        static bool Key(string said) => Regex.IsMatch(said, @" button(, dimmed)?$");
+        if (selected < 0 || selected >= before.Count) return null;
+        int at = now.ToList().IndexOf(before[selected]);
+        if (at >= 0) return at == selected ? null : at;
+        if (Key(before[selected]) && now.ToList().IndexOf("SEND button") is var send and >= 0) return send;
+        int stays = Math.Min(selected, now.Count - 1);
+        if (stays < 0 || !Key(now[stays])) return null;
+        int over = stays;
+        while (over > 0 && Key(now[over])) over--;
+        return over;
+    }
+
     /// <summary>The button <paramref name="listed"/> of the message <paramref name="before"/> held, among the lines read now: the one
     /// of the same words under the same message. Null when another message (or page) is shown, or the button is gone or dimmed: what
     /// is drawn at its place then is another message's answer (review of PR 392).</summary>
