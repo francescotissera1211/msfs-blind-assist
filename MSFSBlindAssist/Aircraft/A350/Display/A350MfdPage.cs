@@ -560,6 +560,8 @@ public static class A350MfdPage
                 "WidgetSwitcherTab" => ("tab", (OnTab() ? $"{value} tab, selected" : $"{value} tab") + (perfPage && colour == "green" ? ", active" : "")),
                 // An open menu's item: a drop-down's, or a waypoint's revision menu's.
                 "DropdownButtonUI" or RevisionItem => ("menuitem", colour == "white" ? $"{value} button" : $"{value} button, {colour}"),
+                // C/L MENU: a checklist's title turns grey once it is completed. Not a key that does nothing, so never "dimmed".
+                "CheckListMenuItemUIButton" when colour == "grey" => ("button", $"{value} button, completed"),
                 _ => ("button", colour == "white" ? $"{value} button" : $"{value} button, {colour}"),
             };
             // (A SURV status box names its own system, SYS 1 or SYS 2, in each of its sections: never a heading near it, 2.0.0's STATUS &

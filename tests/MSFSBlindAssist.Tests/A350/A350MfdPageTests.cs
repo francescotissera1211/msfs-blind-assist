@@ -554,6 +554,20 @@ public class A350MfdPageTests
         Assert.All(elsewhere, l => Assert.Equal("button", l.Kind));
     }
 
+    // C/L MENU parked at OMDB, 2026-12-24, COCKPIT PREPARATION and BEFORE START completed: their titles turn from cyan to grey. Grey on
+    // any other key is a key that does nothing; here it is the only sign that a checklist is done, and Enter still presses it.
+    [Fact]
+    public void A_completed_checklists_title_says_so_and_can_be_pressed()
+    {
+        var lines = PageLines("v2_mfd_cl_menu_done");
+        MfdLine Title(string text) => Assert.Single(lines, l => l.Spoken.StartsWith(text + " button", StringComparison.Ordinal));
+        Assert.Equal("COCKPIT PREPARATION, button, completed", A350MfdPage.Shown(Title("COCKPIT PREPARATION")));
+        Assert.Equal("BEFORE START, button, completed", A350MfdPage.Shown(Title("BEFORE START")));
+        Assert.Equal("AFTER START, button", A350MfdPage.Shown(Title("AFTER START")));
+        Assert.True(MSFSBlindAssist.Forms.A350.A350MfdWindow.Acts(Title("COCKPIT PREPARATION")));
+        Assert.DoesNotContain(PageLines("v2_mfd_cl_menu"), l => l.Spoken.Contains("completed", StringComparison.Ordinal));
+    }
+
     // AFTER START with every item ticked (live 2026-10-28): a ticked item is drawn "ANTI ICE : SET", its leader
     // replaced by a spaced colon; it reads as the unticked one does, "ANTI ICE: SET".
     [Fact(Skip = NeedsCapture + "a checklist line ticked (AFTER START with its lines ticked), plan 09")]
