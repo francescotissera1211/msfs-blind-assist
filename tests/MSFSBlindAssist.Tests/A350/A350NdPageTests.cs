@@ -1206,7 +1206,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(155, withNd);  // 9 of OTHH's map asked for at OMDB, 2026-12-25; 13 of the DIR TO panel, the airport map's marks and its lists since; 124 before the five of the ND's menus at OMDB B1, 2026-12-25 (v2_nd_*_menu, v2_nd_arc_wpt_menu, v2_nd_cross_flag); 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(156, withNd);  // 9 of OTHH's map asked for at OMDB, 2026-12-25; 13 of the DIR TO panel, the airport map's marks and its lists since; 124 before the five of the ND's menus at OMDB B1, 2026-12-25 (v2_nd_*_menu, v2_nd_arc_wpt_menu, v2_nd_cross_flag); 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced
