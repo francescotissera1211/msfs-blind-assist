@@ -565,14 +565,14 @@ public class A350SdPageTests
         Assert.Contains("Generator 1B load: 82 %, green", p);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: external power connected")]
+    [Fact]
     public void Ac_page_names_external_power()
     {
-        var p = Page("elac_ext", 4);
-        Assert.Contains("EXT 1 voltage: 115 V, green", p);
+        var p = Page("elac_ext_on", 4);
+        Assert.Contains("EXT 1 voltage: 114 V, green", p);
         Assert.Contains("EXT 1 frequency: 400 HZ, green", p);
-        Assert.Contains("EXT 2 voltage: 115 V, green", p);
-        Assert.Contains("EXT 2 frequency: 400 HZ, green", p);
+        Assert.Contains("EXT 2 voltage: 116 V, green", p);
+        Assert.Contains("EXT 2 frequency: 401 HZ, green", p);
     }
 
     [Fact]

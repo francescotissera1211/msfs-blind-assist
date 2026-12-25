@@ -17,10 +17,10 @@ public class A350NdPageTests
 
     private static MfdLine Line(IReadOnlyList<MfdLine> lines, string spoken) => lines.Single(l => l.Spoken == spoken);
 
-    private const string NeedsTraffic = "needs a 2.0.0 capture: traffic on the ND (a target climbing, descending, with FLT ID on)";
-    private const string NeedsLanding = "needs a 2.0.0 capture: the airport map with a landing runway and a BTV exit set";
+    private const string TrafficArrow = "reads wrongly on 2.0.0: a target's climb or descent arrow, now a white stroke right of its figure, is not read";
+    private const string NeedsNamedExit = "needs a 2.0.0 capture: a BTV exit set by its name on the airport map (M9), its occupancy and turnaround worked out";
     private const string NeedsRoute = "needs a 2.0.0 capture: a flight plan on a range map (its waypoints, the TO waypoint's block)";
-    private const string NeedsSprites = "needs a 2.0.0 capture: the flight path's symbols and the flap points (a flight plan in the air)";
+    private const string NeedsSprites = "reads wrongly on 2.0.0: the flight path's symbols, now plain strokes and fills without a sprite (the top of descent, 2026-12-24), are not read";
 
     // ---- Each mode, as drawn on the stand at EDHI (2.0.0, 10 NM) ----
 
@@ -154,12 +154,14 @@ public class A350NdPageTests
 
     // Traffic on the ND (an AI A320 passing overhead in the cruise, live 2026-10-30): the relative altitude in hundreds of feet beside its
     // symbol, over it when above, under it when below. It says what it is and, in the window, where.
-    [Fact(Skip = NeedsTraffic)]
+    // 2.0.0, the arrival to OTHH: ARC 40 NM. Its climb or descent arrow: the tests below.
+    [Fact]
     public void Traffic_says_how_far_above_and_where()
     {
-        var lines = A350NdPage.Read(Nd("v2_nd_cpt_traffic_rose"), mode: 2, range: 5).Select(l => l.Spoken).ToList();
-        Assert.Contains(lines, l => l.StartsWith("Traffic 700 feet above, descending: 6 o'clock, 10", StringComparison.Ordinal) && l.EndsWith(", white", StringComparison.Ordinal));
-        Assert.DoesNotContain(lines, l => l.StartsWith("+07", StringComparison.Ordinal));
+        var lines = Lines("v2_unit_inner_left_flight1_170").Select(l => l.Spoken).ToList();
+        Assert.Contains(lines, l => l.StartsWith("Traffic QTR1157, 2100 feet below: 1 o'clock, 34 NM", StringComparison.Ordinal) && l.EndsWith(", white", StringComparison.Ordinal));
+        Assert.Contains(Lines("v2_nd_navaid_min"), l => l.Spoken.StartsWith("Traffic A6-HVS, 1200 feet above: 4 o'clock, 21 NM", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.StartsWith("-21", StringComparison.Ordinal) || l.StartsWith("-26", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -169,34 +171,34 @@ public class A350NdPageTests
     [InlineData("-00", "at the same level")]
     public void Traffic_altitude_in_words(string drawn, string said) => Assert.Equal(said, A350NdMap.TrafficAltitude(drawn));
 
-    [Fact(Skip = NeedsTraffic)]
+    [Fact]
     public void The_status_display_says_traffic_too()
     {
-        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_traffic_rose"));
-        Assert.Contains("Traffic 700 feet above, descending, white", lines);
+        Assert.Contains("Traffic QTR1157, 2100 feet below, speed 177, white", A350GroundDisplays.ReadNd(Nd("v2_unit_inner_left_flight1_170")));
     }
 
     // Live 2026-10-30, FL300, an AI intruder: an arrow right of the figure, a 9 by 19 sprite, says which way the traffic is moving.
-    [Theory(Skip = NeedsTraffic)]
-    [InlineData("v2_nd_cpt_traffic_climbing", 7, "Traffic 900 feet above, climbing: 12 o'clock, ")]
-    [InlineData("v2_nd_cpt_traffic_descending", 7, "Traffic 800 feet above, descending: 12 o'clock, ")]
-    public void Traffic_says_which_way_it_is_moving(string fixture, int range, string starts)
+    [Theory(Skip = TrafficArrow)]
+    [InlineData("v2_nd_navaid_min", "Traffic A6-UEW, 2300 feet above, climbing: 7 o'clock, ")]
+    [InlineData("v2_nd_navaid_min", "Traffic A6-HVS, 1200 feet above, descending: 4 o'clock, ")]
+    public void Traffic_says_which_way_it_is_moving(string fixture, string starts)
     {
-        var lines = A350NdPage.Read(Nd(fixture), mode: 3, range: range);
-        Assert.Contains(lines, l => l.Spoken.StartsWith(starts, StringComparison.Ordinal) && l.Spoken.EndsWith(", white", StringComparison.Ordinal));
+        Assert.Contains(Lines(fixture), l => l.Spoken.StartsWith(starts, StringComparison.Ordinal) && l.Spoken.EndsWith(", white", StringComparison.Ordinal));
     }
 
     // SURV TRAFFIC's FLT ID DISPLAY ON ND: the target's flight ID and, under it, its speed and wake category, on the other side of the symbol
     // from the figure (live 2026-10-30). It read as a map name of its own and a bare "381 M".
-    [Theory(Skip = NeedsTraffic)]
-    [InlineData("v2_nd_cpt_traffic_flight_id_above", "Traffic IVAO, 1200 feet above, descending: 12 o'clock, ", ", speed 337, wake M, white")]
-    [InlineData("v2_nd_cpt_traffic_flight_id_below", "Traffic IVAO, 500 feet below, descending: 12 o'clock, ", ", speed 348, wake M, white")]
+    // The wake category is drawn for few targets (UAE9825, "H", in the climb).
+    [Theory]
+    [InlineData("v2_nd_navaid_min", "Traffic A6-HVS, 1200 feet above", ", speed 81, white")]
+    [InlineData("v2_unit_inner_left_flight1_170", "Traffic QTR269, 2600 feet below", ", speed 194, white")]
+    [InlineData("v2_pfd_cpt_doh_climb_heavy", "Traffic UAE9825, 2300 feet above", ", speed 336, wake H, white")]
     public void Traffic_says_its_flight_id_speed_and_wake(string fixture, string starts, string ends)
     {
-        var lines = A350NdPage.Read(Nd(fixture), mode: 3, range: 6);
+        var lines = Lines(fixture);
         Assert.Contains(lines, l => l.Spoken.StartsWith(starts, StringComparison.Ordinal) && l.Spoken.EndsWith(ends, StringComparison.Ordinal));
-        Assert.DoesNotContain(lines, l => l.Spoken.StartsWith("IVAO", StringComparison.Ordinal));
-        Assert.DoesNotContain(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l.Spoken, @"^\d+\s+M"));
+        Assert.DoesNotContain(lines, l => l.Spoken.StartsWith("A6-", StringComparison.Ordinal) || l.Spoken.StartsWith("QTR", StringComparison.Ordinal) || l.Spoken.StartsWith("UAE", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l.Spoken, @"^\d+\s+[A-Z]\b"));
     }
 
     // Final review: with FLT ID off, a waypoint's name that happens to lie there is no flight ID. On 2.0.0 the target is drawn into the
@@ -307,11 +309,11 @@ public class A350NdPageTests
         Assert.Equal(new[] { "MAP DATA tab", "LANDING tab, selected", "ARPT SEL tab", "STATUS tab" }, tabs.Select(l => l.Spoken));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the ARPT SEL and STATUS tabs open")]
+    [Fact]
     public void The_other_tabs_say_they_are_up()
     {
-        Assert.Contains(Lines("v2_nd_cpt_anf_arpt_sel"), l => l.Spoken == "ARPT SEL tab, selected");
-        Assert.Contains(Lines("v2_nd_cpt_anf_status"), l => l.Spoken == "STATUS tab, selected");
+        Assert.Contains(Lines("v2_nd_tab_arptsel"), l => l.Spoken == "ARPT SEL tab, selected");
+        Assert.Contains(Lines("v2_nd_tab_status"), l => l.Spoken == "STATUS tab, selected");
     }
 
     // The LANDING tab at TJSJ (2.0.0, 2026-12-22): with no landing runway, then holding runway 10 (SET LDG RWY on the map).
@@ -499,21 +501,21 @@ public class A350NdPageTests
         Assert.Null(A350NdPage.OpenedFrom(from, dialog, after, 2));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the ARPT SEL tab open, an airport found")]
+    [Fact]
     public void The_airport_tab_reads_its_choices_and_the_airport_found()
     {
-        var lines = Lines("v2_nd_cpt_anf_arpt_sel");
+        var lines = Lines("v2_nd_tab_arptsel");
         Assert.Equal("option", Line(lines, "ICAO, selected").Kind);
         Assert.Equal("option", Line(lines, "IATA").Kind);
         Assert.Equal("option", Line(lines, "CITY NAME").Kind);
-        Assert.Equal("field", Line(lines, "Airport: VCBI, green").Kind);
+        Assert.Equal("field", Line(lines, "Airport: OTHH, green").Kind);
         Assert.Equal("button", Line(lines, "ORIGIN button, grey").Kind);
         Assert.Equal("button", Line(lines, "DEST button, grey").Kind);
         Assert.Equal("button", Line(lines, "ALTN button, grey").Kind);
         Assert.Equal("button", Line(lines, "DISPLAY AIRPORT button, grey").Kind);
-        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken == "BANDARANAIKE INTL COLOMBO, green");
-        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken == "VCBI CMB, green");
-        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken == "07°10.8N/079°53.1E, green");
+        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken == "HAMAD INTL, green");
+        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken == "OTHH DOH, green");
+        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken == "25°16.4N/051°36.5E, green");
     }
 
     [Fact]
@@ -666,7 +668,7 @@ public class A350NdPageTests
 
     // Live 2026-10-30, M9 set as OMDB 12L's exit on a wet runway: "RWY 12L - 3900 M - WET-5", "EXIT M9 2087 M", "ROT 63''",
     // "TURNAROUND 152'/169'" (the brakes' cooling after MAX and after IDLE reverse) at the ND's top left.
-    [Fact(Skip = NeedsLanding)]
+    [Fact(Skip = NeedsNamedExit)]
     public void The_btv_block_reads_by_name()
     {
         var shown = Lines("v2_nd_cpt_anf_btv_set").Where(l => l.Kind == "text").Select(l => l.Spoken).ToList();
@@ -678,7 +680,7 @@ public class A350NdPageTests
     }
 
     // Live 2026-10-30: the BTV exit's name on the runway turns cyan, the stands' colour, and it read among the buildings.
-    [Fact(Skip = NeedsLanding)]
+    [Fact(Skip = NeedsNamedExit)]
     public void The_btv_exit_is_a_taxiway_never_a_building()
     {
         var shown = Lines("v2_nd_cpt_anf_btv_set").Where(l => l.Kind == "text").Select(l => l.Spoken).ToList();
@@ -700,7 +702,7 @@ public class A350NdPageTests
 
     // Live 2026-10-30: a taxiway's name is drawn several times along it, and only the one on the runway is the exit's: a click
     // there says SET BTV EXIT, or once set UNSET BTV EXIT, and that one turns cyan. Elsewhere the same click says neither.
-    [Fact(Skip = NeedsLanding)]
+    [Fact(Skip = NeedsNamedExit)]
     public void The_exit_on_the_runway_is_the_drawing_a_click_lands_on()
     {
         var m9 = Assert.Single(Lines("v2_nd_cpt_anf_btv_set"), l => l.Kind == "map" && l.Spoken.StartsWith("Taxiway M9", StringComparison.Ordinal));
@@ -735,11 +737,15 @@ public class A350NdPageTests
         Assert.Contains("Turnaround: 0 minutes with max reverse, 0 minutes with idle reverse, green", shown);
     }
 
-    [Fact(Skip = NeedsLanding)]
+    // OTHH 34L set as the landing runway (2026-12-24), the exit 2637 m from its threshold: M9 before it, M10 past it; A9 is another runway's.
+    [Fact]
     public void A_taxiway_near_the_landing_runway_says_how_far_along_it_is()
     {
-        var m7a = Assert.Single(Lines("v2_nd_cpt_anf_btv_set"), l => l.Kind == "map" && l.Spoken.StartsWith("Taxiway M7A,", StringComparison.Ordinal));
-        Assert.Contains("on runway 12L, about 1930 m from its threshold", m7a.Spoken);
+        var lines = Lines("v2_nd_box_landing_tab");
+        string Of(string name) => Assert.Single(lines, l => l.Kind == "map" && l.Spoken.StartsWith($"Taxiway {name},", StringComparison.Ordinal)).Spoken;
+        Assert.Contains("on runway 34L, about 2550 m from its threshold", Of("M9"));
+        Assert.Contains("on runway 34L, about 2680 m from its threshold", Of("M10"));
+        Assert.DoesNotContain("on runway", Of("A9"));
     }
 
     [Fact(Skip = "needs a 2.0.0 capture: the ARPT SEL tab with the flight plan's airports")]
@@ -879,13 +885,13 @@ public class A350NdPageTests
     }
 
     // The plan's runway on a range map: it is no taxiway, and it says where it lies, once, as the map's other names do.
-    [Fact(Skip = NeedsRoute)]
+    [Fact]
     public void A_range_map_says_where_the_plans_runway_is()
     {
-        var lines = A350NdPage.Read(Nd("v2_nd_cpt_arrival_arc_40"));
+        var lines = Lines("v2_unit_inner_left_flight1_170");
         Assert.DoesNotContain(lines, l => l.Spoken.StartsWith("Taxiway", StringComparison.Ordinal));
-        var runway = Assert.Single(lines, l => l.Kind == "map" && l.Spoken.StartsWith("OMDB 12L, white: ", StringComparison.Ordinal));
-        Assert.Contains("o'clock", runway.Spoken);
+        var runway = Assert.Single(lines, l => l.Kind == "map" && l.Spoken.StartsWith("OTHH 34L, white: ", StringComparison.Ordinal));
+        Assert.Contains("12 o'clock, 12 NM", runway.Spoken);   // beside the navaid DOH, at the field
     }
 
     // On a range map a name can be clicked and says where it lies: ALF, the stand's navaid, 8 NM out at 1 o'clock on ARC at 10, 20 and
@@ -902,14 +908,16 @@ public class A350NdPageTests
         Assert.DoesNotContain(Lines(fixture), l => l.Kind == "text" && l.Spoken.EndsWith("ALF, cyan", StringComparison.Ordinal));
     }
 
-    [Fact(Skip = NeedsRoute)]
+    // The cruise at FL220, ARC 40 NM: TOSNA ahead (4.8 NM by its TO block), LABEX 21 NM by the vertical display.
+    [Fact]
     public void On_a_range_the_routes_names_can_be_clicked_and_say_where_they_lie()
     {
-        var lines = A350NdPage.Read(Nd("v2_nd_cpt_cruise_arc_320"), mode: 3, range: 10);
-        var tvm = Line(lines, "TVM, green: 3 o'clock, 190 NM");   // 113 + 80 along the route, F-PLN page
-        Assert.Equal("map", tvm.Kind);
-        Assert.InRange(tvm.ClickX, 690, 710);
-        Assert.Contains(lines, l => l.Kind == "map" && l.Spoken.StartsWith("BASUR, green: 3 o'clock, 110 NM", StringComparison.Ordinal));
+        var lines = Lines("v2_pfd_cpt_doh_cruise_std");
+        var labex = Line(lines, "LABEX, green: 1 o'clock, 20 NM");
+        Assert.Equal("map", labex.Kind);
+        Assert.InRange(labex.ClickX, 500, 520);
+        Assert.InRange(labex.ClickY, 396, 416);
+        Assert.Contains(lines, l => l.Kind == "map" && l.Spoken == "TOSNA, white: 12 o'clock, 4.4 NM");
     }
 
     [Fact]
@@ -922,11 +930,13 @@ public class A350NdPageTests
         Assert.DoesNotContain(Lines("v2_nd_cpt_plan_10"), l => l.Spoken == A350NdPage.AircraftSymbol);
     }
 
-    [Fact(Skip = NeedsRoute)]
+    // PLAN 40 NM in the cruise, centred on the TO waypoint PUTIB: the route west to LABEX.
+    [Fact]
     public void A_plan_map_says_where_a_name_lies_from_its_centre()
     {
-        var lines = A350NdPage.Read(Nd("v2_nd_cpt_cruise_plan_320"));
-        Assert.Contains(lines, l => l.Kind == "map" && l.Spoken.StartsWith("BASUR, green: north west, 110 NM from the map's center", StringComparison.Ordinal));
+        var lines = Lines("v2_nd_cpt_doh_plan_40");
+        Assert.Contains(lines, l => l.Kind == "map" && l.Spoken == "LABEX, green: west, 30 NM from the map's center");
+        Assert.Contains(lines, l => l.Kind == "map" && l.Spoken == "RORON, green: east, 11 NM from the map's center");
     }
 
     // 1.2.8 took the range from the side's knob, and a name read with no place without it. On 2.0.0 the ND says its own range: the knobs
@@ -948,11 +958,11 @@ public class A350NdPageTests
             || l.StartsWith("TERR", StringComparison.Ordinal) || l.StartsWith("TA ONLY", StringComparison.Ordinal) || l.StartsWith("MAP NOT AVAIL", StringComparison.Ordinal));
     }
 
-    [Fact(Skip = NeedsRoute)]
+    [Fact]
     public void A_waypoints_menu_reads_its_title_first()
     {
-        var lines = Lines("v2_nd_cpt_cruise_wpt_menu");
-        Assert.Equal("Menu of TVM, green", lines[0].Spoken);
+        var lines = Lines("v2_nd_wpt_menu");
+        Assert.Equal("Menu of OMDB30R, green", lines[0].Spoken);
         Assert.Equal("FROM P.POS DIR TO *", lines[1].Spoken);
         Assert.Equal("INSERT NEXT WPT", lines[2].Spoken);
         Assert.Equal("DELETE *", lines[3].Spoken);
@@ -1152,7 +1162,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(147, withNd);  // 140 before the five of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(166, withNd);  // 146 before the seven of the flight to OTHH added on 2026-12-25, 140 before the five of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

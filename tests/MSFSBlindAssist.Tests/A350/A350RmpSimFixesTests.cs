@@ -53,7 +53,7 @@ public class A350RmpSimFixesTests
     }
 
     // The SQWK page's own STBY, the transponder's mode, stays a line.
-    [Fact(Skip = "needs a 2.0.0 capture: the SQWK page with the transponder in STBY")]
+    [Fact]
     public void The_squawk_pages_stby_stays()
     {
         Assert.Contains("STBY, white", Read("v2_rmp1_sqwk_stby").Select(l => l.Spoken));

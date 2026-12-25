@@ -342,20 +342,21 @@ public class A350NdMessageTests
         Assert.Empty(log);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a flight plan's TO waypoint changing in flight (the climb, then the arrival)")]
+    [Fact]
     public void The_next_waypoint_is_said_as_before()
     {
-        A350DrawCapture[] Route() => new[] { "v2_nd_cpt_climb_to_waypoint", "v2_nd_cpt_climb_to_waypoint", "v2_nd_cpt_arrival_arc_40", "v2_nd_cpt_arrival_arc_40" }
+        // The climb out of OMDB (2026-12-24): TO DB570, then DB586.
+        A350DrawCapture[] Route() => new[] { "v2_unit_inner_left_flight1_066", "v2_unit_inner_left_flight1_066", "v2_unit_inner_left_flight1_076", "v2_unit_inner_left_flight1_076" }
             .Select(Nd).ToArray();
 
         // In the air, with the messages' row muted, exactly what it said before (with the distance and ETA since the owner's fixes,
         // 2026-11-25, F5).
-        const string Db403 = "Next waypoint DB403, 6.1 nautical miles, 17:23";
+        const string Db586 = "Next waypoint DB586, 6.7 nautical miles, 12:09";
         var airborne = new IniBuildsA350Definition();
         airborne.ProcessSimVarUpdate("SIM_ON_GROUND", 0, new SpeechCapture());
         var log = new Log();
         Fly(airborne, key => key == A350NdMessageCallout.Key, log, Route());
-        Assert.Equal(new[] { (false, Db403) }, log);
+        Assert.Equal(new[] { (false, Db586) }, log);
 
         // With it ticked, the waypoint is still said once and queued, the messages beside it.
         var both = new IniBuildsA350Definition();
@@ -363,7 +364,7 @@ public class A350NdMessageTests
         var all = new Log();
         Fly(both, _ => false, all, Route());
         Assert.Single(all, l => l.Line.StartsWith("Next waypoint ", StringComparison.Ordinal));
-        Assert.Contains((false, Db403), all);
+        Assert.Contains((false, Db586), all);
         Assert.All(all.Where(l => !l.Line.StartsWith("Next waypoint ", StringComparison.Ordinal)),
             l => Assert.StartsWith("ND message", l.Line, StringComparison.Ordinal));
 
