@@ -2,6 +2,8 @@ using System.Globalization;
 using MSFSBlindAssist.Aircraft;
 using MSFSBlindAssist.Aircraft.A350;
 using MSFSBlindAssist.SimConnect;
+using A350DrawCapture = MSFSBlindAssist.Aircraft.A350.Display.A350DrawCapture;
+using A350RefuelDisplay = MSFSBlindAssist.Aircraft.A350.Display.A350RefuelDisplay;
 
 namespace MSFSBlindAssist.Tests.A350;
 
@@ -174,9 +176,9 @@ public class A350RefuelPanelTests
     [InlineData("A350_STAT_REFUEL_MODE", 2, "Manual refuel")]
     [InlineData("A350_STAT_REFUEL_IN_PROGRESS", 1, "In progress")]
     [InlineData("A350_STAT_REFUEL_IN_PROGRESS", 0, "Not in progress")]
-    [InlineData("A350_STAT_REFUEL_PRESELECTED", 1, "Cannot be read")]
-    [InlineData("A350_STAT_REFUEL_PRESELECTED", 2, "Increasing, cannot be read")]
-    [InlineData("A350_STAT_REFUEL_PRESELECTED", 0, "Decreasing, cannot be read")]
+    [InlineData("A350_STAT_REFUEL_PRESELECTED", 1, "Cannot be read until Auto or Manual refuel has been chosen once")]
+    [InlineData("A350_STAT_REFUEL_PRESELECTED", 2, "Increasing, cannot be read until Auto or Manual refuel has been chosen once")]
+    [InlineData("A350_STAT_REFUEL_PRESELECTED", 0, "Decreasing, cannot be read until Auto or Manual refuel has been chosen once")]
     public void A_status_line_says_its_state(string key, double value, string text)
     {
         Assert.Contains(key, _def.GetPanelDisplayVariables()[Panel]);
@@ -223,5 +225,57 @@ public class A350RefuelPanelTests
             "Door of the refuel panel", "Refueling mode in force", "Refueling", "Preselected quantity",
             "Left wing fuel", "Center fuel", "Right wing fuel", "Total fuel",
         }, _def.GetPanelDisplayVariables()[Panel].Select(k => vars[k].DisplayName));
+    }
+
+    private static A350DrawCapture Drawn(string fixture) => A350Fixtures.Capture(fixture + ".json");
+
+    // Live 2026-12-25 at OMDB, after a refueling had been started once in the flight.
+    [Fact]
+    public void Its_display_reads_the_tanks_the_totals_and_the_mode()
+    {
+        Assert.Equal(new[]
+        {
+            "Left tank: 7400 kg, green", "Center tank: 180 kg, green", "Right tank: 8200 kg, green",
+            "Fuel aboard: 15800 kg, green", "Preselected quantity: 58200 kg, green", "MODE OFF, green",
+        }, A350RefuelDisplay.Read(Drawn("v2_refuel_preselect")));
+        Assert.Equal(new[] { "Shutoff test: every figure lit, green" }, A350RefuelDisplay.Read(Drawn("v2_refuel_test")));
+        Assert.Null(A350RefuelDisplay.PreselectedKilograms(Drawn("v2_refuel_test")));
+    }
+
+    // The same display before any refueling, its door open and its power on: one black fill. A blank screen with a reason, never "Dark".
+    [Fact]
+    public void Its_display_is_blank_until_a_refueling_was_started()
+    {
+        var blank = Drawn("v2_refuel_on");
+        Assert.Equal(new[] { "Refuel panel display: blank. Cannot be read until Auto or Manual refuel has been chosen once." }, A350RefuelDisplay.Read(blank));
+        Assert.False(IniBuildsA350Definition.DrewDark(A350DarkTests.Panel("Refuel panel display"), blank));
+    }
+
+    [Theory]
+    [InlineData(1, 1, "58200 kilograms")]
+    [InlineData(2, 1, "Increasing, 58200 kilograms")]
+    [InlineData(0, 0, "Decreasing, 128309 pounds")]
+    public async Task The_preselected_quantity_is_the_displays_in_the_aircrafts_unit(double held, double metric, string said)
+    {
+        _cache[_def.KeyForInput("INI_IS_METRIC")] = metric;
+        await A350DarkTests.Fed(_ => null, (g, _) => g == "REFUEL_PANEL" ? Drawn("v2_refuel_preselect") : null, _def);
+        Assert.Equal(said, Shown(IniBuildsA350Definition.RefuelPreselectedKey, held));
+    }
+
+    [Fact]
+    public void Letting_the_preselect_switch_go_says_the_quantity_it_stopped_at()
+    {
+        _cache[_def.KeyForInput("INI_IS_METRIC")] = 1;
+        _cache[_def.KeyForInput(Switch)] = 1;
+        _def.Delay = _ => Task.CompletedTask;
+        _def.DrawRefuelDisplay = () => Task.FromResult<A350DrawCapture?>(Drawn("v2_refuel_preselect"));
+        Set("A350_REFUEL_PRESELECT_INCREASE", 1);
+        Assert.Empty(_speech.All);
+        Set("A350_REFUEL_PRESELECT_INCREASE", 1);
+        Assert.Equal(new[] { "Preselected quantity: 58200 kilograms" }, _speech.All);
+        _def.DrawRefuelDisplay = () => Task.FromResult<A350DrawCapture?>(Drawn("v2_refuel_on"));   // blank: the status line says why
+        Set("A350_REFUEL_PRESELECT_DECREASE", 1);
+        Set("A350_REFUEL_PRESELECT_DECREASE", 1);
+        Assert.Single(_speech.All);
     }
 }

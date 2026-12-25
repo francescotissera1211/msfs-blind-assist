@@ -56,15 +56,14 @@ public static class A350StatusLines
         // The sight gauge under each cowling (the model's ENG1_OIL_INDICATOR animation reads it).
         new A350StatusLine("A350_STAT_ENG1_OIL", "A350_EXT_COWL_LEFT", "INI_ENG1_OIL_QUANTITY", "Left engine oil level", Quarts),
         new A350StatusLine("A350_STAT_ENG2_OIL", "A350_EXT_COWL_RIGHT", "INI_ENG2_OIL_QUANTITY", "Right engine oil level", Quarts),
-        // The refuel panel (2.0.0): what its own display shows, which cannot be read (docs/inibuilds-a350.md, "The refuel panel"): the mode
-        // the module runs, a second after the selector rests on a position, and the tanks, the two center ones together. The preselected
-        // quantity is the module's own, no variable: the line says so, and which way the switch is held.
+        // The refuel panel (2.0.0): the mode the module runs, a second after the selector rests on a position, and the tanks, the two center
+        // ones together. The preselected quantity is in no variable: read from the panel's own display (IniBuildsA350Definition.Refuel.cs).
         new A350StatusLine("A350_STAT_REFUEL_DOOR", RefuelMode, "INI_Refuel_Door", "Door of the refuel panel", v => v >= 0.5 ? "Open" : "Closed"),
         new A350StatusLine("A350_STAT_REFUEL_MODE", RefuelMode, "INI_CURRENT_REFUEL_MODE", "Refueling mode in force", RefuelOperation),
         new A350StatusLine("A350_STAT_REFUEL_IN_PROGRESS", RefuelMode, "INI_REFUEL_IN_PROGRESS", "Refueling",
             v => v >= 0.5 ? "In progress" : "Not in progress"),
         new A350StatusLine("A350_STAT_REFUEL_PRESELECTED", RefuelMode, "INI_REFUEL_PANEL_PRESELECT_SW", "Preselected quantity",
-            v => v >= 1.5 ? "Increasing, cannot be read" : v < 0.5 ? "Decreasing, cannot be read" : "Cannot be read"),
+            _ => Display.A350RefuelDisplay.NotReadable),
         Fuel("A350_STAT_REFUEL_LEFT", "INI_FUEL_WEIGHT_LEFT_INNER", "Left wing fuel"),
         Fuel("A350_STAT_REFUEL_CENTER", "INI_FUEL_WEIGHT_CENTER", "Center fuel", andTank: "INI_FUEL_WEIGHT_CENTER2"),
         Fuel("A350_STAT_REFUEL_RIGHT", "INI_FUEL_WEIGHT_RIGHT_INNER", "Right wing fuel"),

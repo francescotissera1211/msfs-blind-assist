@@ -291,6 +291,7 @@ public partial class IniBuildsA350Definition
             _heldRows[row.Key] = run;
             _owed[run] = A350WritePlan.ForHoldUp(control).Steps;
         }
+        else if (control.Id.StartsWith("MSFSBA_REFUEL_PRESELECT_", StringComparison.Ordinal)) _ = SayPreselectedAsync(row.Key, announcer);
         NoteClearPress(row.Key);
         NoteOwnLamps(control);
         ReRead(heldKey, sim);

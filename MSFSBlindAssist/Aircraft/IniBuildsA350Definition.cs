@@ -598,6 +598,11 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             displayText = DisplayText(display);
             return true;
         }
+        if (varKey == RefuelPreselectedKey)
+        {
+            displayText = PreselectedLine(value);
+            return true;
+        }
         if (_lamps.TryGetValue(varKey, out var lamp) && _sim is { } sim && lamp.IsLit(key => Cached(sim, key)) is bool lit)
         {
             displayText = lit ? "On" : "Off";
