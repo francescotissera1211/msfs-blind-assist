@@ -183,6 +183,17 @@ public class A350MfdPageTests
         Assert.DoesNotContain(PageLines("v2_mfd_position_navaids"), l => l.Spoken.Contains("check box", StringComparison.Ordinal));
     }
 
+    // With the ADFs shown, each has a BFO box with its label in it (live 2026-12-25; they read "ADF 1" and "FREQ").
+    [Fact]
+    public void A_check_box_with_its_label_in_it_takes_that_and_its_receiver()
+    {
+        var spoken = Spoken("v2_mfd_position_navaids_ils");
+        Assert.Contains("ADF 1: BFO check box, not checked", spoken);
+        Assert.Contains("ADF 2: BFO check box, not checked", spoken);
+        Assert.DoesNotContain(spoken, l => l.StartsWith("BFO", StringComparison.Ordinal));
+        Assert.Contains("IDENT: IDBR, cyan", spoken);
+    }
+
     // ATC COM's REQUEST pages (live 2026-10-30, nothing sent; 2.0.0's DEPARTURE REQUEST): each template's boxes are among many hidden
     // ones, whose rectangles cover the labels; a box is on the screen when framed, named by the text on its left or by the words that
     // share it.
@@ -312,6 +323,17 @@ public class A350MfdPageTests
         Assert.DoesNotContain(spoken, l => l.StartsWith("/", StringComparison.Ordinal) || l.Contains(" / ", StringComparison.Ordinal));
         Assert.Equal(2, spoken.Count(l => l == "PLACE: none, cyan") - 1);   // PLACE/BRG/DIST's, and both of PLACE-BRG/PLACE-BRG's
         Assert.Equal(3, spoken.Count(l => l == "BRG: none°, cyan"));
+    }
+
+    // DATA/NAVAID's NEW NAVAID (live 2026-12-25): the aircraft draws LAT alone before a position's two boxes.
+    [Fact]
+    public void A_new_navaids_second_position_box_is_its_longitude()
+    {
+        var spoken = Spoken("v2_mfd_data_new_navaid");
+        int at = spoken.IndexOf("LAT: none, cyan");
+        Assert.True(at >= 0, string.Join(" | ", spoken));
+        Assert.Equal("LONG: none, cyan", spoken[at + 1]);
+        Assert.Single(spoken, "LAT: none, cyan");
     }
 
     // Its stored list, and the confirmation over DELETE STORED WPT, whose CONFIRM key stands partly on the next key (live 2026-10-30).
@@ -646,14 +668,14 @@ public class A350MfdPageTests
         Assert.Contains("MAG WIND: none°, cyan", Page("v2_mfd_perf_appr"));
     }
 
-    // ILS 04 at VCBI tuned (live 1.2.8): the LS boxes read the ident, the frequency and the front course "F040" with its degree sign.
-    [Fact(Skip = NeedsCapture + "POSITION/NAVAIDS with an ILS tuned in the LS boxes (IDENT, FREQ/CHAN, CRS filled)")]
+    // ILS 30R at OMDB tuned (live 2026-12-25): the LS boxes read the ident, the frequency and the front course "F298" with its degree sign.
+    [Fact]
     public void An_ils_tuned_reads_in_the_ls_boxes()
     {
-        var lines = Page("v2_mfd_position_navaids_ls");
-        Assert.Contains("CRS: F040°, cyan", lines);
-        Assert.Contains("FREQ/CHAN: 109.90, cyan", lines);
-        Assert.Contains("IDENT: IKW, cyan", lines);
+        var lines = Page("v2_mfd_position_navaids_ils");
+        Assert.Contains("CRS: F298°, cyan", lines);
+        Assert.Contains("FREQ/CHAN: 110.90, cyan", lines);
+        Assert.Contains("IDENT: IDBR, cyan", lines);
     }
 
     // SURV's DEFAULT SETTINGS asks to confirm (live 2026-10-28; the capture is the owner's question at the stand at KJFK, 2.0.0,
@@ -931,15 +953,14 @@ public class A350MfdPageTests
         Assert.Equal(cancel, popup[^1]);
     }
 
-    [Fact(Skip = NeedsCapture + "NEW DEST's pop-up open on ACTIVE/F-PLN (from a waypoint's revision menu)")]
+    [Fact]
     public void A_new_destination_pop_up_reads_together_after_the_page_title()
     {
-        var lines = Page("v2_mfd_new_dest_popup").ToList();
+        var lines = Page("v2_mfd_new_dest").ToList();
         int at = lines.IndexOf("ACTIVE/F-PLN");
-        var popup = lines.Skip(at + 1).TakeWhile(l => !l.StartsWith("FROM ", StringComparison.Ordinal) && !l.Contains("(overfly)")
-            && !l.StartsWith("DER22", StringComparison.Ordinal)).ToList();
-        Assert.Equal("NEW DEST FROM: VCBI22, green", popup[0]);
-        Assert.Contains("NEW DEST FROM VCBI22: none, cyan", popup);
+        var popup = lines.Skip(at + 1).TakeWhile(l => !l.StartsWith("FROM ", StringComparison.Ordinal) && !l.Contains("(overfly)")).ToList();
+        Assert.Equal("NEW DEST FROM: NABIX, green", popup[0]);
+        Assert.Contains("NEW DEST FROM NABIX: none, cyan", popup);
         Assert.Equal("CANCEL button", popup[^1]);
     }
 
@@ -958,14 +979,14 @@ public class A350MfdPageTests
 
     // Live 2026-10-28, AIRWAYS after VIA P570 TO ITURA: the page's VIA/TO list keeps text boxes for rows off the screen,
     // one under the INSERT key, which read "Field: INSERT". The key is drawn after (over) the box: the text is its.
-    [Fact(Skip = NeedsCapture + "AIRWAYS in a temporary revision with an airway and its TO waypoint typed (VIA and TO filled, INSERT shown)")]
+    [Fact]
     public void A_key_drawn_over_a_hidden_list_box_keeps_its_text()
     {
-        var lines = Page("v2_mfd_airways_via_to");
-        Assert.Contains("INSERT button", lines);
-        Assert.DoesNotContain(lines, l => l.Contains("Field: INSERT", StringComparison.Ordinal));
-        Assert.Contains("VIA: P570, yellow", lines);
-        Assert.Contains("TO: ITURA, yellow", lines);
+        var lines = Page("v2_mfd_airways_typed");
+        Assert.Contains("TMPY F-PLN button, yellow", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("Field:", StringComparison.Ordinal));
+        Assert.Contains("VIA: P699, yellow", lines);
+        Assert.Contains("TO: MOBUL, yellow", lines);
     }
 
     // ACTIVE/WIND, CRZ tab (2.0.0 at IDEKO): four rows of altitude, direction and speed boxes under the headers ALT and T.WIND read
@@ -1049,13 +1070,16 @@ public class A350MfdPageTests
     }
 
     // DEPARTURE in a temporary revision (live, runway 22 picked): the SID list reads one button per SID.
-    [Fact(Skip = NeedsCapture + "ACTIVE/F-PLN/DEPARTURE in a temporary revision, a runway picked and its SID list open")]
+    [Fact]
     public void A_temporary_departure_reads_yellow_and_its_sids_as_keys()
     {
-        var lines = Page("v2_mfd_departure_tmpy_sids");
-        Assert.Contains("RWY 22, LENGTH 3340 M, CRS 215°, yellow", lines);
-        Assert.Contains("FROM: VCBI, yellow", lines);
-        Assert.Contains("BASU1D button", lines);
+        var lines = Page("v2_mfd_departure_sid_list_tmpy");
+        Assert.Contains("RWY 12R, LENGTH 4450 M, CRS 123°, yellow", lines);
+        Assert.Contains("FROM: OMDB ILS IDBE, yellow", lines);
+        Assert.Contains("ANVI5G button", lines);
+        // Scrolled (Page Down): the list keeps nine, from the second to the last.
+        Assert.Contains("SENP3G button", Page("v2_mfd_departure_sid_list_scrolled"));
+        Assert.DoesNotContain("NONE button", Page("v2_mfd_departure_sid_list_scrolled"));
         Assert.Contains("TMPY F-PLN button, yellow", lines);
     }
 
@@ -1472,14 +1496,13 @@ public class A350MfdPageTests
     }
 
     // DEPARTURE's RWY key opened (live 2026-10-28): its list starts 6 px under the key and reads right after it.
-    [Fact(Skip = NeedsCapture + "ACTIVE/F-PLN/DEPARTURE with its RWY list open, and the same page with it closed")]
+    [Fact]
     public void The_runway_list_hangs_from_the_rwy_key()
     {
         var lines = Page("v2_mfd_departure_rwy_list");
         int rwy = lines.ToList().IndexOf("RWY button, menu open");
         Assert.True(rwy >= 0, string.Join(" | ", lines));
-        Assert.Equal(new[] { "04 3400M ILS button", "22 3400M ILS button" }, lines.Skip(rwy + 1).Take(2));
-        Assert.Contains("SID button, grey", lines);
+        Assert.Equal(new[] { "12L 4350M ILS button", "12R 4450M ILS button", "30L 4450M ILS button", "30R 4350M ILS button", "SID button" }, lines.Skip(rwy + 1).Take(5));
         Assert.DoesNotContain(Page("v2_mfd_departure"), l => l.Contains("menu open", StringComparison.Ordinal));   // closed
     }
 
@@ -1562,12 +1585,13 @@ public class A350MfdPageTests
 
     // VERT REV's ALT tab at IMPED (live 2026-10-28): the AT OR BELOW box filled reads under its check box, never the waypoint field's
     // name ("ALT CSTR AT: FL 120").
-    [Fact(Skip = NeedsCapture + "VERT REV's ALT tab with an AT OR BELOW constraint entered")]
+    [Fact]
     public void A_chosen_constraints_box_is_named_by_its_check_box()
     {
-        var lines = Page("v2_mfd_vert_rev_alt_at_or_below");
-        Assert.Contains("AT OR BELOW: FL 120, cyan", lines);
-        Assert.DoesNotContain("ALT CSTR AT: FL 120, cyan", lines);
+        var lines = Page("v2_mfd_vert_rev_alt_fl200");
+        Assert.Contains("AT OR BELOW check box, checked, yellow", lines);
+        Assert.Contains("AT OR BELOW: FL 200, yellow", lines);
+        Assert.Contains("ALT CSTR AT: NABIX, yellow", lines);
         Assert.DoesNotContain(lines, l => l is "AT: empty" or "AT OR ABOVE: empty");
     }
 
@@ -1646,28 +1670,28 @@ public class A350MfdPageTests
     // The POSITION menu open over the F-PLN (live 2026-10-28): its REPORT item (text at y 176) sits in the F-PLN's column
     // header band and was taken as the TIME header ("REPORT none") while the item itself read nothing. A menu's texts are
     // its own, and the TIME and SPD values it covers are left out of the rows under it, as the revision menu's are.
-    [Fact(Skip = NeedsCapture + "the POSITION menu open over ACTIVE/F-PLN")]
+    [Fact]
     public void A_drop_down_over_the_flight_plan_keeps_its_items_and_covers_its_columns()
     {
-        var all = PageLines("v2_mfd_fpln_position_menu");
+        var all = PageLines("v2_mfd_menu_pos_over_fpln");
         var lines = all.Select(l => l.Spoken).ToList();
         int position = lines.IndexOf("POSITION button, menu open");
         Assert.True(position >= 0, string.Join(" | ", lines));
         Assert.Equal(new[] { "MONITOR button", "REPORT button", "NAVAIDS button", "IRS button", "GNSS button", "TIME button" },
             lines.Skip(position + 1).Take(6));
         Assert.DoesNotContain(lines, l => l.Contains("REPORT none", StringComparison.Ordinal));
-        Assert.Contains(all, l => l.Kind == "waypoint" && l.Spoken == "VCBI22                      30, green");
+        Assert.Contains(all, l => l.Kind == "waypoint" && l.Spoken == "OMDB30R, green");
     }
 
     // NEW DEST's pop-up stands in mid-page (live 2026-10-28, y 444 to its CANCEL key at 599): the rows above and below
     // it show their columns, the rows beside it do not.
-    [Fact(Skip = NeedsCapture + "NEW DEST's pop-up open on ACTIVE/F-PLN with predictions (rows above, beside and below it)")]
+    [Fact]
     public void A_pop_up_covers_only_the_rows_beside_it()
     {
-        var rows = PageLines("v2_mfd_new_dest_popup").Where(l => l.Kind == "waypoint").Select(l => l.Spoken).ToList();
-        Assert.Contains("500     C220° 036° 0        500, green, ALT magenta", rows);
-        Assert.Contains("BI613   BASU1D 110° 5, green", rows);
-        Assert.Contains("NEW DEST FROM VCBI22: none, cyan", PageLines("v2_mfd_new_dest_popup").Select(l => l.Spoken));
+        var rows = PageLines("v2_mfd_new_dest").Where(l => l.Kind == "waypoint").Select(l => l.Spoken).ToList();
+        Assert.Contains("DB570   NABI3F 299° 3   180, green, SPD magenta", rows);
+        Assert.Contains("DB586   NABI3F 242° 4, green", rows);   // its 190 and 2500 are under it
+        Assert.Contains("NEW DEST FROM NABIX: none, cyan", PageLines("v2_mfd_new_dest").Select(l => l.Spoken));
     }
 
     // Without an overlay every column reads: EDHI's time, which INSERT NEXT WPT's pop-up and the revision menu cover.

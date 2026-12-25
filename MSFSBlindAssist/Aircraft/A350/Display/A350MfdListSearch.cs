@@ -32,7 +32,8 @@ internal static class A350MfdListSearch
 
     /// <summary>The row of the open list on screen that has exactly this name (<see cref="Name"/>), its first row 0; null for none.</summary>
     public static int? Row(IReadOnlyList<MfdLine> lines, string name) =>
-        lines.Where(IsEntry).Select((l, row) => (l, row)).Where(p => Name(p.l) == name).Select(p => (int?)p.row).FirstOrDefault();
+        lines.Where(IsEntry).GroupBy(l => l.ClickX).SelectMany(list => list.Select((l, row) => (l, row)))
+            .Where(p => Name(p.l) == name).Select(p => (int?)p.row).FirstOrDefault();
 
     /// <summary>What an entry is called: the reader's words before its role, letters and digits alone.</summary>
     public static string Name(MfdLine line)

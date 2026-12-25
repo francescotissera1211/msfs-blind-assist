@@ -126,4 +126,26 @@ public class A350MfdListTests
         Assert.Contains("F-PLN, button, highlighted", shown);
         Assert.Single(shown, l => l.Contains("highlighted", StringComparison.Ordinal));
     }
+
+    // Two lists open at once (live 2026-12-25: DATA/NAVAID's CLASS left open, then POSITION's menu). Read as one, thirteen rows of
+    // eighteen, NAVAIDS was picked with the KCCU's keys, which moved CLASS's box to DME; a click on it opens the page.
+    [Fact]
+    public void Two_open_lists_are_two()
+    {
+        const string fixture = "v2_mfd_data_new_navaid_two_menus";
+        var lines = A350MfdFixtures.Lines(fixture);
+        var spoken = lines.Select(l => l.Spoken).ToList();
+        int position = spoken.IndexOf("POSITION button, menu open");
+        Assert.True(position >= 0, string.Join(" | ", spoken));
+        Assert.Equal(new[] { "MONITOR button", "REPORT button", "NAVAIDS button", "IRS button", "GNSS button", "TIME button", "SEC INDEX button" },
+            spoken.Skip(position + 1).Take(7));
+        var own = A350MfdFixtures.Own(fixture, 0);
+        var navaids = lines.First(l => l.Spoken == "NAVAIDS button");
+        Assert.Equal(new MfdList(6, 0, 6, 0), A350MfdShapes.ListOfCapture(own, navaids.ClickX));
+        Assert.Equal(new MfdList(7, 0, 7, 0), A350MfdShapes.ListOfCapture(own, lines.First(l => l.Spoken == "DME button").ClickX));
+        Assert.Equal(2, A350MfdListSearch.Row(lines, "NAVAIDS"));
+        Assert.Equal(1, A350MfdListSearch.Row(lines, "DME"));
+        // The menu that has just opened over the list still open takes the pilot.
+        Assert.Equal(position + 1, A350MfdPage.MenuJustOpened(A350MfdFixtures.Lines("v2_mfd_data_new_navaid_class_list"), lines));
+    }
 }
