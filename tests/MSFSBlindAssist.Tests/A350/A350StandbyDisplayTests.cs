@@ -18,7 +18,7 @@ public class A350StandbyDisplayTests
     public void An_rmp_reads_each_radio_active_and_standby()
     {
         var rmp = A350GroundDisplays.ReadRmp(Fixture("v2_rmp1_vhf"));
-        Assert.Contains("VHF1: active 122.800, white; standby 123.450, cyan; transmitting, green", rmp);
+        Assert.Contains("VHF1: active 122.800, white; standby 123.450, cyan; selected to transmit, green", rmp);
         Assert.Contains("VHF2: active 121.500, white; standby 124.850, white", rmp);
         Assert.Contains("VHF3: active DATA, white; standby 121.500, white", rmp);
         Assert.Contains("SQUAWK : 2000, white", rmp);
@@ -261,6 +261,19 @@ public class A350StandbyDisplayTests
         var sfd = Sfd("v2_isis_ils_loc_off_scale");
         Assert.Contains("Localizer: more than 2 dots right of localizer", sfd);
         Assert.Contains("Glideslope: 0.8 dots above glideslope", sfd);
+    }
+
+    // With nothing received the marker rests at the same end, and naming a side would send the pilot the wrong way: on the stand, and with
+    // every IR failed (their PFDs draw no diamond and say nothing).
+    [Theory]
+    [InlineData("irs_failed")]
+    [InlineData("below_zero")]
+    [InlineData("far_below_zero")]
+    public void A_standby_marker_at_rest_with_no_signal_names_no_side(string name)
+    {
+        var sfd = Sfd("v2_isis_" + name);
+        Assert.Contains("Localizer: off scale or no signal", sfd);
+        Assert.DoesNotContain(sfd, l => l.StartsWith("Glideslope", StringComparison.Ordinal));
     }
 
     // The SND: its ground speed, heading source, position and the heading read off its rose (labels every 30 degrees at radius 70).

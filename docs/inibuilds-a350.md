@@ -281,8 +281,8 @@ display (class `SD`) draws the warning display and the mailbox.
   contactor, transformer, battery ring, outlet, door, a flight control surface with which way it is off and how far of its half scale
   ("up 55 percent", "full down"), the rudder, each wing's seven spoilers, and on WHEEL the gears with their doors ("Nose gear: down, green;
   doors closed, green", "in transit"), the brake pressure bar (the higher side), the two accumulators' needles; on HYD each
-  reservoir's level ("70 percent, green, in the green range"); on CAB PRESS each outflow valve's part of its quarter turn (shut with
-  DITCHING, "fully open" on the stand, "open 10 percent" in the cruise), the avionics' extract valve and, with the selectors at MAN,
+  reservoir's level ("70 percent, green, in the green range"; "no level drawn" for an empty glass, never recorded); on CAB PRESS each
+  outflow valve's part of its quarter turn ("closed" only lying flat, as with DITCHING, else "nearly closed"; "fully open" on the stand, "open 10 percent" in the cruise), the avionics' extract valve and, with the selectors at MAN,
   the targets (the altitude's a figure, the vertical speed's a mark on the scale alone) (`A350SdGauges.cs`; recorded
   over a whole flight and at OTHH's gate on 2026-12-24 and 25) and the arc over the hottest brake's wheel ("Brake 12: hottest,
   amber": green, or amber over an amber temperature; a wheel itself is drawn alike hot or cold). Generators have no rule
