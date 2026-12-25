@@ -1418,6 +1418,17 @@ public static class A350MfdPage
         return at < 0 ? null : at;
     }
 
+    /// <summary>The line the pilot opened a menu from, kept while one is shown; <paramref name="from"/> is the one kept so far. Null with none.</summary>
+    public static A350LinePlace? MenuFrom(A350LinePlace? from, IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
+        !now.Any(l => l.Kind == "menuitem") ? null : before.Any(l => l.Kind == "menuitem") ? from : A350LinePlace.Of(before, on);
+
+    /// <summary>Where the MFD window moves when a menu that says no opener (a waypoint's revisions, F-PLN INFO's list) has closed under the pilot
+    /// with its page still up: the line it was opened from (<see cref="MenuFrom"/>), or its nearest neighbour still there; null otherwise.
+    /// CPNY F-PLN REPORT picked, which changes nothing on the page, left the pilot on a waypoint in silence (live 2026-12-25).</summary>
+    public static int? MenuLeft(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, A350LinePlace? from) =>
+        from != null && on is int i && i >= 0 && i < before.Count && before[i].Kind == "menuitem" && !now.Any(l => l.Kind == "menuitem" || l.Popup)
+            && Page(from.Lines) == Page(now) ? from.In(now) : null;
+
     /// <summary>The first line of a form that came up on the page: three rows or more where none stood before.</summary>
     private static int? FormThatCame(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now)
     {
@@ -1480,8 +1491,10 @@ public static class A350MfdPage
 
     /// <summary>The line the pilot stood on when a question came up (SURV's SELECT XPDR IN STBY?), kept while one is shown, a second
     /// question in the first one's place included; <paramref name="asked"/> is the one kept so far. Null with no question shown.</summary>
-    public static A350LinePlace? AskedFrom(A350LinePlace? asked, IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
-        !now.Any(l => l.Popup) ? null : before.Any(l => l.Popup) ? asked : A350LinePlace.Of(before, on);
+    /// <param name="menuFrom">The line whose menu it was chosen from: that menu is gone too.</param>
+    public static A350LinePlace? AskedFrom(A350LinePlace? asked, IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, A350LinePlace? menuFrom = null) =>
+        !now.Any(l => l.Popup) ? null : before.Any(l => l.Popup) ? asked
+            : on is int i && i >= 0 && i < before.Count && before[i].Kind == "menuitem" && menuFrom != null ? menuFrom : A350LinePlace.Of(before, on);
 
     /// <summary>Where the MFD window moves when the question the pilot was in has just been answered with its page still up: the line it
     /// was asked from (<see cref="AskedFrom"/>), or its nearest neighbour still there; null otherwise.</summary>
