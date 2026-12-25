@@ -373,6 +373,9 @@ public static class A350GroundDisplays
                 o.Add($"Vertical display: {shown}, {name.Colour}: {scales.NmAt(name.X - VerticalScales.NameRightOfSymbol)}, {scales.FeetAt(name.Y - VerticalScales.NameUnderSymbol)} feet");
             }
         }
+        // The range map's names behind the vertical display, or behind the DIR TO panel in its place, are not on the screen (NameHidden).
+        int cover = CoverOf(drawn);
+        used.UnionWith(cells.Where(c => !used.Contains(c) && DrawnAt(c) is var i and >= 0 && NameHidden(drawn[i], i, cover)));
         // What the clip hides in the vertical display is not on the screen, so it is not spoken, as on the PFD; the map's own drawing of a
         // name still reads (ODLAL on the arrival, the plan's OMDB 12L).
         used.UnionWith(cells.Where(c => !used.Contains(c) && c.Y is >= VerticalScales.PlotTop and < VerticalScales.PlotBottom && DrawnAt(c) is var i and >= 0 && drawn[i].Clipped));
@@ -444,6 +447,25 @@ public static class A350GroundDisplays
     private static bool IsRunwayUnderAirport(DrawnCell airport, DrawnCell ident, float under) =>
         AirportIdent.IsMatch(airport.Text) && VerticalScales.RunwayIdent.IsMatch(ident.Text)
         && Math.Abs(ident.X - airport.X) <= 0.5f && Math.Abs(ident.Y - airport.Y - under) <= 0.5f;
+
+    /// <summary>Where the vertical display, or the DIR TO panel in its place, starts to cover the range map: under the messages' box (y 729 the
+    /// last line). In the cockpit at OMDB, 2026-12-25, MIN (y 756), DB410 (795) and LOPAP (865) were not to be seen on ARC with either there; on
+    /// ROSE, higher up, all three were.</summary>
+    private const float CoveredTop = 745;
+
+    /// <summary>The place in the draw's order of what covers the map's lower part: the vertical display's first range label or the DIR TO
+    /// panel's; -1 with neither drawn.</summary>
+    internal static int CoverOf(IReadOnlyList<DrawnText> drawn)
+    {
+        for (int i = 0; i < drawn.Count; i++)
+            if (drawn[i].Text.Trim() == "DIRECT TO" || IsVerticalRangeLabel(drawn[i].Text.Trim(), drawn[i].ColourName, drawn[i].Y)) return i;
+        return -1;
+    }
+
+    /// <summary>A map's name drawn over by what stands at <paramref name="cover"/>: drawn before it, at fractional pixels as the map places
+    /// its names.</summary>
+    internal static bool NameHidden(DrawnText t, int at, int cover) => at < cover && t.Y is >= CoveredTop and < VerticalScales.PlotBottom
+        && t.Text.Any(char.IsLetter) && !A350NdMap.AtWholePixels(t.X, t.Y);
 
     /// <summary>The vertical display's two scales, read from their labels (live 2026-10-30, 40 NM: "0" to "40" at x 175 to 707; "0" to "15000" at y 971
     /// to 784, the tick about 10 px above its label's y). <see cref="EndX"/> is the last range label's.</summary>

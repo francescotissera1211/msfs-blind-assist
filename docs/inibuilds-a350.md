@@ -137,6 +137,11 @@ A point's menu starts with its name ("Menu of OMDB30R, green"), and a menu that 
 menu is drawn last, so its last item is the draw's last control: its texts run to the end of the draw, those in its box. "Close menu",
 the window's own last row, clicks beside the menu until it is gone ([A350-64]).
 
+The DIR TO panel (a waypoint's or P.POS's DIR TO, live 2026-12-25) takes the vertical display's place, and at an airport map's zoom the
+aircraft draws it over the function panel: it is read first, apart from the tabs. Its chosen option is yellow, its course box always stands
+beside CRS IN but is the chosen option's. The range map ends under the messages' box while the vertical display or the DIR TO panel is
+drawn: a name the draw holds below y 745 is not on the screen (compared with the cockpit) and is neither read nor clickable.
+
 One click can open two menus, the map's and over it a point's (OMDB B1, `v2_nd_two_menus`): `MenusOf` tells them apart by the runs
 their items stand in, the one drawn last first, and the map's, which draws no title, is headed "Menu of the map". Their boxes overlap,
 so an item is clicked where it lies alone (`FreeX`): the middle of DELETE lies on ADD CROSS too. Enter on a name with a menu open

@@ -241,11 +241,22 @@ public static class A350NdPage
             lines.Add((c.Y, c.X, new MfdLine("button", own[0].ColourName == "white" ? $"{word} button" : $"{word} button, {own[0].ColourName}", c.Cx, c.Cy)));
         }
 
-        // The option boxes: the name is the box's own text, just right of a small box. Cyan is the one chosen.
+        // The option boxes: the name is the box's own text, just right of a small box. Cyan is the one chosen, yellow in a temporary plan
+        // (the DIR TO panel's, live 2026-12-25). A figure's box after an option is drawn with the option's texts: none of its name.
+        // The DIR TO panel is drawn over the function panel's (live 2026-12-25, both at once in the cockpit): its lines come before the tabs.
+        float tabsTop = tabs.Count > 0 ? tabs.Min(c => c.Y) : 0;
+        float InDirTo(float y) => tabs.Count > 0 ? tabsTop - 200 + y / 10 : y;
+        (string Name, float Y)? chosen = null;
         foreach (var c in controls.Where(c => c.Class == "BaseUICheckbox" && c.Own.Count > 0))
         {
-            Take(c.Own);
-            lines.Add((c.Y, c.X, new MfdLine("option", c.Own[0].ColourName == "cyan" ? $"{Words(c.Own)}, selected" : Words(c.Own), c.Cx, c.Cy)));
+            var own = c.Own.Where(t => !controls.Any(b => b.Class == "BaseUITextBox" && b.Holds(t))).ToList();
+            if (own.Count == 0) continue;
+            Take(own);
+            bool temporary = own[0].ColourName == "yellow";
+            string option = Words(own);
+            bool dirTo = option.StartsWith("DIRECT", StringComparison.Ordinal) || option.StartsWith("CRS ", StringComparison.Ordinal);
+            if (dirTo && own[0].ColourName != "white") chosen = (option, c.Y);
+            lines.Add((dirTo ? InDirTo(c.Y) : c.Y, c.X, new MfdLine("option", Words(own) + (temporary ? ", selected, yellow" : own[0].ColourName == "cyan" ? ", selected" : ""), c.Cx, c.Cy)));
         }
 
         // The title a point's menu has above its items: its name, just above the first, its colour the waypoint's. With the function panel
@@ -255,7 +266,9 @@ public static class A350NdPage
         for (int n = 0; n < menus.Count; n++)
         {
             var first = menus[n][0];
-            var title = nd.Where(t => Plain(t) && !taken.Contains(t))
+            // A box's own list has none: over the DIR TO panel's lay DB410 of the map, "Menu of DB410" (live 2026-12-25).
+            bool boxList = controls.Any(c => c.Class == "DropdownTextBox" && Math.Abs(c.Y + c.H - first.Y) <= 4 && Math.Abs(c.X - first.X) <= 4);
+            var title = boxList ? null : nd.Where(t => Plain(t) && !taken.Contains(t))
                 .FirstOrDefault(t => t.X >= first.X - 8 && t.X <= first.X + first.W && first.Y - t.Y is >= 0 and <= 30
                     && (tabs.Count == 0 || controls.Any(c => c.Class == "NDButton" && c.Own.Contains(t))));
             if (title != null)
@@ -283,12 +296,31 @@ public static class A350NdPage
                 after.AddRange(row);
             }
             after = after.OrderBy(t => t.X).ToList();
+            float top = c.Y;
+            string reads = Words(value.Concat(after));
             string name = label.Count > 0 ? Words(label) : tab switch { "MAP DATA" => "Map item", "ARPT SEL" => "Airport", _ => "Field" };
-            lines.Add((c.Y, c.X, new MfdLine("field", $"{name}: {Words(value.Concat(after))}, {value[0].ColourName}", c.Cx, c.Cy)));
+            // The DIR TO panel: its waypoint's box has its name on the row, drawn before the box; its course's box is the chosen option's,
+            // CRS IN's or CRS OUT's, though it always stands beside CRS IN.
+            if (chosen is { } option && label.Count == 0)
+            {
+                if (nd.FirstOrDefault(t => t.Text.Trim() == DirectTo && Math.Abs(t.Y - value[0].Y) <= 12 && t.X < c.X + c.W) is { } its)
+                {
+                    taken.Add(its);
+                    name = DirectTo;
+                    top = InDirTo(c.Y);
+                }
+                else if (option.Name.StartsWith("CRS ", StringComparison.Ordinal) && c.X >= CourseBoxLeft)
+                {
+                    name = option.Name;
+                    top = InDirTo(option.Y) + 0.5f;
+                    reads = CourseSign.Replace(reads, "°");
+                }
+            }
+            lines.Add((top, c.X, new MfdLine("field", $"{name}: {reads}, {value[0].ColourName}", c.Cx, c.Cy)));
             // A dropdown's box is wider than its text box: the part beyond it is the arrow, which opens the list a click in the
             // text box does not (live: it starts typing).
             if (c.Class == "BaseUITextBox" && controls.LastOrDefault(o => o.Class == "DropdownTextBox" && o.Index < c.Index && o.X <= c.X && o.X + o.W > c.X + c.W + 8) is { } box)
-                lines.Add((c.Y + 0.5f, c.X, new MfdLine("button", $"{name} list button", (c.X + c.W + box.X + box.W) / 2, box.Cy)));
+                lines.Add((top + 0.5f, c.X, new MfdLine("button", $"{name} list button", (c.X + c.W + box.X + box.W) / 2, box.Cy)));
         }
 
         // What else the panel draws, by rows, under the tabs.
@@ -350,16 +382,20 @@ public static class A350NdPage
                 if (OutsideMap(at)) continue;
                 foreach (var t in label) taken.Add(t);
                 string place = rangeFrame is { } f ? A350NdMap.PlaceNm(f, at.X - NameOffsetX, at.Y - NameOffsetY) : "";
-                names.Add(new MfdLine("map", $"{string.Join(" ", label.Select(t => t.Text.Trim()))}, {at.ColourName}" + (place.Length > 0 ? $": {place}" : ""), at.X, at.Y));
+                // (A temporary plan draws its runway over the active one's, the same words in the same place.)
+                names.Add(new MfdLine("map", $"{string.Join(" ", label.Select(t => t.Text.Trim()).Distinct())}, {at.ColourName}" + (place.Length > 0 ? $": {place}" : ""), at.X, at.Y));
             }
             // ROSE LS's and VOR's receiver block at the top right ("CRS" at 643,69) ends with the station's ident at y 101 (v2_nd_cpt_vor_10's
             // "ALF" at 780,101), inside the map's area: the receiver's, which ReadNd says, never a name on the map.
             bool receiverBlock = nd.Any(t => t.Text.Trim() == "CRS" && t.X >= 560 && Math.Abs(t.Y - 69) <= 8);
             // A bearing pointer's block at a bottom corner (VOR1, its frequency, its distance) is ReadNd's too.
             var pointers = nd.Where(t => t.ColourName == "white" && A350NdMap.IsPointerName(t.Text, t.Y)).ToList();
+            // What the vertical display or the DIR TO panel covers is no name to press.
+            int cover = A350GroundDisplays.CoverOf(capture.Texts);
+            var hidden = capture.Texts.Where((t, at) => A350GroundDisplays.NameHidden(t, at, cover)).ToHashSet(ReferenceEqualityComparer.Instance);
             foreach (var t in nd.Where(t => Plain(t) && !taken.Contains(t)))
             {
-                if (OutsideMap(t) || t.ColourName is "red" or "amber" || rings.Contains(t)) continue;
+                if (OutsideMap(t) || hidden.Contains(t) || t.ColourName is "red" or "amber" || rings.Contains(t)) continue;
                 if (receiverBlock && t.X >= 560 && t.Y < ReceiverIdentBottom) continue;
                 if (pointers.Contains(t) || pointers.Any(p => A350NdMap.InPointerBlock(p.X, p.Y, t.X, t.Y))) continue;
                 string name = t.Text.Trim();
@@ -494,6 +530,14 @@ public static class A350NdPage
         return (from + to) / 2;
     }
 
+    /// <summary>The DIR TO panel's label of its waypoint's box, and where its course's box starts (603, live): right of the function panel's
+    /// own boxes.</summary>
+    private const string DirectTo = "DIRECT TO";
+    private const float CourseBoxLeft = 580;
+
+    /// <summary>The course box's small "d", the degree sign of the aircraft's font, after its figure.</summary>
+    private static readonly System.Text.RegularExpressions.Regex CourseSign = new(@"(?<=\d) ?d$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     /// <summary>What a point's menu begins with, its name after it: which point DIR TO or DELETE takes.</summary>
     private const string MenuOf = "Menu of ";
 
@@ -573,7 +617,8 @@ public static class A350NdPage
     public static int? SelectionFor(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on = null, A350LinePlace? openedFrom = null)
     {
         if (AnotherMenu(before, now) && First(now, IsMenu) is var menu) return menu > 0 && IsMenuName(now[menu - 1]) ? menu - 1 : menu;
-        if (First(now, IsDialog) is >= 0 and var dialog && First(before, IsDialog) < 0) return dialog;
+        // A question just asked, or the one left alone once the menu that came over it is closed (OMDB30R's, live 2026-12-25).
+        if (First(now, IsDialog) is >= 0 and var dialog && (First(before, IsDialog) < 0 || First(before, IsMenu) >= 0 && First(now, IsMenu) < 0)) return dialog;
         if (IsOver(now) || !IsOver(before) || on is not int i || i < 0 || i >= before.Count || now.Any(l => A350LinePlace.Same(before[i], l)))
             return null;
         // The panel's list hangs under its field, in line with it; a menu on the map has no field above it.

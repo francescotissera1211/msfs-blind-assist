@@ -254,7 +254,7 @@ public class A350GroundDisplaysTests
     [Fact]
     public void A_navaids_ident_says_what_it_is_and_stands_alone()
     {
-        var own = NdOf("v2_nd_navaid_min");
+        var own = NdOf("v2_nd_navaid_min_rose");
         var nd = A350GroundDisplays.ReadNd(own);
         Assert.Contains("Navaid MIN, cyan", nd);
         Assert.Contains("LOPAP, green", nd);
