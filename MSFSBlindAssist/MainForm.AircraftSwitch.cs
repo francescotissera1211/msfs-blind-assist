@@ -738,7 +738,8 @@ public partial class MainForm
             ask => Log.Info("A350Display", "the displays asked an A: var MSFSBA does not stream: " + ask));
         a350DisplayService.AVarAnswer = avars.Answer;
         // The idents it asks through calculator code (NAV 2, both ADFs): from the NAV radio read, every 2 s.
-        var idents = new Aircraft.A350.Display.A350CalcStrings();
+        var idents = new Aircraft.A350.Display.A350CalcStrings(
+            code => Log.Info("A350Display", "the displays asked calculator code MSFSBA does not answer: " + code));
         a350DisplayService.CalcStringAnswer = idents.Answer;
         a350IdentTimer = new System.Windows.Forms.Timer { Interval = 2000 };
         // One ask out at a time (A350IdentPoll): each leaves a handler waiting for its answer, and a sim that does not answer
@@ -749,8 +750,10 @@ public partial class MainForm
             if (simConnectManager is not { IsConnected: true } sim || identPoll.Ask(DateTime.UtcNow) is not int ticket) return;
             sim.RequestNavRadioInfo(d =>
             {
-                if (identPoll.Answered(ticket))
-                    idents.Update(d.Nav1Ident ?? "", d.Nav2Ident ?? "", d.Adf1Ident ?? "", d.Adf2Ident ?? "");
+                if (!identPoll.Answered(ticket)) return;
+                idents.Update(d.Nav1Ident ?? "", d.Nav2Ident ?? "", d.Adf1Ident ?? "", d.Adf2Ident ?? "");
+                if (currentAircraft is Aircraft.IniBuildsA350Definition a350)
+                    a350.AdfStations = Aircraft.A350.Display.A350AdfStations.Of(d.Adf1Lat, d.Adf1Lon, d.Adf2Lat, d.Adf2Lon);
             });
         };
         a350IdentTimer.Start();
