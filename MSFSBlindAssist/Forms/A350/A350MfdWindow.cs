@@ -399,6 +399,12 @@ public sealed class A350MfdWindow : Form
             // The aircraft's question the pilot answered is gone: back on the row it was asked from.
             else if (ListedIndex(_lines, A350MfdPage.QuestionJustClosed(before, _lines, on, _askedFrom)) is int asked && asked < _list.Items.Count)
                 _list.SelectedIndex = asked;
+            // A request's form gone under the pilot: on to the menu of requests. Passed to the mailbox, nothing else on the page says so.
+            else if (ListedIndex(_lines, A350MfdPage.RequestGone(before, _lines, on)) is int menu && menu < _list.Items.Count)
+            {
+                if (A350MfdPage.PassesToMailbox(before[on!.Value])) _announcer.Announce("Passed to the mailbox");
+                _list.SelectedIndex = menu;
+            }
             // A key whose words other keys of the page share: by its place, never another one's.
             else if (title == null && ListedIndex(_lines, A350MfdPage.OneOfSeveral(before, _lines, on)) is int own && own < _list.Items.Count
                 && own != _list.SelectedIndex)
