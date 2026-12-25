@@ -606,7 +606,7 @@ public class A350MfdEveryPageTests
             "CMS Mach: none, yellow",
             "CMS to: none, yellow",
             "DELETE CMS * button, grey",
-            "INSERT button",
+            "INSERT button, yellow",
         },
         ["v2_mfd_vert_rev_step_alts_tmpy"] = new[]
         {
@@ -618,7 +618,7 @@ public class A350MfdEveryPageTests
             "STEP ALTs tab, selected",
             "STEP ALTs NOT ALLOWED IN DES, amber",
             "RETURN button",
-            "TMPY F-PLN button",
+            "TMPY F-PLN button, yellow",
         },
         ["v2_mfd_vert_rev_spd_cstr_tmpy"] = new[]
         {
@@ -631,7 +631,7 @@ public class A350MfdEveryPageTests
             "SPD CSTR AT: IDEKO, yellow",
             "SPD: none KT, yellow",
             "DELETE * SPD CSTR button, grey",
-            "INSERT button",
+            "INSERT button, yellow",
         },
         ["v2_mfd_position_monitor"] = new[]
         {

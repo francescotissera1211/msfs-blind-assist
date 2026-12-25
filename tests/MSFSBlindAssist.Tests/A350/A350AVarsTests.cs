@@ -77,9 +77,10 @@ public class A350AVarsTests
     {
         var idents = new A350CalcStrings();
         Assert.Null(idents.Answer("(A:NAV IDENT:2, String)"));
-        idents.Update(nav1: "KAT", nav2: "IKW", adf1: "CB", adf2: "");
+        idents.Update(nav1: "KAT", nav2: "IKW", adf1: "CB", adf2: "", nav3: "HJJ");
         Assert.Equal("IKW", idents.Answer("(A:NAV IDENT:2, String)"));
         Assert.Equal("KAT", idents.Answer("(A:NAV IDENT:1, String)"));
+        Assert.Equal("HJJ", idents.Answer("(A:NAV IDENT:3, String)"));   // the landing system (OTHH, 2026-12-25)
         Assert.Equal("CB", idents.Answer("(A:ADF IDENT:1, String)"));
         Assert.Equal("", idents.Answer("(A:ADF IDENT:2, String)"));
         Assert.Null(idents.Answer("(A:ATC ID, String)"));
@@ -92,7 +93,7 @@ public class A350AVarsTests
         var unknown = new List<string>();
         var idents = new A350CalcStrings(unknown.Add);
         Assert.Null(idents.Answer("(A:NAV IDENT:1, String)"));   // not read yet: no gap
-        idents.Update("KAT", "IKW", "", "");
+        idents.Update("KAT", "IKW", "", "", "");
         Assert.Equal("KAT", idents.Answer("(A:NAV IDENT:1, String)"));
         Assert.Null(idents.Answer("(A:ATC ID, String)"));
         Assert.Null(idents.Answer("(A:ATC ID, String)"));
