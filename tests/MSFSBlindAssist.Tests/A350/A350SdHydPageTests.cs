@@ -23,9 +23,10 @@ public class A350SdHydPageTests
     // Plan v2-05 Task 8, requirement 8: the green and yellow electric pumps switched on 12 s before (v2_sd_hyd_hyd_elec) drew as in
     // v2_sd_hyd_apu: their small rings white, no pressure (0 PSI), the lines amber. The capture is no "on" draw, so the electric pumps'
     // three draws (white in _apu and _hyd_elec, the left one amber in _switched, neither drawn in _engines) are still not told apart:
-    // they read nothing, and the page reads as on APU power.
+    // they read nothing, and the page reads as on APU power (but for the reservoirs, a pixel lower: 66 percent beside 68).
     [Fact]
-    public void The_electric_pumps_switched_on_drew_as_on_apu_power() => Assert.Equal(Hyd("hyd_apu"), Hyd("hyd_hyd_elec"));
+    public void The_electric_pumps_switched_on_drew_as_on_apu_power() =>
+        Assert.Equal(Hyd("hyd_apu").Where(l => !l.Contains("reservoir", StringComparison.Ordinal)), Hyd("hyd_hyd_elec").Where(l => !l.Contains("reservoir", StringComparison.Ordinal)));
 
     // The switched state draws an amber XX in engine 2's yellow pump's ring and none of its bar (no pair shows that draw: it reads
     // nothing, the XX said with the pump's name), and an XX in the ring under it (at 705, 520: its fire valve, unread the same way, the XX
@@ -48,12 +49,12 @@ public class A350SdHydPageTests
         Assert.Equal(new[]
         {
             "ELEC, white", "GREEN, amber", "Green system pressure: 0 PSI, amber", "YELLOW, amber", "Yellow system pressure: 0 PSI, amber",
-            "PUMPS, white", "Engine 1, amber", "Engine 2, amber", "GREEN RSVR, white", "YELLOW RSVR, white",
+            "PUMPS, white", "Engine 1, amber", "Engine 2, amber",
             "Green system pressure: low, amber", "Yellow system pressure: low, amber",
             "Engine 1 green pump: LO, amber", "Engine 1 yellow pump: LO, amber",
             "Engine 2 green pump: LO, amber", "Engine 2 yellow pump: LO, amber",
             "Engine 1 green fire valve: open, green", "Engine 1 yellow fire valve: open, green", "Engine 2 green fire valve: open, green",
-            "Engine 2 yellow fire valve: open, green",
+            "Engine 2 yellow fire valve: open, green", "Green reservoir: 70 percent, green, in the green range", "Yellow reservoir: 65 percent, green, in the green range",
         }, Hyd("hyd_apu"));
     }
 
@@ -64,10 +65,10 @@ public class A350SdHydPageTests
         {
             "ELEC, white", "GREEN, amber", "Green system pressure: 0 PSI, amber", "YELLOW, amber", "Yellow system pressure: 0 PSI, amber",
             "PUMPS, white", "Engine 2 yellow pump: XX, amber", "Engine 1, amber", "Engine 2, amber", "Engine 2 yellow fire valve: XX, amber",
-            "GREEN RSVR, white", "YELLOW RSVR, white",
             "Green system pressure: low, amber", "Yellow system pressure: low, amber",
             "Engine 1 green pump: off, amber", "Engine 1 yellow pump: LO, amber", "Engine 2 green pump: LO, amber",
             "Engine 1 green fire valve: open, green", "Engine 1 yellow fire valve: open, green", "Engine 2 green fire valve: open, green",
+            "Green reservoir: 70 percent, green, in the green range", "Yellow reservoir: 65 percent, green, in the green range",
         }, Hyd("hyd_switched"));
     }
 
@@ -80,12 +81,12 @@ public class A350SdHydPageTests
         Assert.Equal(new[]
         {
             "GREEN, white", "Green system pressure: 5000 PSI, green", "YELLOW, white", "Yellow system pressure: 5000 PSI, green",
-            "Engine 1, white", "Engine 2, white", "GREEN RSVR, white", "YELLOW RSVR, white",
+            "Engine 1, white", "Engine 2, white",
             "Green system pressure: normal, green", "Yellow system pressure: normal, green",
             "Engine 1 green pump: running, green", "Engine 1 yellow pump: running, green",
             "Engine 2 green pump: running, green", "Engine 2 yellow pump: running, green",
             "Engine 1 green fire valve: open, green", "Engine 1 yellow fire valve: open, green", "Engine 2 green fire valve: open, green",
-            "Engine 2 yellow fire valve: open, green",
+            "Engine 2 yellow fire valve: open, green", "Green reservoir: 70 percent, green, in the green range", "Yellow reservoir: 65 percent, green, in the green range",
         }, Hyd("hyd_engines"));
         string Pumps(string f) => string.Join(" | ", Hyd(f).Where(l => l.Contains(" pump: ", StringComparison.Ordinal)));
         Assert.Equal("Engine 1 green pump: running, green | Engine 1 yellow pump: running, green | Engine 2 green pump: LO, amber | "

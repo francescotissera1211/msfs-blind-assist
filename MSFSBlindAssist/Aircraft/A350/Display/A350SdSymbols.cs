@@ -5,6 +5,7 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 public enum A350SymbolKind
 {
     Valve, Pump, FlowLine, Generator, Contactor, Door, Brake, Marker, Surface, Supply, Computers, Outlet, Gear, Spoilers, Rudder, BrakePressure, Accumulator,
+    Outflow, SpeedTarget, Reservoir,
 }
 
 /// <summary>A symbol read from a system page: its kind, its name, its state in the 1.2.8 reader's words ("open",
@@ -203,6 +204,11 @@ public static partial class A350SdSymbols
         {
             new A350SymbolPlace(A350SymbolKind.FlowLine, "Pack 1 inlet", 103, 862.9f) { Width = 18.6f, Height = 47.3f, WhenAbsent = "no flow" },
             new A350SymbolPlace(A350SymbolKind.FlowLine, "Pack 2 inlet", 688, 862.9f) { Width = 18.6f, Height = 47.3f, WhenAbsent = "no flow" },
+            new A350SymbolPlace(A350SymbolKind.SpeedTarget, "Cabin vertical speed target", 639.5f, 521),
+            new A350SymbolPlace(A350SymbolKind.Outflow, "Forward outflow valve", 323, 826),
+            new A350SymbolPlace(A350SymbolKind.Outflow, "Aft outflow valve", 587, 826),
+            OutletPlace("Avionics extract overboard valve", 157, 822, 176.5f, 824) with
+                { Labels = new[] { new SdLabel("AVNCS", 203, 767), new SdLabel("EXTRACT", 203, 792), new SdLabel("OVBD", 203, 816) } },
         },
         // HYD (plan v2-05 Task 7). Each system's pressure arrow over its name, amber at no pressure and green at 5000 PSI
         // (v2_sd_hyd_apu / _engines: 1.2.8's "low" and "normal"); each engine's two pumps on their upright lines, engine 1's left
@@ -223,6 +229,9 @@ public static partial class A350SdSymbols
             // (v2_sd_hyd_fire12 beside _engines).
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 1 green fire valve", 105, 678) { Line = A350Lie.Vertical }, new A350SymbolPlace(A350SymbolKind.Valve, "Engine 1 yellow fire valve", 201, 510) { Line = A350Lie.Vertical },
             new A350SymbolPlace(A350SymbolKind.Valve, "Engine 2 green fire valve", 612, 678) { Line = A350Lie.Vertical }, new A350SymbolPlace(A350SymbolKind.Valve, "Engine 2 yellow fire valve", 707, 510) { Line = A350Lie.Vertical },
+            // Each reservoir's level, a bar with no figure (_engines beside _hyd_gy: 68 and 60 percent of its glass).
+            new A350SymbolPlace(A350SymbolKind.Reservoir, "Green reservoir", 106, 799) { Labels = new[] { new SdLabel("GREEN RSVR", 71, 913) } },
+            new A350SymbolPlace(A350SymbolKind.Reservoir, "Yellow reservoir", 708, 799) { Labels = new[] { new SdLabel("YELLOW RSVR", 580, 913) } },
         },
         // ELEC DC (Task 7). TR 2's feed under its values, white, amber with AC 2 unpowered (_apu / _switched; 1.2.8's TR feed words).
         // The ring over each battery is green while its current is above 0 A, so it charges, and an amber one stands lower while the
@@ -467,6 +476,10 @@ public static partial class A350SdSymbols
             A350SymbolKind.Supply => Supplies(place, shapes, texts),
             A350SymbolKind.Computers => ComputerBoxes(place, shapes, texts),
             A350SymbolKind.Gear => Gear(place, shapes),
+            A350SymbolKind.Outflow => Outflow(place, shapes),
+            A350SymbolKind.SpeedTarget => SpeedTarget(place, shapes),
+            A350SymbolKind.Reservoir => Reservoir(place, shapes, texts),
+            A350SymbolKind.Outlet when place.Labels != null => LabelledOutlet(place, shapes, texts),
             A350SymbolKind.Spoilers => Spoilers(place, shapes),
             A350SymbolKind.BrakePressure => BrakePressure(place, shapes, texts),
             A350SymbolKind.Accumulator => Accumulator(place, shapes, texts),
