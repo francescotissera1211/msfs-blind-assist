@@ -323,6 +323,8 @@
       }
     }
 
+    A.readToasts(push);
+
     // The tablet's own questions: read first and alone, each with its own buttons (D4: the window adds none).
     var questions = document.body.querySelectorAll('.popup-overlay, .popup, .efb-position-adjusment-popup'), modal = [], q2;
     for (i = 0; i < questions.length; i++) if (A.shown(questions[i])) modal.push(questions[i]);
@@ -373,6 +375,22 @@
   // holds it. Keep the words as A350SpeechLog has them.
   A.SIGN_IN_CODE_WORDS = 'Sign-in code: ';
   A.SIGN_IN_CODE = '.navigraph-auth__code';
+
+  // The banner the tablet slides over its top edge for three seconds in answer to a press ("Aircraft load Applied", "FAILED, PLEASE ENTER
+  // A SAVE NAME"; measured 2026-12-25: a div.notie-container under the body, its style's top 0px while shown and minus its height before
+  // and after). Read before a question too, and spoken as the OIS's are: queued, with the pause banner as a plain line (the pause is a
+  // call-out). One that holds an account box's value is not read ([A350-12]).
+  A.readToasts = function (push) {
+    var toasts = document.querySelectorAll('.notie-container');
+    for (var i = 0; i < toasts.length; i++) {
+      var e = toasts[i], top = parseFloat(e.style.top);
+      if (isFinite(top) ? top < 0 : e.getBoundingClientRect().bottom <= 0) continue;
+      var t = A.norm((e.querySelector('.notie-textbox-inner') || e).textContent);
+      if (!t || A.holdsSecret(t)) continue;
+      push(null, t.indexOf('SIMULATION PAUSED') === 0 ? { kind: 'static', text: t, key: 'ois-toast:' + t } :
+        { kind: 'alert', live: 'polite', text: t, key: 'ois-toast:' + t });
+    }
+  };
 
   // A question of the tablet's own: its title and text as one alert, its name box, then its buttons as printed.
   A.readQuestion = function (q, push) {
@@ -694,7 +712,8 @@
       A.nearLabel(field || input) || 'Text box';
   };
   // opts.unit: the unit the tablet prints beside the box; opts.desc: a limit it prints elsewhere than under the box; opts.key: the
-  // key, where two boxes share a label (Fuel's and Water's Amount). A text area (the notepad) is a box with no Enter commit.
+  // key, where two boxes share a label (Fuel's and Water's Amount). A text area (the notepad) is a box with no Enter commit, and so is a
+  // box in a question: its own button takes what stands in the box, so the name typed is sent when the box is left, Enter or not.
   A.readTextBox = function (input, label, push, opts) {
     opts = opts || {};
     label = label || A.boxLabel(input);
@@ -713,7 +732,7 @@
     // box's name never took one; the saved 3rd Party page prints none.)
     var name = secret ? A.hiddenName(label, input.value) : sensitive ? label : label + (desc ? ', ' + desc : '') + (opts.unit ? ', ' + opts.unit : '');
     var item = { kind: '', controlType: 'text', text: name, disabled: A.isDisabled(input), key: key };
-    if (input.tagName !== 'TEXTAREA') item.commit = 'enter';
+    if (input.tagName !== 'TEXTAREA' && !(input.closest && input.closest('.popup-overlay, .popup'))) item.commit = 'enter';
     // A text area's line breaks are read as a space (the shell's box is one line: breaks would fuse the words).
     if (secret) item.secret = true; else item.value = input.tagName === 'TEXTAREA' ? String(input.value).replace(/\s*[\r\n]+\s*/g, ' ') : input.value;
     if (sensitive && !secret) item.sensitive = true;

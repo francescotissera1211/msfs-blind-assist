@@ -73,3 +73,31 @@ test('the Create New Save question takes a name and nothing of the page is read 
   assert.deepStrictEqual(typed, ['G', 'A', 'T', 'E', ' ', 'B', '4', 'Enter']);
   assert.ok(!box.secret);
 });
+
+// 2026-12-25, live: a name typed and left with Tab was put back to empty, and Create Save then failed ("FAILED, PLEASE ENTER A SAVE
+// NAME"). In a question the box counts as typed once it is left, as on the tablet: nothing asks for Enter there.
+test('a box in a question is sent when it is left, a box on a page only with Enter', () => {
+  assert.strictEqual(open('efb_autosave_create_question').els[1].commit, undefined);
+  assert.strictEqual(open('efb_settings_efb').els.find(e => e.controlType === 'text').commit, 'enter');
+});
+
+// The banner the tablet slides over its top edge for three seconds (measured 2026-12-25). Until then the window read none of them, so a
+// save that failed was silent.
+const banner = (text, top) => w => {
+  const t = w.document.createElement('div');
+  t.className = 'notie-textbox notie-background-error notie-alert notie-container';
+  t.style.top = top;
+  t.innerHTML = '<div class="notie-textbox-inner"></div>';
+  t.firstChild.textContent = text;
+  w.document.body.appendChild(t);
+};
+test('the banner that answers a press is said, on the page and over a question, only while it is shown', () => {
+  const FAILED = 'FAILED, PLEASE ENTER A SAVE NAME', said = els => els.filter(e => e.text === FAILED).map(e => [e.kind, e.live, e.key]);
+  for (const f of ['efb_autosave_saved', 'efb_autosave_create_question']) {
+    assert.deepStrictEqual(said(open(f, banner(FAILED, '0px')).els), [['alert', 'polite', 'ois-toast:' + FAILED]], f);
+    assert.deepStrictEqual(said(open(f, banner(FAILED, '-80px')).els), [], f);
+  }
+  const paused = 'SIMULATION PAUSED: Simulation is currently paused, please un-pause via the toolbar.';
+  const line = open('efb_autosave_saved', banner(paused, '0px')).els.find(e => e.text === paused);
+  assert.deepStrictEqual([line.kind, line.live], ['static', undefined]);
+});

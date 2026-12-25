@@ -393,7 +393,13 @@ OISes' four windows have their own keys too; the FAP and the printer are opened 
   power-off overlay does. Hidden in the cockpit is `INI_EFB_HIDE_CLICKSPOT_LEFT`/`_RIGHT`; the window then says so with
   the side's visibility key.
 - **Its own questions only** (D4, [A350-34]): a press goes to the aircraft at once; where the tablet asks (a panel state's
-  "Confirm Panel State", a new save's name, the turnaround) its question is read with its own keys. MSFSBA asks none.
+  "Confirm Panel State", a new save's name, the turnaround) its question is read with its own keys. MSFSBA asks none. The box in
+  such a question (a new save's name) is sent as soon as it is left, with Tab as with Enter: the question's own button takes
+  what stands in it. On a page a box still wants Enter, as the tablet's own do.
+- **Its banners** (measured 2026-12-25): the tablet answers some presses with a banner that slides over its top edge for three
+  seconds and is gone ("FAILED, PLEASE ENTER A SAVE NAME", "Aircraft load Applied"). `A.readToasts` reads it while it is shown,
+  over a question too, and the window speaks it after what is being said ([A350-27]); one that repeats an account box's
+  value is not read ([A350-12]).
 - **A press or a set lands on the item it was meant for, or nowhere** ([A350-55]; the OIS and the FAP too): it carries the
   item's `key`, since the reader numbers the items from 1 again on every full read. An item gone by then says "The page
   changed, nothing was pressed." (or "nothing was set.").
