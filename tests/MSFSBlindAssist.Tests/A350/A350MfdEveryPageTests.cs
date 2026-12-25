@@ -540,6 +540,7 @@ public class A350MfdEveryPageTests
             "AIRWAYS FROM, white",
             "VIA: none, cyan",
             "TO: none, cyan",
+            "Scroll down button", "Scroll up button",
         },
         ["v2_mfd_vert_rev_alt"] = new[]
         {
@@ -736,6 +737,7 @@ public class A350MfdEveryPageTests
             "FMS P/N tab, selected",
             "ELEMENT: FMS SOFTWARE menu, cyan",
             "ELEMENT: 1/6, white",
+            "Previous button", "Next button",
             "FMC-A: HNP2DXAL01XE002, green",
             "FMC-B: HNP2DXAL01XE002, green",
             "FMC-C: HNP2DXAL01XE002, green",
@@ -762,6 +764,7 @@ public class A350MfdEveryPageTests
             "PILOT STORED RTEs tab, selected",
             "PILOT STORED RTEs: 1/8, white",
             "RTE IDENT: EDDFKBOS, cyan",
+            "Previous button", "Next button",
             "FROM: EDDF; TO: KBOS, green",
             "IF: EDDF; DIR: OBOKA, green",
             "Z29: TORNU; DIR: VICOT, green",
@@ -771,6 +774,7 @@ public class A350MfdEveryPageTests
             "DIR: INKUR; DIR: CON, green",
             "DIR: RESNO; DIR: 56N020W, green",
             "DIR: 57N030W; DIR: 56N040W, green",
+            "Scroll down button", "Scroll up button",
             "DELETE * STORED RTE button",
             "DELETE ALL * STORED RTEs button",
             "NEW RTE button",
@@ -783,6 +787,8 @@ public class A350MfdEveryPageTests
             "FROM: none, cyan",
             "TO: none, cyan",
             "RTE IDENT: none, cyan",
+            "Previous button", "Next button",
+            "Scroll down button", "Scroll up button",
         },
         ["v2_mfd_data_airport"] = new[]
         {
@@ -806,6 +812,7 @@ public class A350MfdEveryPageTests
             "INIT button",
             "WHAT IF button",
             "DELETE * button, grey",
+            "Scroll down button, grey", "Scroll up button, grey",
             "SWAP * ACTIVE button, grey",
             "XFER TO * MAILBOX button, grey",
             "PRINT * button, grey",
@@ -959,6 +966,7 @@ public class A350MfdEveryPageTests
             "ON button",
             "FLT ID DISPLAY ON ND, white",
             "ACFT BRG / RNG REL ALT, white",
+            "Page up button", "Scroll up button", "Scroll down button", "Page down button",
         },
         ["v2_mfd_surv_status_switching"] = new[]
         {

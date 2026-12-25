@@ -95,9 +95,50 @@ public class A350MfdPageTests
     }
 
     // Live 2026-10-30: a stored waypoint draws one value under LAT and LONG, and the nearest heading took it all: "LONG 08°22.7N/077°08.9E".
-    [Fact(Skip = NeedsCapture + "DATA/WAYPOINT showing a pilot stored waypoint (one position under LAT and LONG)")]
+    [Fact]
     public void One_value_under_two_headings_names_both_parts() =>
-        Assert.Contains("LAT 08°22.7N, LONG 077°08.9E, green", Page("v2_mfd_pilot_wpt_stored"));
+        Assert.Contains("LAT 25°30.0N, LONG 055°00.0E, green", Page("v2_mfd_data_stored_wpt_2of2"));
+
+    // The step and scroll keys have no text: named by their icons and their places (seen in the cockpit, live 2026-12-25). Until then only
+    // the first of the stored waypoints and routes, the first waypoint's winds and the first rows of SURV's traffic could be reached by them.
+    [Theory]
+    [InlineData("v2_mfd_data_stored_wpt_2of2", "WPT IDENT: TST01, cyan|Previous button|Next button|WPT IDENT: 1/2, white")]
+    [InlineData("v2_mfd_data_status_fms_pn", "Previous button|Next button")]
+    [InlineData("v2_mfd_wind_crz", "CRZ WIND AT: IDEKO, cyan|Scroll down button|Scroll up button")]
+    [InlineData("v2_mfd_airways_tmpy", "Scroll down button|Scroll up button")]
+    [InlineData("v2_mfd_sec_index", "Scroll down button, grey|Scroll up button, grey")]
+    [InlineData("v2_mfd_surv_traffic", "Page up button|Scroll up button|Scroll down button|Page down button")]
+    public void The_step_and_scroll_keys_are_named(string fixture, string keys)
+    {
+        var spoken = Spoken(fixture);
+        var expected = keys.Split('|');
+        int at = spoken.IndexOf(expected[0]);
+        Assert.True(at >= 0, string.Join(" | ", spoken));
+        Assert.Equal(expected, spoken.Skip(at).Take(expected.Length));
+    }
+
+    [Fact]
+    public void Both_pairs_of_the_stored_routes_page_are_named()
+    {
+        var spoken = Spoken("v2_mfd_data_route");
+        foreach (var key in new[] { "Previous button", "Next button", "Scroll down button", "Scroll up button" }) Assert.Single(spoken, key);
+        Assert.Equal(spoken.IndexOf("Previous button") + 1, spoken.IndexOf("Next button"));
+    }
+
+    // The window turns a flight plan itself (Page Up and Page Down): its own pair is no row.
+    [Fact]
+    public void A_flight_plans_own_scroll_keys_are_no_rows() =>
+        Assert.DoesNotContain(Spoken("v2_mfd_active_fpln"), l => l.StartsWith("Scroll", StringComparison.Ordinal));
+
+    [Fact]
+    public void A_step_key_says_what_it_brought_up_and_which_of_how_many()
+    {
+        var one = PageLines("v2_mfd_data_stored_wpt_2of2");
+        var two = PageLines("v2_mfd_data_stored_wpt_next");
+        Assert.True(A350MfdPage.IsStepKey(one.Single(l => l.Spoken == "Next button")));
+        Assert.Equal(new[] { "WPT IDENT: TST02, cyan", "WPT IDENT: 2/2, white" }, A350MfdPage.SteppedTo(one, two)!.Select(l => l.Spoken));
+        Assert.Null(A350MfdPage.SteppedTo(one, one));
+    }
 
     // MFD DATA PRINTER (2.0.0, nothing ticked): a rectangle check box holds no text, its name is its row's and the title above its
     // column; Enter clicks the box.
@@ -125,10 +166,10 @@ public class A350MfdPageTests
     }
 
     // Live 2026-10-30: a box ticked reads checked (its cross a cyan stroke).
-    [Fact(Skip = NeedsCapture + "DATA/PRINTER with AUTO PRINT ON RECEPTION's F-PLN INIT box ticked and T.O DATA's not")]
+    [Fact]
     public void A_pressed_printer_check_box_changes_its_state()
     {
-        var spoken = Spoken("v2_mfd_data_printer_changed");
+        var spoken = Spoken("v2_mfd_data_printer_ticked");
         Assert.Contains("AUTO PRINT ON RECEPTION: F-PLN INIT check box, checked", spoken);
         Assert.Contains("AUTO PRINT ON RECEPTION: T.O DATA check box, not checked", spoken);
         // The report boxes take no press while their PRINT keys are grey (a click left it as it was, live).
@@ -257,7 +298,7 @@ public class A350MfdPageTests
     }
 
     // DATA/WAYPOINT's NEW WPT (live 2026-10-30): the slashes and dashes between its boxes are no labels; each box takes its heading above.
-    [Fact(Skip = NeedsCapture + "DATA/WAYPOINT's NEW WPT page open (LAT/LONG, PLACE/BRG/DIST, PLACE-BRG/PLACE-BRG boxes)")]
+    [Fact]
     public void A_new_waypoints_boxes_read_under_their_headings()
     {
         var spoken = Spoken("v2_mfd_data_new_wpt");
@@ -274,10 +315,10 @@ public class A350MfdPageTests
     }
 
     // Its stored list, and the confirmation over DELETE STORED WPT, whose CONFIRM key stands partly on the next key (live 2026-10-30).
-    [Fact(Skip = NeedsCapture + "DATA/WAYPOINT's PILOT STORED WPTs with DELETE STORED WPT's confirmation open")]
+    [Fact]
     public void A_key_drawn_over_another_keeps_its_own_text()
     {
-        var spoken = Spoken("v2_mfd_data_delete_wpt_confirm");
+        var spoken = Spoken("v2_mfd_data_delete_wpt");
         Assert.Contains("DELETE STORED WAYPOINT ?, white", spoken);
         Assert.Contains("CONFIRM * button", spoken);
         Assert.Contains("CANCEL button", spoken);

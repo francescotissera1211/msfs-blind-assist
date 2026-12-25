@@ -161,8 +161,17 @@ public static class A350MfdShapes
             bool stroked = inside.Any(sh => sh.Kind == "stroke");
             if (stroked)
                 state |= MfdElementState.Stroked;
-            else if (inside.Count(sh => sh.Kind == "fill" && sh.X1 - sh.X0 <= e.RectW / 2 && sh.Y1 - sh.Y0 <= e.RectH / 2) == 1)
+            var marks = inside.Where(sh => sh.Kind == "fill" && sh.X1 - sh.X0 <= Math.Max(e.RectW / 2, DoubleMarkPixels)
+                && sh.Y1 - sh.Y0 <= Math.Max(e.RectH / 2, DoubleMarkPixels)).ToList();
+            if (!stroked && marks.Count(sh => sh.X1 - sh.X0 <= e.RectW / 2 && sh.Y1 - sh.Y0 <= e.RectH / 2) == 1)
                 state |= MfdElementState.Marked;
+            // A double arrow is two triangles, touching (every scroll and step key, 27 by 14 px each, live 2026-12-25).
+            if (marks.Count == 2 && marks.OrderBy(m => m.X0 + m.Y0).ToList() is var two)
+            {
+                if (Math.Abs(two[0].X0 - two[1].X0) <= 2 && Math.Abs(two[0].Y1 - two[1].Y0) <= 2) state |= MfdElementState.MarksStacked;
+                else if (Math.Abs(two[0].Y0 - two[1].Y0) <= 2 && Math.Abs(two[0].X1 - two[1].X0) <= 2) state |= MfdElementState.MarksAcross;
+            }
+            if (marks.Count > 0 && marks.All(m => m.Colour is { R: < 0.6f })) state |= MfdElementState.MarksDim;
             if (e.RectW > 0 && e.RectH > 0 && shapes?.Any(sh => sh.Kind == "fill" && sh.Image == 0 && A350Rgba.NameOf(sh.Colour) == "grey"
                     && sh.X1 - sh.X0 <= TrackMaxWidth && sh.Y1 - sh.Y0 >= TrackMinHeight && sh.Y0 <= y1 && sh.Y1 >= y0
                     && (x0 - sh.X1 is >= 0 and <= TrackReach || sh.X0 - x1 is >= 0 and <= TrackReach)) == true)
@@ -176,6 +185,9 @@ public static class A350MfdShapes
             state |= MfdElementState.Selected;
         return state;
     }
+
+    /// <summary>An arrow's longer side: 27 px, more than half of the 42 px keys of SURV's TRAFFIC list.</summary>
+    private const float DoubleMarkPixels = 28;
 
     /// <summary>A scroll track beside a textured key (<see cref="MfdElementState.BesideTrack"/>): at most this wide, at least this tall,
     /// its edge at most this far from the key's. DEPARTURE REQUEST's track is 3 by 278 px, 5 px left of its scroll pair.</summary>

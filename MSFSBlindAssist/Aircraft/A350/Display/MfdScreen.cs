@@ -53,6 +53,15 @@ public enum MfdElementState
     /// <summary>A BaseTexturedButton with a drawn scroll track beside it: a thin bar fill (at most 8 px wide, at least 40 px
     /// tall) standing within 12 px of its left or right edge and overlapping it top to bottom.</summary>
     BesideTrack = 256,
+
+    /// <summary>A BaseTexturedButton whose icon is two such marks one over the other, touching: a double arrow up or down.</summary>
+    MarksStacked = 512,
+
+    /// <summary>A BaseTexturedButton whose icon is two such marks side by side, touching: a double arrow left or right.</summary>
+    MarksAcross = 1024,
+
+    /// <summary>A BaseTexturedButton whose marks are drawn dark (red under 0.6): nothing further that way.</summary>
+    MarksDim = 2048,
 }
 
 /// <summary>A text as laid out, in draw order (see the order contract on <see cref="MfdScreen"/>).</summary>
@@ -298,6 +307,7 @@ public static class MfdScreenJson
         ("shown", MfdElementState.Shown), ("enabled", MfdElementState.Enabled), ("checked", MfdElementState.Checked),
         ("selected", MfdElementState.Selected), ("open", MfdElementState.Open), ("highlighted", MfdElementState.Highlighted),
         ("stroked", MfdElementState.Stroked), ("marked", MfdElementState.Marked), ("besideTrack", MfdElementState.BesideTrack),
+        ("marksStacked", MfdElementState.MarksStacked), ("marksAcross", MfdElementState.MarksAcross), ("marksDim", MfdElementState.MarksDim),
     };
 
     public static string Write(MfdScreen s)
