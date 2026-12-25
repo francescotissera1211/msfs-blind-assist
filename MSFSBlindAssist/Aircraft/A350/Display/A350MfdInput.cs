@@ -338,13 +338,19 @@ public sealed class A350MfdInput
     private const int KeyAskMs = 40, KeyAsks = 25;
 
     /// <summary>Presses keys one after the other, each once the aircraft has taken the one before [A350-67]: keys that come in one update
-    /// of its are taken in its own order, ENTER before the letters. False when it stops taking them.</summary>
+    /// of its are taken in its own order, ENTER before the letters. CLR is held and let go. False when it stops taking them.</summary>
     private async Task<bool> PressAllAsync(int side, IReadOnlyList<string> keys, CancellationToken ct)
     {
         var ask = _taken;
         foreach (var key in keys)
         {
             SendKey(side, key);
+            if (A350Kccu.HeldKeys.Contains(key))   // it stays at 1 until let go [A350-3]: nothing to ask, the 0 is our own
+            {
+                await ReleaseAsync(side, key).ConfigureAwait(false);
+                await _delay(KeyMs, ct).ConfigureAwait(false);
+                continue;
+            }
             if (ask != null)
             {
                 bool? taken = false;

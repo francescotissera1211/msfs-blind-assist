@@ -31,11 +31,15 @@ internal static class A350MfdListSearch
     }
 
     /// <summary>The row of the open list on screen that has exactly this name (<see cref="Name"/>), its first row 0; null for none. Of two
-    /// with one name (a waypoint flown twice) it is the one at <paramref name="chosen"/>'s own place, if either is.</summary>
-    public static int? Row(IReadOnlyList<MfdLine> lines, string name, MfdLine? chosen = null) =>
-        Rows(lines).Where(p => Name(p.Line) == name)
-            .OrderByDescending(p => chosen != null && Math.Abs(p.Line.ClickX - chosen.ClickX) < 2 && Math.Abs(p.Line.ClickY - chosen.ClickY) < 4)
-            .Select(p => (int?)p.Row).FirstOrDefault();
+    /// with one name (a waypoint flown twice) it is the one at <paramref name="chosen"/>'s own place; null when neither is, the list having
+    /// moved, for which one was meant cannot be told.</summary>
+    public static int? Row(IReadOnlyList<MfdLine> lines, string name, MfdLine? chosen = null)
+    {
+        var named = Rows(lines).Where(p => Name(p.Line) == name).ToList();
+        if (chosen != null && named.Count > 1)
+            named = named.Where(p => Math.Abs(p.Line.ClickX - chosen.ClickX) < 2 && Math.Abs(p.Line.ClickY - chosen.ClickY) < 4).ToList();
+        return named.Count > 0 ? named[0].Row : null;
+    }
 
     /// <summary>Whether the open list's row <paramref name="row"/> has this name.</summary>
     public static bool IsAt(IReadOnlyList<MfdLine> lines, string name, int? row) => Rows(lines).Any(p => p.Row == row && Name(p.Line) == name);
