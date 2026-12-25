@@ -72,4 +72,6 @@ Found on 2026-12-24: MSFS 2024's World Photographer loads its own aircraft (an X
 
 The taxi window stays alive between openings, and its stand list is only rebuilt for another airport or gate source: opened again after a change of aircraft it kept the stands of the one before. `TaxiAssistForm.RefreshDestinationsIfGateSourceChanged` (on every opening and on Calculate) now takes the span and rebuilds the list when "Show fitting only" filters it for another one, keeping the chosen stand, or saying that it is gone.
 
+`Disconnect` forgets the title, the model, the type and the wing span (`ForgetIdentity`). A simulator that starts accepts the connection minutes before it names an aircraft or delivers `CAMERA STATE`, so `FlightRunning` is still at its default (true): with the last session's title kept, "A350 displays cannot be read: the A350 is not found in the simulator" was said over the loading screen (2026-12-25).
+
 The title and the ATC model are two answers taken as a pair: once connected, `RequestAircraftInfo` forgets a half pair a load left, or the old title could go with the new model.

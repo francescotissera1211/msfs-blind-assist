@@ -21,6 +21,21 @@ public class AircraftIdentityTests
     public void Another_aircraft_is_told_by_title_model_or_span(string? title, string model, double span, bool another) =>
         Assert.Equal(another, SimConnectManager.IsAnotherAircraft(A350, "A350-900", 212.4, title, model, span));
 
+    /// <summary>Kept over the end of the connection, the A350's title made the next simulator's start "a flight in the A350", and
+    /// Blind Assist said that its displays cannot be read (2026-12-25).</summary>
+    [Fact]
+    public void The_end_of_the_connection_forgets_the_aircraft()
+    {
+        var sim = new SimConnectManager(IntPtr.Zero);
+        sim.TakeIdentityForTest(A350, "A359", 212.4);
+        Assert.Equal((A350, "A359", 212.4), (sim.CurrentAircraftTitle, sim.CurrentAircraftIcaoType, sim.AircraftWingSpan));
+
+        sim.ForgetIdentity();
+
+        Assert.Equal(("", "", 0d), (sim.CurrentAircraftTitle, sim.CurrentAircraftIcaoType, sim.AircraftWingSpan));
+        Assert.False(IniBuildsA350Definition.InA350Flight(true, sim.CurrentAircraftTitle, sim.CurrentAircraftIcaoType));
+    }
+
     [Theory]
     [InlineData(true, A350, "A359", true)]
     [InlineData(true, A350, "", true)]                        // the type is read a moment after the title
