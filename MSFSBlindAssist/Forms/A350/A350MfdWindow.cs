@@ -571,7 +571,7 @@ public sealed class A350MfdWindow : Form
             if (await ReadAfterAsync(side) is { } opened)
             {
                 if (A350MfdListBox.EntryFor(opened, box, typed) is { } entry)
-                    Went(await _input.ActAsync(side, entry.ClickX, entry.ClickY, null));
+                    await PickEntryAsync(side, entry);
                 else if (A350MfdListBox.Entries(opened, box).Count > 0)
                 {
                     // No entry of that name: the list is closed again, as it was found, and the pilot told (a refusal always speaks).
@@ -629,6 +629,14 @@ public sealed class A350MfdWindow : Form
             _announcer.AnnounceImmediate(typeFirst);   // a field clicked with nothing to type would only be left in focus [A350-18]
             return;
         }
+        if (A350MfdListSearch.IsEntry(line))
+        {
+            if (!BeginRun()) return;
+            try { if (!await PickEntryAsync(Side, line)) return; }
+            finally { EndRun(); }
+            await AfterActionAsync();
+            return;
+        }
         bool types = line.Kind is "field" or "scratchpad" && typed.Length > 0;
         int side = Side;
         if (types) _entries++;
@@ -645,6 +653,65 @@ public sealed class A350MfdWindow : Form
         finally { if (types) _entries--; }
         if (!types) await AfterActionAsync();
         else if (!IsDisposed) await RefreshAsync(true);
+    }
+
+    /// <summary>What a pick says when it pressed nothing: the list could not be read, or no longer shows the entry.</summary>
+    internal const string ListUnreadSaid = "The MFD's list could not be read: nothing was chosen. Try again.",
+        EntryGoneSaid = "The MFD's list has moved: nothing was chosen. Choose again.";
+
+    /// <summary>Picks an entry of an open list, within a run; false when nothing was picked, which is said. A list with all its entries
+    /// on screen takes a click. In a longer one [A350-66] a click can pick another entry: the aircraft tries it on every entry, and one
+    /// scrolled away keeps the place it was last drawn at (HAYA2R clicked, TOSN2R in the flight plan). There the KCCU's DOWN and UP
+    /// bring the box to the entry, and its ENTER picks the boxed one, once two reads in a row show the box on it.</summary>
+    private async Task<bool> PickEntryAsync(int side, MfdLine entry)
+    {
+        bool Said(string words)
+        {
+            if (!IsDisposed) _announcer.AnnounceImmediate(words);
+            return false;
+        }
+        var cap = await _drawNow(side);
+        if (IsDisposed) return false;
+        if (cap is not { Ok: true }) return Said(ListUnreadSaid);
+        if (A350MfdShapes.ListOfCapture(cap) is not { } list || list.Total <= list.Visible)
+            return Went(await _input.ActAsync(side, entry.ClickX, entry.ClickY, null));
+        string name = A350MfdListSearch.Name(entry);
+        if (A350MfdListSearch.Row(A350MfdShapes.ReadCapture(cap), name) is not int row) return Said(EntryGoneSaid);
+        int target = list.First + row;
+        await _input.MoveCursorAsync(side, "MFD");
+        for (int tries = 0; tries < 4; tries++)
+        {
+            // With no row boxed (the mouse was on the list) one press shows where the box is.
+            int? at = list.First + list.Highlight;
+            for (int n = at is int from ? Math.Abs(target - from) : 1; n > 0; n--)
+            {
+                _input.Press(side, at > target ? "UP" : "DOWN");
+                await Wait(ListKeyPaceMs);
+                if (IsDisposed) return false;
+            }
+            if (await BoxAtRestAsync(side) is not { } rest) return Said(ListUnreadSaid);
+            list = rest.List;
+            if (list.First + list.Highlight != target) continue;
+            if (A350MfdListSearch.Row(rest.Lines, name) != list.Highlight) return Said(EntryGoneSaid);
+            _input.Press(side, "ENTER");
+            return true;
+        }
+        return Said(ListStuckSaid);
+    }
+
+    /// <summary>The open list once two reads in a row show its box and its rows in one place; null with no list or none at rest.</summary>
+    private async Task<(MfdList List, IReadOnlyList<MfdLine> Lines)?> BoxAtRestAsync(int side)
+    {
+        MfdList? last = null;
+        for (int waited = 0; waited <= ListMovedWithinMs; waited += ListReadPaceMs)
+        {
+            var now = await ListShownAsync(side);
+            if (IsDisposed) return null;
+            if (now is { } n && n.List == last) return n;
+            last = now?.List;
+            await Wait(ListReadPaceMs);
+        }
+        return null;
     }
 
     /// <summary>Backspace and Delete on the list, as the A380's MFD window has them (<see cref="A350MfdClear.Decide"/>): the box's text,
