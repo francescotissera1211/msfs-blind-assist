@@ -32,8 +32,10 @@ public static class A350StandbyDisplays
     {
         bool flight = Picture(capture) == A350StandbyPicture.Flight;
         var used = new HashSet<DrawnText>(ReferenceEqualityComparer.Instance);
+        // The navigation display's plan first: its TO waypoint stands where a menu line does.
+        var plan = flight ? new List<string>() : NavigationExtras(capture, used);
         string? menu = MenuLine(capture, flight, used);
-        var extra = flight ? FlightExtras(capture, used) : NavigationExtras(capture, used);
+        var extra = flight ? FlightExtras(capture, used) : plan;
         var rest = capture with { Texts = capture.Texts.Where(t => !used.Contains(t)).ToList() };
         var lines = (flight ? A350GroundDisplays.SfdPicture(rest) : A350GroundDisplays.SndPicture(rest)).ToList();
         // Beside what they belong to: after the altitude on the flight display, after the position on the navigation display.
@@ -44,8 +46,13 @@ public static class A350StandbyDisplays
     }
 
     /// <summary>What the unit's menu shows, or null while none is up.</summary>
-    public static string? Menu(A350DrawCapture capture) =>
-        MenuLine(capture, Picture(capture) == A350StandbyPicture.Flight, new HashSet<DrawnText>(ReferenceEqualityComparer.Instance));
+    public static string? Menu(A350DrawCapture capture)
+    {
+        bool flight = Picture(capture) == A350StandbyPicture.Flight;
+        var used = new HashSet<DrawnText>(ReferenceEqualityComparer.Instance);
+        if (!flight) NavigationExtras(capture, used);
+        return MenuLine(capture, flight, used);
+    }
 
     private const float MenuTop = 240, LineY = 265, FlightTitleX = 23, NavigationTitleX = 63;
 
@@ -78,7 +85,8 @@ public static class A350StandbyDisplays
             used.Add(picked);
             return $"Menu: waypoint {picked.Text.Trim()} chosen";
         }
-        // Where an insert goes: INSERT points at an empty cyan frame, the plan's waypoint above or below it ("NEXT N2515/E05521").
+        // Where an insert goes: INSERT points at an empty cyan frame under the plan's last waypoint ("NEXT N2515/E05521"). The knob
+        // does not move it (three turns, 2026-12-24).
         if (!flight && options is [var insert] && insert.Text.Trim() == "INSERT"
             && capture.Frames.FirstOrDefault(f => f.Y >= MenuTop && f.X < 100 && A350Rgba.NameOf(f.Colour) == "cyan") is { } place)
         {
@@ -86,7 +94,7 @@ public static class A350StandbyDisplays
             used.UnionWith(beside);
             var near = beside.GroupBy(t => t.Y < place.Y ? "below" : "above")
                 .Select(g => $"{g.Key} {string.Join(" ", g.Select(t => t.Text.Trim()))}").ToList();
-            return "Menu: INSERT" + (near.Count == 0 ? "" : ", the place " + string.Join(" and ", near));
+            return "Menu: INSERT" + (near.Count == 0 ? "" : " " + string.Join(" and ", near));
         }
         if (options.Count == 0) return "Menu: " + name;
         return (name.Length > 0 ? name + ": " : "") + Choice(capture, options, flight);
@@ -104,15 +112,16 @@ public static class A350StandbyDisplays
         static string Value(string s) => s.Length > 0 && s.All(char.IsDigit) ? s.TrimStart('0') is { Length: > 0 } n ? n : "0" : s;
     }
 
-    /// <summary>A choice's two options, the one a push takes first. It is the one in the cyan frame, on both pictures; on the flight
-    /// display the option's own cyan is the setting in force, which can be the other one (DISPLAY METERS turned to ON: ON framed, OFF still
-    /// cyan until the push). On CONFIRM / MODIFY no frame is drawn, and the cyan one is the chosen.</summary>
+    /// <summary>A choice's two options, the one a push takes first. It is the one in the cyan frame, on both pictures. On the flight display
+    /// the option's own cyan is the last one confirmed, which can be the other one, and it need not be in force (after DISPLAY FIX was
+    /// chosen, DISPLAY METERS still drew ON cyan, its menu line OFF): each option's colour is said and nothing claimed. On CONFIRM /
+    /// MODIFY no frame is drawn, and the cyan one is the chosen.</summary>
     private static string Choice(A350DrawCapture capture, List<DrawnText> options, bool flight)
     {
         var framed = options.FirstOrDefault(o => Frame(capture, o) == "cyan");
         var cyan = options.Where(Cyan).ToList();
         var chosen = framed ?? (cyan.Count == 1 ? cyan[0] : null);
-        string Said(DrawnText o) => o.Text.Trim() + (o == chosen ? " chosen" : "") + (flight && framed != null && Cyan(o) ? ", set now" : "");
+        string Said(DrawnText o) => o.Text.Trim() + (o == chosen ? " chosen" : "") + (flight && framed != null ? $", {o.ColourName}" : "");
         return string.Join(", or ", options.OrderBy(o => o == chosen ? 0 : 1).ThenBy(o => o.Y).ThenBy(o => o.X).Select(Said));
     }
 
@@ -155,7 +164,8 @@ public static class A350StandbyDisplays
 
     private static bool IsMeters(DrawnText t) => t.X >= 200 && Near(t.Y, 285, 2);
 
-    /// <summary>The flight display's altitude bug, its altitude in meters (DISPLAY METERS) and its Mach number.</summary>
+    /// <summary>The flight display's altitude bug, its altitude in meters (DISPLAY METERS), its fix (DISPLAY FIX: "FIX" and
+    /// ": 359d / 59NM") and its Mach number.</summary>
     private static List<string> FlightExtras(A350DrawCapture capture, HashSet<DrawnText> used)
     {
         var o = new List<string>();
@@ -169,6 +179,14 @@ public static class A350StandbyDisplays
         }
         if (AltitudeBug(capture) is { } bug)
             o.Add(string.Create(CultureInfo.InvariantCulture, $"Altitude bug: {bug} feet, cyan"));
+        if (visible.FirstOrDefault(t => Near(t.X, 45) && Near(t.Y, 280) && t.Text.Trim() == "FIX") is { } fix
+            && visible.FirstOrDefault(t => Near(t.X, 95) && Near(t.Y, fix.Y)) is { } where
+            && Regex.Match(where.Text, @"^\s*:\s*(\d+)d\s*/\s*([\d.]+)\s*NM\s*$") is { Success: true } m)
+        {
+            used.Add(fix);
+            used.Add(where);
+            o.Add($"Fix: {m.Groups[1].Value} degrees, {m.Groups[2].Value} NM, {where.ColourName}");
+        }
         // In flight the Mach number stands bottom left, where the LS block does: green, a point and two digits.
         if (visible.FirstOrDefault(t => t.X < 40 && Near(t.Y, 242) && Regex.IsMatch(t.Text.Trim(), @"^\.\d+$")) is { } mach)
         {
@@ -207,19 +225,30 @@ public static class A350StandbyDisplays
         return null;
     }
 
-    /// <summary>The navigation display's waypoint line under the rose ("FROM N2515/E05521") and its fix, top left: the name, and the
-    /// distance over its unit.</summary>
+    /// <summary>The navigation display's plan and fix: top right the bearing and distance to the TO waypoint; under the rose the waypoints,
+    /// one under the other ("FROM N2515/E05521", "TO ...", "NEXT ..."), and right of them the leg from TO to NEXT, whose "T" is true
+    /// (074 T drawn, 073.6 degrees true by the two positions); top left the fix: the name, and the distance over its unit. The
+    /// numbers' colour is said; their units are cyan.</summary>
     private static List<string> NavigationExtras(A350DrawCapture capture, HashSet<DrawnText> used)
     {
         var o = new List<string>();
         var visible = capture.Texts.Where(t => !t.Clipped && !string.IsNullOrWhiteSpace(t.Text) && !used.Contains(t)).ToList();
-        if (visible.FirstOrDefault(t => t.X < 50 && Near(t.Y, 248) && t.Text.Trim().All(char.IsLetter)) is { } label
-            && visible.FirstOrDefault(t => Near(t.X, 60) && Near(t.Y, label.Y)) is { } waypoint)
+        if (visible.FirstOrDefault(t => t.X > 150 && Near(t.Y, 31) && t.Text.Trim() == "TO WPT") is { } heading
+            && Leg(280, 31, 49) is { } toWaypoint)
         {
+            used.Add(heading);
+            o.Add("To waypoint: " + toWaypoint);
+        }
+        // The waypoints' labels stand at x 20; the one an INSERT is for stands at 16 and is the menu's.
+        foreach (float y in new[] { 248f, 265, 282 })
+        {
+            if (visible.FirstOrDefault(t => Near(t.X, 20, 2) && Near(t.Y, y, 2) && t.Text.Trim().All(char.IsLetter)) is not { } label
+                || visible.FirstOrDefault(t => Near(t.X, 60) && Near(t.Y, label.Y, 2)) is not { } waypoint) continue;
             used.Add(label);
             used.Add(waypoint);
             o.Add($"{label.Text.Trim()}: {waypoint.Text.Trim()}, {waypoint.ColourName}");
         }
+        if (Leg(217, 266, 279) is { } next) o.Add("Next leg: track " + next);
         if (visible.FirstOrDefault(t => t.X < 60 && Near(t.Y, 71) && t.ColourName == "magenta") is { } fix)
         {
             used.Add(fix);
@@ -231,5 +260,16 @@ public static class A350StandbyDisplays
                 : $"{distance.Text.Trim()} {unit?.Text.Trim()}".TrimEnd() + $", {distance.ColourName}"));
         }
         return o;
+
+        // A direction over a distance, each number ending where its unit starts: "270 degrees, 217 NM, green".
+        string? Leg(float x, float directionY, float distanceY)
+        {
+            DrawnText? At(float y, string pattern) =>
+                visible.FirstOrDefault(t => Near(t.X, x, 12) && Near(t.Y, y, 2) && Regex.IsMatch(t.Text.Trim(), pattern));
+            if (At(directionY, @"^\d{1,3}$") is not { } direction || At(directionY, "^[dT]$") is not { } reference
+                || At(distanceY, @"^[\d.]+$") is not { } distance || At(distanceY, "^NM$") is not { } unit) return null;
+            used.UnionWith(new[] { direction, reference, distance, unit });
+            return $"{direction.Text.Trim()} degrees{(reference.Text.Trim() == "T" ? " true" : "")}, {distance.Text.Trim()} NM, {distance.ColourName}";
+        }
     }
 }

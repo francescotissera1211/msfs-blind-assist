@@ -14,11 +14,19 @@ themselves (pressing the SND's MODE changed nothing in "SND", 2026-11-03), so un
   display, the heading scale, the position and their sources are not drawn. A line's name and value are two texts on one place, the value padded
   with blanks. Before these rules the reader said "LS: SET SPD BUG 1:, white" and "Baro: 100, cyan".
 - **A choice** draws two options, at y 265 and 288. The one in the cyan frame is what a push takes. On the flight display the
-  option in cyan letters is the setting in force: DISPLAY METERS turned to ON drew ON white in the frame and OFF still cyan, and
-  the push then set ON. On the navigation display the framed option is also the cyan one. CONFIRM / MODIFY has no frame: cyan is chosen.
+  option in cyan letters is the last one confirmed: DISPLAY METERS turned to ON drew ON white in the frame and OFF still cyan, and
+  the push then set ON. It need not be in force: DISPLAY METERS, NAV and FIX exclude each other, and after FIX was chosen the METERS
+  choice still drew ON cyan while its menu line read OFF and no meters were shown. So both options' colours are said, and nothing is
+  claimed. On the navigation display the framed option is also the cyan one. CONFIRM / MODIFY has no frame: cyan is chosen.
 - **An entry** is two rows (y 264 the latitude, 284 the longitude) of side, degrees, minutes and tenths; the cyan field is the one the
   knob turns, a push goes to the next.
-- **INSERT** with a waypoint in the plan points at an empty cyan frame above or below that waypoint's line.
+- **INSERT** with waypoints in the plan points at an empty cyan frame under the plan's last one (TO, or NEXT when there is one).
+  Three turns of the knob did not move it, so the line says only "INSERT below NEXT ...".
+- **The plan on the navigation display** is no menu, though it stands where one does: FROM, TO and NEXT at y 248, 265 and 282 (label at
+  x 20, waypoint at x 60; the waypoint of an INSERT has its label at x 16), and at x 217 the next leg, "074 T" over "224 NM". T is
+  true: from N2515/E05121 to N2615/E05521 is 73.6 degrees true and 224 NM. Top right, "TO WPT" with the bearing over the
+  distance to it; whether that bearing is true or magnetic is not drawn, so it is not said. The numbers are green, their units cyan.
+- **The fix on the flight display** (DISPLAY FIX) is "FIX" and one text, ": 359d / 59NM".
 - **Being set.** SET SPD BUG 1: 100 drew the same before and after the push that starts setting it, so the reader never claims it. This
   is also why there is no box to type a bug's value into: the knob's click would turn to another menu line when no value is being set.
 - **Keys.** The unit shows a key's result one step late, 1 to 2 s after it. `StandbyKeyAsync` follows the unit for `StandbyWaitMs` and

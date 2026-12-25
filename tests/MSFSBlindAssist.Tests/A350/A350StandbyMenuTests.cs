@@ -19,17 +19,18 @@ public class A350StandbyMenuTests
     [InlineData("isis_menu_alt_bug_300", "Menu: ALT BUG: 300")]
     [InlineData("isis_menu_baro_unit", "Menu: SET BARO UNIT, INHG")]
     [InlineData("isis_menu_maintenance", "Menu: MAINTENANCE")]
-    // The frame is what a push takes, the cyan word the setting in force: turned to ON, OFF stays cyan until the push.
-    [InlineData("isis_menu_meters_off", "DISPLAY METERS: OFF chosen, set now, or ON")]
-    [InlineData("isis_menu_meters_on", "DISPLAY METERS: ON chosen, or OFF, set now")]
-    [InlineData("isis_menu_baro_unit_hpa", "SET BARO UNIT: HPA chosen, or INHG, set now")]
-    [InlineData("isis_menu_nav", "DISPLAY NAV: OFF chosen, or ON, set now")]
+    // The frame is what a push takes, the cyan word the last one confirmed, which need not be in force: the colours, and no claim.
+    [InlineData("isis_menu_meters_off", "DISPLAY METERS: OFF chosen, cyan, or ON, white")]
+    [InlineData("isis_menu_meters_on", "DISPLAY METERS: ON chosen, white, or OFF, cyan")]
+    [InlineData("isis_menu_baro_unit_hpa", "SET BARO UNIT: HPA chosen, white, or INHG, cyan")]
+    [InlineData("isis_menu_nav", "DISPLAY NAV: OFF chosen, white, or ON, cyan")]
     [InlineData("snd_menu_insert_wpt", "Menu: INSERT WPT")]
     [InlineData("snd_menu_edit_wpt", "EDIT WPT / FIX: WPT chosen, or FIX")]
     [InlineData("snd_menu_edit_fix", "EDIT WPT / FIX: FIX chosen, or WPT")]
     [InlineData("snd_menu_wpt_picked", "Menu: waypoint N2515/E05521 chosen")]
     [InlineData("snd_menu_clear_confirm", "CLEAR WPT / FIX: CONFIRM chosen, or CANCEL")]
-    [InlineData("snd_menu_insert_next", "Menu: INSERT, the place below NEXT N2515/E05521")]
+    [InlineData("snd_menu_insert_next", "Menu: INSERT below NEXT N2515/E05521")]
+    [InlineData("snd_menu_insert_after_plan", "Menu: INSERT below NEXT N2615/E05521")]
     [InlineData("snd_entry_lat_degrees", "INSERT WPT: N 25 15.2, E 055 21.0, setting the latitude's degrees")]
     [InlineData("snd_entry_lon_side", "INSERT WPT: N 27 20.2, E 055 21.0, setting the longitude's side")]
     [InlineData("snd_entry_lon_tenths", "INSERT WPT: N 27 20.2, E 055 21.0, setting the longitude's tenths of a minute")]
@@ -51,7 +52,10 @@ public class A350StandbyMenuTests
     [InlineData("isis_meters")]
     [InlineData("isis_fix")]
     [InlineData("snd_ground")]
+    [InlineData("isis_fix_bearing")]
     [InlineData("snd_from_and_fix")]
+    [InlineData("snd_plan_to")]
+    [InlineData("snd_plan_three_waypoints")]
     [InlineData("sfd_flight_level_8000")]
     [InlineData("isis1_sfd_ground")]
     public void No_menu_up_is_no_menu_line(string fixture)
@@ -76,11 +80,30 @@ public class A350StandbyMenuTests
     [InlineData("isis_alt_bug_qnh_inches", "Altitude bug: 300 feet, cyan")]
     [InlineData("isis_meters", "Altitude in meters: -55, green")]
     [InlineData("isis_fix", "FIX, white")]
+    [InlineData("isis_fix_bearing", "Fix: 359 degrees, 59 NM, cyan")]
+    [InlineData("snd_plan_to", "To waypoint: 270 degrees, 217 NM, green")]
+    [InlineData("snd_plan_to", "TO: N2515/E05121, white")]
+    [InlineData("snd_menu_insert_after_plan", "To waypoint: 270 degrees, 217 NM, green")]
     [InlineData("snd_from_and_fix", "FROM: N2515/E05521, green")]
     [InlineData("snd_from_and_fix", "FIX: 59 NM, green")]
     [InlineData("snd_from_and_fix", "Ground speed: 0, green")]
     [InlineData("snd_from_and_fix", "Heading source: IR3, white")]
     public void What_the_menus_set_is_a_row(string fixture, string row) => Assert.Contains(row, Read(fixture));
+
+    // The TO waypoint stands where the menu's line does, the next leg where a choice's options do: neither is a menu.
+    [Fact]
+    public void The_plan_of_the_navigation_display_reads_as_rows()
+    {
+        var lines = Read("snd_plan_three_waypoints").ToList();
+        string[] plan =
+        {
+            "To waypoint: 270 degrees, 217 NM, green", "FROM: N2515/E05521, green", "TO: N2515/E05121, white", "NEXT: N2615/E05521, green",
+            "Next leg: track 074 degrees true, 224 NM, green",
+        };
+        Assert.Equal(plan, lines.Skip(lines.IndexOf(plan[0])).Take(plan.Length));
+        Assert.DoesNotContain(lines, l => l.Contains("TO WPT", StringComparison.Ordinal) || l.StartsWith("NM", StringComparison.Ordinal));
+        Assert.DoesNotContain(Read("snd_plan_to"), l => l.StartsWith("NEXT", StringComparison.Ordinal) || l.StartsWith("Next leg", StringComparison.Ordinal));
+    }
 
     [Fact]
     public void No_altitude_bug_drawn_is_no_row()
@@ -113,7 +136,7 @@ public class A350StandbyMenuTests
     [InlineData("sv-SE")]
     public void The_menus_read_alike_in_a_comma_decimal_culture(string name)
     {
-        var names = new[] { "isis_menu_alt_bug_300", "isis_alt_bug_300", "isis_meters", "snd_entry_confirm", "snd_from_and_fix" };
+        var names = new[] { "isis_menu_alt_bug_300", "isis_alt_bug_300", "isis_meters", "snd_entry_confirm", "snd_from_and_fix", "isis_fix_bearing", "snd_plan_three_waypoints" };
         var expected = names.Select(Read).ToList();
         var culture = CultureInfo.CurrentCulture;
         try
@@ -246,6 +269,17 @@ public class A350StandbyMenuTests
         _atTick = t => { if (t == 2) _drawn[("SND", 0)] = Fixture("snd_menu_insert_wpt"); };
         Press(def, "A350_ISIS_MENU_2");
         Assert.Equal(new[] { "Menu: INSERT WPT" }, _speech.All);
+    }
+
+    // The menu left on a display with a TO waypoint is closed, not a menu line of that waypoint.
+    [Fact]
+    public async Task A_menu_left_on_a_plan_says_menu_closed()
+    {
+        Units("isis_alt_bug_300", "snd_menu_insert_wpt");
+        var def = await Fitted();
+        _atTick = t => { if (t == 2) _drawn[("SND", 0)] = Fixture("snd_plan_three_waypoints"); };
+        Press(def, "A350_ISIS_MENU_2");
+        Assert.Equal(new[] { "Menu closed" }, _speech.All);
     }
 
     // Two keys close together: the first one's line shows first, and the last line is said too.
