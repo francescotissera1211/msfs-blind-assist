@@ -1305,6 +1305,29 @@ public static class A350MfdPage
         on is int i && i >= 0 && i < before.Count && PageTitle(before) == "REQUEST" && PageTitle(now) == "REQUEST" && HasForm(before) && !HasForm(now)
             && !now.Any(l => A350LinePlace.Same(before[i], l)) ? FirstBelowTitle(now) : null;
 
+    /// <summary>How many rows an F-PLN page has room for: the KCCU's wheel moves it by one row a step.</summary>
+    public const int FlightPlanRowsShown = 9;
+
+    /// <summary>The rows an F-PLN page shows, its waypoints, discontinuities and END lines, by their places in <paramref name="lines"/>;
+    /// none on another page or under an open list.</summary>
+    public static IReadOnlyList<int> FlightPlanRows(IReadOnlyList<MfdLine> lines) =>
+        PageTitle(lines)?.Contains("F-PLN", StringComparison.Ordinal) != true || lines.Any(l => l.Kind == "menuitem" || l.Popup) ? Array.Empty<int>()
+            : Enumerable.Range(0, lines.Count).Where(i => lines[i].Kind is "waypoint" or "discontinuity"
+                || lines[i].Kind == "text" && lines[i].Spoken.StartsWith("END OF ", StringComparison.Ordinal)).ToList();
+
+    /// <summary>How many rows of an F-PLN page are still on the next one, at its top: one after a whole page, more at the plan's end. A row
+    /// is known by its name: the top one's airway is not drawn.</summary>
+    public static int RowsKept(IReadOnlyList<string> before, IReadOnlyList<string> now)
+    {
+        static string Name(string row) => row.Split(' ', ',')[0];
+        for (int moved = 1; moved < before.Count; moved++)
+        {
+            int kept = Math.Min(before.Count - moved, now.Count);
+            if (before.Skip(moved).Take(kept).Select(Name).SequenceEqual(now.Take(kept).Select(Name))) return kept;
+        }
+        return 0;
+    }
+
     /// <summary>The form's key that passes a request to the mailbox, where the pilot sends it.</summary>
     public static bool PassesToMailbox(MfdLine line) => line.Kind == "button" && line.Spoken.StartsWith("XFR TO MAILBOX", StringComparison.Ordinal);
 

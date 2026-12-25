@@ -207,6 +207,42 @@ public class A350MfdWindowRunTests
         Assert.Equal(new[] { "Next page", "Next page" }, rig.Speech.All.Where(s => s == "Next page"));
     }
 
+    // Live at Dubai, 2026-12-25: Page Down on the flight plan said "Next page" and brought one more waypoint. Now eight steps of the
+    // wheel, and the selection on the first waypoint not on the page before.
+    [Fact]
+    public async Task On_a_flight_plan_a_page_key_brings_the_next_page()
+    {
+        using var rig = new Rig { Draw = side => A350MfdFixtures.Own("v2_mfd_active_fpln", side) };
+        await rig.Run("RefreshAsync", true);
+        rig.AtWait = _ => { if (rig.Pressed("SCROLL_DOWN") == 8) rig.Draw = side => A350MfdFixtures.Own("v2_mfd_fpln_arrival_rnp", side); };
+        await rig.Run("PageAsync", true);
+        Assert.Equal(8, rig.Pressed("SCROLL_DOWN"));
+        Assert.Equal("Next page", rig.Speech.All.Single(s => s.EndsWith("page", StringComparison.Ordinal)));
+        var lines = A350MfdFixtures.Lines("v2_mfd_fpln_arrival_rnp", 0);
+        string first = lines[A350MfdPage.FlightPlanRows(lines)[0]].Spoken.Split(' ')[0];
+        Assert.StartsWith(first, rig.Window.DisplayList.SelectedItem!.ToString());
+    }
+
+    [Theory]
+    [InlineData(true, "End of list")]
+    [InlineData(false, "Top of list")]
+    public async Task At_the_flight_plans_end_the_page_key_says_so(bool down, string said)
+    {
+        using var rig = new Rig { Draw = side => A350MfdFixtures.Own("v2_mfd_active_fpln", side) };
+        await rig.Run("RefreshAsync", true);
+        await rig.Run("PageAsync", down);
+        Assert.Contains(said, rig.Speech.Interrupts);
+        Assert.DoesNotContain(rig.Speech.All, s => s.EndsWith("page", StringComparison.Ordinal));
+    }
+
+    // The end of the live plan: MANUAL stays from the page before, the discontinuity under it is the first new row, never skipped.
+    [Theory]
+    [InlineData("OXAGO,LUBAK,BAYAN,EGNUG,MISOX,SIDMU,LOVAN,MUXED,MANUAL", "MANUAL,DISCONTINUITY,PASID,HH811,OTHH34L,GOLSI,END,OTHH,DISCONTINUITY", 1)]
+    [InlineData("A,B,C,D,E,F,G,H,END", "D,E,F,G,H,END", 6)]
+    [InlineData("A,B,C", "X,Y,Z", 0)]
+    public void The_rows_kept_from_the_page_before_are_counted(string before, string now, int kept) =>
+        Assert.Equal(kept, A350MfdPage.RowsKept(before.Split(',').Select(n => n + "  T 12, button").ToList(), now.Split(',')));
+
     [Fact]
     public async Task While_another_window_has_the_kccu_nothing_is_pressed_and_the_window_says_whose_it_is()
     {
