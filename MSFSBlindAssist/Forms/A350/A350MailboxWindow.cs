@@ -145,6 +145,10 @@ public sealed class A350MailboxWindow : Form
     /// <summary>What the list says for a mailbox with no message.</summary>
     internal const string Empty = "The mailbox is empty.";
 
+    /// <summary>What it says while the message shown has gone and its two arrows still lead to others (WILCO sent with two status messages
+    /// not closed, OMDB 2026-12-25: a list of keys alone, on none of which the pilot stood).</summary>
+    internal const string NoneShown = "No message shown.";
+
     private static (IReadOnlyList<MfdLine> Lines, IReadOnlyList<string> Shown) PageLinesOf(A350ScreenReading? reading)
     {
         if (reading == null)
@@ -162,6 +166,7 @@ public sealed class A350MailboxWindow : Form
         // With no message it may still draw PRINT and RECALL (v2_sd_door_air): a line of its own says it is empty, over them, so the
         // selection has a line to stand on that presses nothing.
         if (lines.Count > 0 && lines.All(l => l.Spoken is "PRINT button" or "RECALL button")) lines.Insert(0, new MfdLine("text", Empty, -1, -1));
+        else if (lines.Count > 0 && lines.All(l => l.Kind == "button")) lines.Insert(0, new MfdLine("text", NoneShown, -1, -1));
         var shown = lines.Count == 0 ? new List<string> { Empty } : lines.Select(A350Mailbox.Said).ToList();
         if (reading.Said is { } where)
         {
