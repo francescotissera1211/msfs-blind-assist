@@ -258,13 +258,15 @@ public class A350StandbyDisplayTests
         Assert.Contains("Localizer: off scale", Sfd("v2_sfd_flight_loc_off"));
 
     // The SND: its ground speed, heading source, position and the heading read off its rose (labels every 30 degrees at radius 70).
-    [Fact(Skip = "needs a 2.0.0 capture: a livery that fits the standby navigation display")]
+    [Fact]
     public void The_standby_navigation_display_reads_its_heading_position_and_ground_speed()
     {
-        var snd = A350GroundDisplays.ReadSnd(Fixture("v2_snd_flight_plan"));
+        var snd = A350GroundDisplays.ReadSnd(Fixture("v2_snd_ground"));
         Assert.Contains("Ground speed: 0, green", snd);
         Assert.Contains("Heading source: IR3, white", snd);
-        Assert.Contains(snd, l => l.StartsWith("Heading: ", StringComparison.Ordinal));
+        Assert.Contains("Heading: 030, white", snd);
+        Assert.Contains("Position: N25 15.2 E055 21.0, green", snd);
+        Assert.Contains("Position source: GPIR3, white", snd);
         Assert.DoesNotContain(snd, l => l is "27, white" or "0, white");
     }
 }
