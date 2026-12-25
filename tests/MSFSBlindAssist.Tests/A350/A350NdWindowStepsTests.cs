@@ -469,6 +469,25 @@ public class A350NdWindowStepsTests
         await rig.Run("ActivateAsync");
     }
 
+    // A name with no menu of its own (a navaid: OMDB on the arc, 2026-12-25) answered Enter with silence.
+    [Theory]
+    [InlineData(0, "No menu there")]   // none comes
+    [InlineData(1, null)]              // drawn at the first read
+    [InlineData(2, null)]              // drawn after it
+    public async Task Enter_on_a_name_without_a_menu_says_so(int waits, string? said)
+    {
+        using var rig = new Rig();
+        var open = Nd("v2_nd_arc_wpt_menu");
+        int waited = 0;
+        rig.AtWait = () => waited++;
+        rig.Draw = r => r.Clicks.Count > 0 && waits > 0 && waited >= waits ? open : Nd("v2_nd_cpt_arc_20");
+        await rig.Window.RefreshAsync(false);
+        var lines = A350NdPage.Read(Nd("v2_nd_cpt_arc_20"), Arc, Range);
+        int opening = rig.Speech.All.Count;
+        await EnterOn(rig, lines.First(l => l.Kind == "map").Spoken);
+        Assert.Equal(said == null ? Array.Empty<string>() : new[] { said }, rig.Speech.All.Skip(opening).ToArray());
+    }
+
     // A point's menu goes with a click beside it, and on the airport map that same click opens the map's own menu there, which the next
     // one closes (the module's ND::DrawNDInstance and OANSDisplayRenderer::handleContextMenuClick, 2.0.0).
     [Fact]
