@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 namespace MSFSBlindAssist.Aircraft.A350.Display;
 
 /// <summary>
@@ -21,6 +22,18 @@ public static class A350GroundDisplays
         cells.Where(c => !used.Contains(c)).GroupBy(c => (int)MathF.Floor(c.Y / 12 + 0.5f)).OrderBy(g => g.Key).Select(g => Speak(g));
 
     private static bool Number(DrawnCell c) => IsNumber(c.Text);
+
+    /// <summary>The ND's chronometer in words: "21 seconds", "28 minutes 23 seconds", and past the hour, when the aircraft draws hours and
+    /// minutes with an H (01H 30', 2026-12-25), "1 hour 30 minutes". Null when it is not drawn whole.</summary>
+    private static string? ChronoWords(IReadOnlyList<DrawnCell> drawn)
+    {
+        var figures = Regex.Matches(string.Join(" ", drawn.Select(c => c.Text)), @"\d+");
+        if (figures.Count != 2 || !int.TryParse(figures[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int first)
+            || !int.TryParse(figures[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int second)) return null;
+        static string Of(int n, string unit) => $"{n} {unit}{(n == 1 ? "" : "s")}";
+        return drawn.Any(c => c.Text.Contains('H')) ? $"{Of(first, "hour")} {Of(second, "minute")}"
+            : first > 0 ? $"{Of(first, "minute")} {Of(second, "second")}" : Of(second, "second");
+    }
 
     private static bool IsNumber(string text) => text.Length > 0 && text.All(ch => char.IsDigit(ch) || ch == '.');
 
@@ -188,7 +201,13 @@ public static class A350GroundDisplays
         // The procedure at the top (x 270: the SID on the stand, live 2026-10-30) and the chronometer
         // at the bottom left (x 57 and 114: minutes and seconds, hours and minutes past the hour).
         Field("Procedure", c => Fixed(c) && c.X is >= 200 and < 420 && Math.Abs(c.Y - 35) <= 8);
-        Field("Chrono", c => c.Colour == "green" && c.X is >= 40 and < 130 && Math.Abs(c.Y - 660) <= 8 && Number(c));
+        var chrono = cells.Where(c => !used.Contains(c) && c.Colour == "green" && c.X is >= 40 and < 130 && Math.Abs(c.Y - 660) <= 10
+            && c.Text.All(ch => char.IsDigit(ch) || ch is 'H' or ' ')).OrderBy(c => c.X).ToList();
+        if (ChronoWords(chrono) is { } time)
+        {
+            used.UnionWith(chrono);
+            o.Add($"Chrono: {time}, green");
+        }
         Field("Radar mode", c => A350NdMap.IsRadarMode(c.Text));
         // TERR's two figures under its name (v2_nd_cpt_arc_20_terr: "3" amber at 766,648 over "0" grey at 766,673): the terrain's
         // highest and lowest elevation, each in its colour, as drawn. In an alert the name is "TERRAIN", amber, at the same place

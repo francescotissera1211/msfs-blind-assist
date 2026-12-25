@@ -347,6 +347,7 @@ public class A350MfdPageTests
     {
         // Under the open CLASS list its name is covered, and it is not the tab's either.
         Assert.DoesNotContain(Spoken("v2_mfd_data_new_navaid_class_list"), l => l.StartsWith("PILOT STORED NAVAIDS:", StringComparison.Ordinal));
+        Assert.Contains(Spoken("v2_mfd_vert_rev_spd"), l => l.StartsWith("SPD: ", StringComparison.Ordinal));
         var spoken = Spoken("v2_mfd_data_new_navaid");
         int at = spoken.IndexOf("LAT: none, cyan");
         Assert.True(at >= 0, string.Join(" | ", spoken));
