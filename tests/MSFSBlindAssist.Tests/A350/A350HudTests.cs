@@ -177,7 +177,7 @@ public class A350HudTests
         Assert.Contains($"FMA vertical: {vertical}, green", lines);
         Assert.Contains($"FMA lateral: {lateral}, green", lines);
         Assert.Equal(approach == null ? null : $"FMA approach: {approach}, green", lines.FirstOrDefault(l => l.StartsWith("FMA approach: ", StringComparison.Ordinal)));
-        Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
+        Assert.Contains("FMA engagement: AP1; 1 FD 2; A/THR, green", lines);
     }
 
     // The selected heading is drawn at the glass's edge and turns with the horizon: at 109 it stood in the selected altitude ("3000 250"), at

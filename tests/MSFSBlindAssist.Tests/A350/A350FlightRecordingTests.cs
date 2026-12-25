@@ -25,7 +25,7 @@ public class A350FlightRecordingTests
     [Theory]
     [InlineData("v2_unit_center_upper_ground1_047", "CABIN: READY, cyan", "TO CONFIG: TEST, cyan", "N/W STEER DISC, amber", "Engine 1 start valve: closed, green")]
     [InlineData("v2_unit_center_upper_flight1_002", "CABIN: READY, green", "TO CONFIG NORMAL, green", "WXR/PWS ON, green", "Pitch trim: 4.6 UP, green")]
-    [InlineData("v2_unit_center_upper_flight1_006", "T.O INHIBIT, magenta", "CABIN READY, green", "Left elevator: deflected, green")]
+    [InlineData("v2_unit_center_upper_flight1_006", "T.O INHIBIT, magenta", "CABIN READY, green", "Left elevator: down 10 percent, green")]
     [InlineData("v2_unit_center_upper_flight1_073", "LDG GEAR DOWN, green", "FLAPS: LDG, green", "GND SPLR: ARM, green", "Pack 1 inlet: flow, green")]
     [InlineData("v2_unit_center_upper_flight1_081", "REV, green", "LDG INHIBIT, magenta", "Brake 6 temperature: 40 °C, green")]
     [InlineData("v2_unit_center_upper_flight1_084", "COMPANY MSG, amber", "AUTO BRK OFF, green")]
@@ -41,8 +41,8 @@ public class A350FlightRecordingTests
     public void The_warnings_and_the_system_pages_read(string fixture, params string[] lines) => Reads(fixture, lines);
 
     [Theory]
-    [InlineData("v2_isis1_powerup1_001", "ATT, black", "SPD ALT, black", "INIT, red")]
-    [InlineData("v2_sfd_powerup1_001", "ATT, black", "SPD ALT, black", "INIT, red")]
+    [InlineData("v2_isis1_powerup1_001", "ATT flag, red", "SPD flag, red", "ALT flag, red", "INIT 90 s, red")]
+    [InlineData("v2_sfd_powerup1_001", "ATT flag, red", "SPD flag, red", "ALT flag, red", "INIT 90 s, red")]
     [InlineData("v2_snd_powerup1_001", "INIT s, red")]
     [InlineData("v2_isis1_flight1_008", "Speed: 218 knots", "Altitude: 22233 feet", "Pitch: 7.5 degrees up", "Baro: 1019, cyan", "Heading source: IR3, white")]
     [InlineData("v2_sfd_flight1_008", "Speed: 218 knots", "Altitude: 22233 feet", "Pitch: 7.5 degrees up", "Baro: 1019, cyan", "Heading source: IR3, white")]
