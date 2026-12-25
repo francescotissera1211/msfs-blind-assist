@@ -312,6 +312,8 @@ title.
   - A page with one page key a way is turned by that key (`PagingKey`, `PageByKeyAsync`): on D-ATIS/RECEIVED the wheel does nothing,
     and "Next page" was said over New York's unmoved page 1 of 2. At an end the aircraft leaves the page as it is ("End of list").
     That page's "PGE" and "1/2" are one text over a key with no words, which does nothing: it is not listed.
+  - A menu that names no opener (a waypoint's revisions, F-PLN INFO's list) puts the pilot back on the line it was opened from
+    (`MenuFrom`, `MenuLeft`): CPNY F-PLN REPORT closes the list and changes nothing else, and the selection stood on a waypoint.
   - A display reading that failed is made once more before a press is refused (`A350DisplayClicker.ReadForPressAsync`).
   - A key whose words other keys of the page share (D-ATIS's three SEND REQUEST) is followed by its place, not its words
     (`A350MfdPage.OneOfSeveral`): OTHH's ATIS in, the selection stood on OEDF's SEND REQUEST (live 2026-12-25). A form a key's

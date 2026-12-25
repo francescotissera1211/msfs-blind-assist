@@ -642,13 +642,28 @@ public class A350MailboxTests
         }
     }
 
-    [Fact(Skip = NeedsCapture + "an ATC clearance uplink in the mailbox (WILCO, STANDBY, UNABLE)")]
+    [Fact]
     public void A_clearance_offers_wilco_standby_and_unable_and_no_send()
     {
+        var lines = Spoken("v2_mailbox_uplink_open");
+        Assert.Equal("1043Z FROM OMDB, green", lines[0]);
+        Assert.Contains("OPEN, cyan", lines);
+        Assert.All(new[] { "WILCO button", "STANDBY button", "UNABLE button" }, key => Assert.Contains(key, lines));
+        Assert.DoesNotContain("SEND button", lines);
     }
 
-    [Fact(Skip = NeedsCapture + "an ATC clearance uplink with WILCO picked, not sent")]
+    // OMDB's departure clearance, WILCO picked: it stands on cyan until SEND, then on green while it goes.
+    [Fact]
     public void A_picked_answer_shows_on_cyan_until_send()
     {
+        var ready = Spoken("v2_mailbox_wilco_ready");
+        Assert.Contains("WILCO, on cyan", ready);
+        Assert.Contains("SEND button", ready);
+        Assert.Contains("UNABLE button", ready);
+        Assert.DoesNotContain("WILCO button", ready);
+        var sending = Spoken("v2_mailbox_wilco_sending");
+        Assert.Contains("WILCO, on green", sending);
+        Assert.Contains("SENDING, white", sending);
+        Assert.DoesNotContain("SEND button", sending);
     }
 }
