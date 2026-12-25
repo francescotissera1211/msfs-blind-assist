@@ -932,6 +932,14 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             UpdateFrequency = UpdateFrequency.OnRequest,
         };
 
+        vars[KccuKeyVar] = new SimVarDefinition
+        {
+            Name = KccuKeyVar,
+            DisplayName = "KCCU key state",
+            Type = SimVarType.LVar,
+            UpdateFrequency = UpdateFrequency.OnRequest,
+        };
+
         SetPanelLabels(vars);
 
         Log.Info("A350", $"Built {vars.Count} variables, {_rows.Count} panel rows.");

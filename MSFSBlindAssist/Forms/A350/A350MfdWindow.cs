@@ -764,13 +764,16 @@ public sealed class A350MfdWindow : Form
                 PressKey("CLR");
                 break;
             case MfdClearAction.ClearField:
+            case MfdClearAction.ClearNote:
                 if (_linesSide != Side)
                 {
                     _announcer.AnnounceImmediate("The list was the other side's MFD; reading this side's now");
                     await RefreshAsync(false);
                     return;
                 }
-                switch (await _input.ClearAsync(Side, selected!.ClickX, selected.ClickY))
+                switch (action == MfdClearAction.ClearNote
+                    ? await _input.ClearNoteAsync(Side, selected!.ClickX, selected.ClickY, A350MfdClear.NoteOf(selected)!.Length)
+                    : await _input.ClearAsync(Side, selected!.ClickX, selected.ClickY))
                 {
                     case MfdAction.Busy:
                         return;

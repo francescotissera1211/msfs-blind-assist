@@ -70,10 +70,10 @@ public class A350SdFuelPageTests
         Assert.Empty(unread.Seen);
     }
 
-    // v2_sd_fuel_eng2_only's texts are the FUEL page's, but its shapes are none of the FUEL page's places (another draw's shapes, 270 px
-    // lower and of other kinds): no symbol is said from it, never a wrong one; its values read as usual.
+    // v2_sd_fuel_eng2_only's shapes were recorded 272 px below their place and 9 px left of it: put back (A350ShapesPlace, [A350-58]), its
+    // valves and pumps read as in every other capture.
     [Fact]
-    public void A_capture_whose_shapes_are_another_draws_says_no_symbol()
+    public void A_capture_whose_shapes_were_moved_reads_whole()
     {
         Assert.Equal(new[]
         {
@@ -83,7 +83,8 @@ public class A350SdFuelPageTests
             "Left tank: 3240 KG, green", "Center tank: 0 KG, green", "Right tank: 3420 KG, green",
             "Left tank temperature: 4 °C, green", "Right tank temperature: 4 °C, green",
             "All engines fuel flow: 10 KG/MIN, green",
-        }, Fuel("fuel_eng2_only"));
+            "Engine 1 LP valve: closed, amber", "Engine 2 LP valve: open, green", "Crossfeed A valve: closed, green",
+        }, Fuel("fuel_eng2_only").Take(15));
     }
 
     // No FUEL fixture draws a decimal: the lines are the same whatever the culture.
