@@ -407,7 +407,7 @@ public class A350PfdTests
         Assert.Single(lines, l => l.StartsWith("Selected speed", StringComparison.Ordinal) || l.StartsWith("Speed target", StringComparison.Ordinal));
     }
 
-    [Theory(Skip = "needs a 2.0.0 capture: in flight with the managed speed target (magenta) on the speed tape")]
+    [Theory(Skip = "needs: the managed speed target read (a magenta triangle on the tape, drawn in the recording v2_unit_inner_left_flight1_124 of 2026-12-24)")]
     [InlineData("v2_pfd_cpt_climb_bi614", 300, "Speed target: 300, magenta")]
     [InlineData("v2_pfd_cpt_ls_downwind_omdb", 210, "Speed target: 210, magenta")]
     public void The_managed_speed_target_reads_its_whole_knot_off_the_tape(string fixture, int target, string line) =>
@@ -781,7 +781,7 @@ public class A350PfdTests
     // pole at its lower end (340 kt clean at 335 kt), VLS's amber strip, V alpha prot's amber barber pole and V alpha max's red strip at
     // their upper ends (flaps 3 on the approach; clean at 150 kt just after the in-air start). A strip parked outside the tape's window
     // is off the scale: VMAX on the approach (VFE 3 about 54 kt above), VLS and the alphas in the cruise.
-    [Theory(Skip = "needs: the amber VLS strip read (drawn on v2_pfd_cpt_flight_flaps_3 and flaps_full; no VLS truth was recorded) and a capture near VMAX")]
+    [Theory(Skip = "needs: the amber VLS strip read (drawn on v2_pfd_cpt_flight_flaps_3 and flaps_full; no VLS truth was recorded) and the red VMAX strip (drawn on v2_pfd_cpt_doh_loc_flaps_2)")]
     [InlineData("v2_pfd_cpt_approach_vls", new[] { "VLS: 119, amber", "V alpha prot: 102, amber", "V alpha max: 93, red" })]
     [InlineData("v2_pfd_cpt_slow_alpha", new[] { "VLS: 143, amber", "V alpha prot: 125, amber", "V alpha max: 116, red" })]
     [InlineData("v2_pfd_cpt_cruise_vmax", new[] { "VMAX: 340, red" })]
@@ -838,7 +838,7 @@ public class A350PfdTests
     }
 
     // With the LS block shown the course's value is drawn beside the pin as well (read as "LS course: 040"): said once.
-    [Fact(Skip = "needs a 2.0.0 capture: with the LS block shown and the LS course pin on the heading scale at 040 (the course's value drawn beside the pin)")]
+    [Fact(Skip = "needs: the LS course pin read on the heading scale (a magenta stroke, drawn on v2_pfd_cpt_doh_loc_flaps_2)")]
     public void The_ls_course_is_said_once_when_its_value_is_drawn()
     {
         var lines = PfdOf(Fixture("v2_pfd_cpt_slow_alpha"), 0);
@@ -848,7 +848,7 @@ public class A350PfdTests
     // Plan 24: the flight director's bars are plain green fills, the roll bar upright through x 359 and the pitch bar across y 382 when
     // centred; a bar off its centre is the command (8.61 px a degree of pitch, the ladder's). The emergency descent's pitch bar 11 px low;
     // LOC capture's roll bar 12 px left; level at 10,000 ft both centred.
-    [Theory(Skip = "needs a 2.0.0 capture: in flight with the flight directors on: level at 10,000 ft (centred), in the emergency descent (pitch bar low) and at LOC capture (roll bar left)")]
+    [Theory(Skip = "needs: the flight director's bars read (green fills: roll left on v2_pfd_cpt_doh_climb_fl160, centred on v2_pfd_cpt_doh_loc_flaps_2)")]
     [InlineData("v2_pfd_cpt_emer_des_fd", "Flight director: pitch 1.3 degrees down, green")]
     [InlineData("v2_pfd_cpt_loc_capture_fd", "Flight director: roll left, green")]
     [InlineData("v2_pfd_cpt_level_fd", "Flight director: centred, green")]
@@ -856,7 +856,7 @@ public class A350PfdTests
         Assert.Contains(fd, PfdOf(Fixture(fixture), 0));
 
     // The slip index, the trapezoid under the roll pointer, both turned with the bank: found however turned, its offset across the pointer.
-    [Theory(Skip = "needs a 2.0.0 capture: in flight level, and in a turn, with the slip index under the roll pointer (Slip index)")]
+    [Theory(Skip = "needs: the slip index read (a yellow stroke under the roll pointer, drawn on v2_pfd_cpt_doh_climb_fl160)")]
     [InlineData("v2_pfd_cpt_level_fd")]
     [InlineData("v2_pfd_cpt_turn_slip")]
     public void It_reads_the_slip_index_level_and_in_a_turn(string fixture) =>

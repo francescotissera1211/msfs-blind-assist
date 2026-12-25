@@ -223,9 +223,11 @@ public class A350HudTests
         Assert.Contains(bank, lines);
     }
 
-    [Fact(Skip = Flight + " beside the sim's own pitch")]
+    // The PFD of the same moment (6406 ft, 259 kt, heading 155) has 2.4 down. The ladder gives it: 64 px a degree, the -5 label's own y
+    // 743.7 at the PFD's zero (eight moments of the flight to OTHH agree within 0.1).
+    [Fact(Skip = "reads wrongly on 2.0.0: the HUD's pitch is drawn and not said")]
     public void It_reads_its_pitch_in_flight() =>
-        Assert.Contains("Pitch: 2.3 degrees up", Read("v2_hud_cpt_flight_level"));
+        Assert.Contains("Pitch: 2.4 degrees down", Read("v2_hud_cpt_flight1_095"));
 
     [Fact(Skip = Flight + ", on the take-off run")]
     public void It_reads_v1_on_the_takeoff_run() =>
