@@ -228,7 +228,8 @@ public static class A350GroundDisplays
         }
         // A bearing pointer's block at the map's bottom corner (VOR 1's at the left, v2_nd_cpt_arc_20_vor1_pointer): its name, its
         // frequency under it, the distance under that ("---" green, "NM" cyan). One line, under the name the ND draws.
-        foreach (var pointer in cells.Where(c => !used.Contains(c) && c.Colour == "white" && A350NdMap.IsPointerName(c.Text, c.Y)).ToList())
+        // An ADF's is green, and has no distance.
+        foreach (var pointer in cells.Where(c => !used.Contains(c) && A350NdMap.IsPointerName(c.Text, c.Y, c.Colour)).ToList())
         {
             var block = cells.Where(c => !used.Contains(c) && c != pointer && A350NdMap.InPointerBlock(pointer.X, pointer.Y, c.X, c.Y))
                 .OrderBy(c => c.Y).ThenBy(c => c.X).ToList();
@@ -270,6 +271,7 @@ public static class A350GroundDisplays
             o.Add($"Receiver: {string.Join(", ", said)}, {value.Concat(course).Concat(ident).FirstOrDefault()?.Colour ?? courseName.Colour}");
             // The bar belongs to the course pointer, which stands only with a course ("---" draws none).
             if (receiver != null && course.Any(c => c.Text.Any(char.IsDigit)) && beams?.BarLine(receiver.Text) is { } bar) o.Add(bar);
+            if (receiver != null && A350PfdDeviation.IsLsReceiver(receiver.Text) && A350PfdDeviation.NdGlideslope(capture) is { } glideslope) o.Add(glideslope);
         }
         // The TO waypoint block, top right (1.2.8's climb: the name "BI614" white at 654,36, the track to it "296" green at 759,36, the
         // distance a line under, "6." and a smaller "2" green then "NM" cyan at 732 to 751,69, the ETA "07:20" green at 780,100). One line,

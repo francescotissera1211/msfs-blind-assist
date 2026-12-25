@@ -1,7 +1,9 @@
 # iniBuilds A350 (version 2.0.0)
 
 MSFSBA reads and operates the iniBuilds A350-900, A350-900 ULR and A350-1000, version 2.0.0 and later; version 1.2.8 and
-older are refused. What the displays show comes from the A350's display component (below), which only reads ([A350-1]); the
+older are refused. What the displays show comes from the A350's display component (below), which only reads ([A350-1]); what
+a display draws as one shape and no text, the ND's course bars and bearing pointers, comes from the simulator's values the aircraft
+draws it from (`A350NdBeams`); the
 cockpit is operated through the aircraft's own input events, clicks and KCCU keys.
 
 This document describes 2.0.0 as the code at the time of writing does it and as it was measured. The rules are the
@@ -607,6 +609,8 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
 - **E/WD and SD**: the generator and door symbols.
+- **ND**: the localizer's bar between its center and full scale (one dot a degree, as on the PFD) and beyond 90 degrees; a VOR's
+  pointer far from the station.
 - **HUD**: read in flight in a turn, the cruise, the descent and the approach until the localizer's capture (2026-12-24);
   not yet at the take-off, nor from LAND to ROLL OUT.
 - **TCAS** resolution advisories; the automatic emergency descent.

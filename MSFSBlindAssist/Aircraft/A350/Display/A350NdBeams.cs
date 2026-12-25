@@ -1,6 +1,18 @@
 using System.Globalization;
+using MSFSBlindAssist.Navigation;
 
 namespace MSFSBlindAssist.Aircraft.A350.Display;
+
+/// <summary>The stations both ADFs are tuned to, null for one that is tuned to none.</summary>
+public sealed record A350AdfStations((double Lat, double Lon)? One, (double Lat, double Lon)? Two)
+{
+    /// <summary>As the simulator gives them: 0, 0 is no station.</summary>
+    public static A350AdfStations Of(double lat1, double lon1, double lat2, double lon2)
+    {
+        static (double, double)? At(double lat, double lon) => lat == 0 && lon == 0 ? null : (lat, lon);
+        return new(At(lat1, lon1), At(lat2, lon2));
+    }
+}
 
 /// <summary>
 /// Where the ND's VOR and localizer bars and its bearing pointers stand. The ND draws the course pointer with its bar as one path, and a
@@ -10,55 +22,71 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 /// to the right as seen along the course, course 170 (-1.82) to the left, course 120 (+48) at the outer dot on the right, course 350
 /// (+178.18, away from the station) to the right again. So a VOR's dot is 5 degrees, and beyond 90 degrees the error counts from the other
 /// end of the course. The arrow on the bar points along the course in every one of them, toward the station or away from it: it is no TO or
-/// FROM. With ADV tuned, which was not received, the pointer had no bar and there was no needle. The first officer's ND shows VOR 2.</para>
-/// <para>The localizer's dot is one degree, as measured on the PFD (<see cref="A350PfdDeviation"/>).</para>
+/// FROM. With ADV tuned, which was not received, the pointer had no bar and there was no needle. The first officer's ND shows VOR 2. A
+/// localizer tuned as VOR 1 (110.90) drew needle and bar like a VOR.</para>
+/// <para>An ADF's needle: LEN (82 NM) and ABM (42 NM) drew it 51 and 57 degrees left of the nose, the beacons' true places, while the
+/// simulator gave ADF SIGNAL 0 and ADF RADIAL 90 for both. The aircraft draws it from the station's position (ADF LATLONALT).</para>
+/// <para>The localizer's dot is one degree, as measured on the PFD; on the ND's own scale only the full deflection and its side are
+/// proven. The bar is said as the PFD says it (<see cref="A350PfdDeviation"/>), where the aircraft is: "right" for the bar's place would
+/// name the opposite side to the PFD's words, and turn over once the aircraft flies against the course.</para>
 /// </summary>
-/// <param name="VorErrors">VOR 1's and VOR 2's course error in degrees (NAV RADIAL ERROR: positive with the course to the right).</param>
-/// <param name="VorBearings">The magnetic bearing to VOR 1 and VOR 2.</param>
-/// <param name="LocalizerError">The localizer's error in degrees, positive with the beam to the right.</param>
-public sealed record A350NdBeams((double? One, double? Two) VorErrors, (double? One, double? Two) VorBearings, double? LocalizerError)
+public sealed class A350NdBeams
 {
     private const double VorDegreesPerDot = 5, LocalizerDegreesPerDot = 1, OuterDot = 2;
 
     /// <summary>The radio the LS is tuned on, whichever ILS an ND names.</summary>
     private const int LsRadio = 3;
 
+    /// <summary>The bearing each pointer's head stands at on the compass, by its name on the ND.</summary>
+    private readonly Dictionary<string, double> _pointers = new(StringComparer.Ordinal);
+
+    /// <summary>How many degrees the course lies to the right of the aircraft, by the receiver's name on the ND.</summary>
+    private readonly Dictionary<string, double> _vorErrors = new(StringComparer.Ordinal);
+
+    private readonly double? _localizerError;
+
     /// <summary>The beams as the streamed values have them (<see cref="A350AVars"/>); <paramref name="cached"/> reads one by its key.</summary>
-    public static A350NdBeams From(Func<string, double?> cached)
+    public A350NdBeams(Func<string, double?> cached, A350AdfStations? adf = null)
     {
         double? Received(int nav, string has, string name) =>
             cached(A350AVars.KeyOf(has, nav)) is >= 0.5 ? cached(A350AVars.KeyOf(name, nav)) : null;
-        double? Bearing(int nav) => Received(nav, "NAV HAS NAV", "NAV RADIAL") is double radial ? radial + 180 : null;
-        double? Error(int nav) => Received(nav, "NAV HAS NAV", "NAV RADIAL ERROR");
-        return new((Error(1), Error(2)), (Bearing(1), Bearing(2)), Received(LsRadio, "NAV HAS LOCALIZER", "NAV RADIAL ERROR"));
+        double? heading = cached(A350AVars.KeyOf(A350AVars.MagneticHeading, 0));
+        foreach (int nav in new[] { 1, 2 })
+        {
+            if (Received(nav, "NAV HAS NAV", "NAV RADIAL ERROR") is double error) _vorErrors["VOR" + nav] = error;
+            if (heading is double h && Received(nav, "NAV HAS NAV", A350AVars.RelativeBearing) is double relative) _pointers["VOR" + nav] = h + relative;
+        }
+        _localizerError = Received(LsRadio, "NAV HAS LOCALIZER", "NAV RADIAL ERROR");
+        if (cached(A350AVars.KeyOf("PLANE LATITUDE", 0)) is double lat && cached(A350AVars.KeyOf("PLANE LONGITUDE", 0)) is double lon
+            && cached(A350AVars.KeyOf(A350AVars.MagneticVariation, 0)) is double variation)
+        {
+            if (adf?.One is { } one) _pointers["ADF1"] = NavigationCalculator.CalculateBearing(lat, lon, one.Lat, one.Lon) - variation;
+            if (adf?.Two is { } two) _pointers["ADF2"] = NavigationCalculator.CalculateBearing(lat, lon, two.Lat, two.Lon) - variation;
+        }
     }
 
-    /// <summary>"Deviation bar: 0.6 dots right, cyan" for the receiver an ND names ("VOR1", "ILS2"), as seen along the course; null where
-    /// it draws no bar.</summary>
-    public string? BarLine(string receiver) => receiver switch
+    /// <summary>Where the aircraft is from the course of the receiver an ND names: "0.6 dots left of course" for "VOR1", "On the localizer"
+    /// for "ILS2"; null where it draws no bar.</summary>
+    public string? BarLine(string receiver)
     {
-        "VOR1" => Vor(VorErrors.One),
-        "VOR2" => Vor(VorErrors.Two),
-        _ when receiver.StartsWith("ILS", StringComparison.Ordinal) || receiver.StartsWith("LOC", StringComparison.Ordinal) =>
-            LocalizerError is double e ? $"Localizer bar: {Place(e / LocalizerDegreesPerDot)}, magenta" : null,
-        _ => null,
-    };
+        if (A350PfdDeviation.IsLsReceiver(receiver))
+            return _localizerError is double e ? Line(e / LocalizerDegreesPerDot, "localizer", "On the localizer") : null;
+        return _vorErrors.TryGetValue(receiver, out double error) ? Line(FromNearerEnd(error) / VorDegreesPerDot, "course", "On course") : null;
+    }
 
-    /// <summary>"pointer at 168 on the compass" for a bearing pointer ("VOR1"); null where it draws none.</summary>
-    public string? PointerWords(string name) => (name switch { "VOR1" => VorBearings.One, "VOR2" => VorBearings.Two, _ => null }) is double b
-        ? string.Create(CultureInfo.InvariantCulture, $"pointer at {Compass(b):000} on the compass") : null;
-
-    private static string? Vor(double? error) => error is double e ? $"Deviation bar: {Place(FromNearerEnd(e) / VorDegreesPerDot)}, cyan" : null;
+    /// <summary>"pointer at 168 on the compass" for a bearing pointer ("VOR1", "ADF2"); null where it draws none.</summary>
+    public string? PointerWords(string name) => _pointers.TryGetValue(name, out double bearing)
+        ? string.Create(CultureInfo.InvariantCulture, $"pointer at {Compass(bearing):000} on the compass") : null;
 
     /// <summary>A course error counted from the end of the course the aircraft is on: 178 is 2 on the same side.</summary>
     private static double FromNearerEnd(double error) => Math.Abs(error) <= 90 ? error : Math.CopySign(180 - Math.Abs(error), error);
 
-    private static string Place(double dots)
+    private static string Line(double dots, string of, string on)
     {
-        string side = dots > 0 ? "right" : "left";
-        if (Math.Abs(dots) >= OuterDot) return "at full scale, " + side;
-        double shown = Math.Round(Math.Abs(dots), 1, MidpointRounding.AwayFromZero);
-        return shown == 0 ? "centered" : string.Create(CultureInfo.InvariantCulture, $"{shown:0.0} dots {side}");
+        // The bar right of the aircraft: the aircraft is left of it.
+        string side = $"{(dots > 0 ? "left" : "right")} of {of}";
+        return Math.Abs(dots) >= OuterDot ? "More than 2 dots " + side
+            : Math.Abs(dots) < 0.05 ? on : string.Create(CultureInfo.InvariantCulture, $"{Math.Abs(dots):0.0} dots {side}");
     }
 
     /// <summary>Whole degrees, north as 360, as the course beside it is written.</summary>
