@@ -691,10 +691,27 @@ public sealed class A350MfdWindow : Form
             await AfterActionAsync();
             if (IsDisposed || Side != side) return;
             if (_linesSide != side || A350MfdPage.SteppedTo(before, _lines) is not { } now) continue;
-            _announcer.AnnounceImmediate(string.Join(", ", now.Select(l => A350MfdWording.Speak(l.Kind, l.Spoken))));
+            _announcer.Announce(string.Join(", ", now.Select(l => A350MfdWording.Speak(l.Kind, l.Spoken))));
             return;
         }
-        _announcer.AnnounceImmediate(NoStepSaid);
+        _announcer.Announce(NoStepSaid);
+    }
+
+    /// <summary>After a field was cleared: what it reads as now, said once the page shows it; three reads that show it as it was say so.
+    /// Said after an FMS message the clear brought up, never over it.</summary>
+    private async Task SayClearedAsync(int side, MfdLine field)
+    {
+        for (int read = 0; read < 3; read++)
+        {
+            await AfterActionAsync();
+            if (IsDisposed || Side != side) return;
+            if (_linesSide != side) continue;
+            var now = _lines.FirstOrDefault(l => l.Kind == field.Kind && Math.Abs(l.ClickX - field.ClickX) <= 2 && Math.Abs(l.ClickY - field.ClickY) <= 2);
+            if (A350MfdClear.Said(field, now) is not { } said) continue;
+            _announcer.Announce(said);
+            return;
+        }
+        _announcer.Announce(A350MfdClear.NotCleared(field));
     }
 
     /// <summary>What a pick says when it pressed nothing: the list could not be read, or no longer shows the entry.</summary>
@@ -757,7 +774,7 @@ public sealed class A350MfdWindow : Form
     }
 
     /// <summary>Backspace and Delete on the list, as the A380's MFD window has them (<see cref="A350MfdClear.Decide"/>): the box's text,
-    /// then the FMS message (the KCCU's CLR), then the selected field (a click, the word CLR typed, ENTER); Delete the selected field alone.</summary>
+    /// then the FMS message (the KCCU's CLR), then the selected field (a click, a BACKSPACE, ESC); Delete the selected field alone.</summary>
     private async Task ClearKeyAsync(bool delete)
     {
         int i = _list.SelectedIndex;
@@ -800,8 +817,8 @@ public sealed class A350MfdWindow : Form
                         _announcer.AnnounceImmediate(RefusalSaid(refused));
                         return;
                 }
-                _ = AfterActionAsync();
-                break;
+                await SayClearedAsync(Side, selected);
+                return;
             case MfdClearAction.Nothing:
                 return;
         }
