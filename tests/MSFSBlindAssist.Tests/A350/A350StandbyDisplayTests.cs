@@ -215,18 +215,24 @@ public class A350StandbyDisplayTests
     }
 
     // The SFD's LS block (the source over the frequency, magenta) and its LS deviations, two small magenta fills parked at full scale.
-    [Fact(Skip = "needs a 2.0.0 capture: the standby flight display on an ILS approach (LS block and deviations shown)")]
+    // On the final to OTHH 34L (2026-12-25).
+    [Fact]
     public void The_standby_flight_display_reads_its_ls_block_and_deviations()
     {
-        var sfd = Sfd("v2_sfd_flight_approach_ls");
-        Assert.Contains("LS: ILS, 109.90, magenta", sfd);
-        Assert.Contains("Localizer: on the localizer", sfd);
-        Assert.Contains("Glideslope: on the glideslope", sfd);
+        var sfd = Sfd("v2_isis_ils_final");
+        Assert.Contains("LS: ILS, 111.90, magenta", sfd);
+        Assert.Contains("Localizer: 0.2 dots left of localizer", sfd);
+        Assert.Contains("Glideslope: 0.1 dots below glideslope", sfd);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the standby flight display with the localizer parked off scale")]
-    public void A_parked_standby_deviation_is_off_scale() =>
-        Assert.Contains("Localizer: off scale", Sfd("v2_sfd_flight_loc_off"));
+    // The marker parked at the scale's left end, before the turn onto the final: the localizer lies to the left, and its side is said.
+    [Fact]
+    public void A_parked_standby_deviation_says_its_side()
+    {
+        var sfd = Sfd("v2_isis_ils_loc_off_scale");
+        Assert.Contains("Localizer: more than 2 dots right of localizer", sfd);
+        Assert.Contains("Glideslope: 0.8 dots above glideslope", sfd);
+    }
 
     // The SND: its ground speed, heading source, position and the heading read off its rose (labels every 30 degrees at radius 70).
     [Fact(Skip = "needs a 2.0.0 capture: a livery that fits the standby navigation display")]
