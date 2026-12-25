@@ -384,6 +384,25 @@ public class A350NdPageTests
     }
 
     // On the arc the draw holds the open menu twice, at one place (OMDB, 2026-12-25).
+    // One click at OMDB B1 opened the map's menu and, over it, the menu of OMDB30R (2026-12-25): read as one, DELETE had no name, and
+    // the middle of its row lies on ADD CROSS too.
+    [Fact]
+    public void Two_menus_over_each_other_read_one_after_the_other_and_no_press_falls_on_both()
+    {
+        var nd = Nd("v2_nd_two_menus");
+        var lines = A350NdPage.WithClose(A350NdPage.Read(nd));
+        Assert.Equal(new[]
+        {
+            "Menu of OMDB30R, green", "FROM P.POS DIR TO *", "INSERT NEXT WPT", "DELETE *", "DATA",
+            "Menu of the map", "SET LDG RWY, grey", "DECLUTTER RWY, grey", "ADD CROSS", "ADD FLAG", "MAP DATA", "ERASE ALL CROSSES, grey",
+            "ERASE ALL FLAGS, grey", "CENTER ON ACFT, grey", "Close menu", "MAP DATA tab, selected",
+        }, lines.Take(16).Select(l => l.Spoken));
+        var boxes = nd.Elements.Where(e => e.Class == "DropdownButtonUI").ToList();
+        Assert.All(lines.Where(l => l.Kind == "menu"), l =>
+            Assert.Single(boxes, b => l.ClickX > b.X && l.ClickX < b.X + b.RectW && l.ClickY > b.Y && l.ClickY < b.Y + b.RectH));
+        Assert.Equal(0, A350NdPage.SelectionFor(A350NdPage.Read(Nd("v2_nd_cross_flag")), lines));
+    }
+
     [Fact]
     public void A_menu_drawn_twice_reads_once()
     {
@@ -1064,7 +1083,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(129, withNd);  // 124 before the five of the ND's menus at OMDB B1, 2026-12-25 (v2_nd_*_menu, v2_nd_arc_wpt_menu, v2_nd_cross_flag); 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(130, withNd);  // 124 before the five of the ND's menus at OMDB B1, 2026-12-25 (v2_nd_*_menu, v2_nd_arc_wpt_menu, v2_nd_cross_flag); 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

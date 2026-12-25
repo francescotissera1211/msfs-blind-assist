@@ -972,6 +972,7 @@ public sealed class A350NdWindow : Form
             return;
         }
         bool types = line.Kind == "field" && typed.Length > 0;
+        bool overMenu = line.Kind == "map" && A350NdPage.MenuOnMap(_lines);
         var done = await _input.ActAsync(Side, line.ClickX, line.ClickY, types ? typed : null);
         if (Gone) return;
         switch (done)
@@ -992,19 +993,24 @@ public sealed class A350NdWindow : Form
         }
         int mine = _actionGeneration + 1;
         await AfterActionAsync();
+        if (line.Kind != "map") return;
+        // With a menu open, the aircraft may only close it on a click elsewhere: Enter on a name asks for that name's menu.
+        if (overMenu && NoMenuCame(mine))
+        {
+            if (await _input.ActAsync(Side, line.ClickX, line.ClickY, null) != MfdAction.Done || !NoMenuCame(mine)) return;
+            mine = _actionGeneration + 1;
+            await AfterActionAsync();
+        }
         // A name of the map with no menu of its own (a navaid, a waypoint off the plan) else answers Enter with silence. Read twice: the
         // aircraft may draw the menu after the first read.
-        for (int again = 0; line.Kind == "map" && !IsDisposed && !Gone && mine == _actionGeneration && !A350NdPage.MenuOnMap(_lines); again++)
-        {
-            if (again == 1)
-            {
-                _announcer.Announce(NoMenuThere);
-                return;
-            }
-            await Wait(900);
-            await RefreshAsync(true);
-        }
+        if (!NoMenuCame(mine)) return;
+        await Wait(900);
+        await RefreshAsync(true);
+        if (NoMenuCame(mine)) _announcer.Announce(NoMenuThere);
     }
+
+    // After a press on the map, the last one of the window: no menu is on it.
+    private bool NoMenuCame(int press) => !IsDisposed && !Gone && press == _actionGeneration && !A350NdPage.MenuOnMap(_lines);
 
     /// <summary>What Enter on a name of the map says when no menu came.</summary>
     internal const string NoMenuThere = "No menu there";
