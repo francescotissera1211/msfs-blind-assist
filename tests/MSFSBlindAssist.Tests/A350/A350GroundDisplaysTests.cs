@@ -335,7 +335,8 @@ public class A350GroundDisplaysTests
     }
 
     // The approach to OTHH (2026-12-24): MORA stands over the vertical display's top edge with its figure 51 px under it, and the scale goes
-    // below sea level. It read "MORA, magenta; PASID, green", "2 5, magenta" and "-1000, white".
+    // below sea level. It read "MORA, magenta; PASID, green", "2 5, magenta" and "-1000, white". PASID, the display's point beyond its plot,
+    // is cut away: not on the screen.
     [Fact]
     public void A_safe_altitude_over_the_vertical_displays_top_reads_with_its_figure()
     {

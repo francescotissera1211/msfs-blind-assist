@@ -497,7 +497,8 @@ public partial class IniBuildsA350Definition
                         trackSelected: () => TrackSelected(simConnect),
                         // The Landing runway box's list: the arrival airport's runways as the aircraft's own airport map has them.
                         aircraftRunways: () => Displays?.ArrivalRunwaysAsync() ?? Task.FromResult<A350.Display.A350ArrivalRunways?>(null),
-                        aircraftGone: () => _disposed),
+                        aircraftGone: () => _disposed,
+                        beams: () => NdBeams(simConnect)),
                     w => w.ShowForm());
                 break;
         }

@@ -162,17 +162,18 @@ public static class A350NdPage
     /// range (<see cref="RangeOf"/>); null while unread.</param>
     /// <param name="trackSelected">The FCU in TRK/FPA (L:INI_TRACK_FPA_STATE): the selected mark reads "Selected track"
     /// (<see cref="A350GroundDisplays.ReadNd"/>).</param>
-    public static IReadOnlyList<MfdLine> Read(A350DrawCapture capture, int? mode = null, int? range = null, bool trackSelected = false) =>
-        ReadAll(capture, mode, range, trackSelected).Lines;
+    /// <param name="beams">Where the ND's bars and bearing pointers stand (<see cref="A350NdBeams"/>); null leaves them out.</param>
+    public static IReadOnlyList<MfdLine> Read(A350DrawCapture capture, int? mode = null, int? range = null, bool trackSelected = false, A350NdBeams? beams = null) =>
+        ReadAll(capture, mode, range, trackSelected, beams).Lines;
 
     /// <summary>An ND as its status display and its read-out say it: what it shows (<see cref="A350GroundDisplays.ReadNd"/>), and an open
     /// function panel after it in the words of the ND window. (Read as plain rows, its tabs ran together, its fields fell apart and one
     /// of its captions was called the vertical display's: OTHH arrival, 2026-12-24.)</summary>
-    public static IReadOnlyList<string> Panel(A350DrawCapture capture, bool trackSelected = false) =>
-        ReadAll(capture, null, null, trackSelected).Panel ?? A350GroundDisplays.ReadNd(capture, trackSelected: trackSelected);
+    public static IReadOnlyList<string> Panel(A350DrawCapture capture, bool trackSelected = false, A350NdBeams? beams = null) =>
+        ReadAll(capture, null, null, trackSelected, beams).Panel ?? A350GroundDisplays.ReadNd(capture, trackSelected: trackSelected, beams: beams);
 
     /// <summary>The window's lines, and with the function panel open the status display's (else null).</summary>
-    private static (IReadOnlyList<MfdLine> Lines, IReadOnlyList<string>? Panel) ReadAll(A350DrawCapture capture, int? mode, int? range, bool trackSelected)
+    private static (IReadOnlyList<MfdLine> Lines, IReadOnlyList<string>? Panel) ReadAll(A350DrawCapture capture, int? mode, int? range, bool trackSelected, A350NdBeams? beams)
     {
         mode = ModeOf(capture) ?? mode;
         range = RangeOf(capture) ?? range;
@@ -426,7 +427,7 @@ public static class A350NdPage
             }
         }
 
-        var shown = A350GroundDisplays.ReadNd(capture, taken.Contains, trackSelected).ToList();
+        var shown = A350GroundDisplays.ReadNd(capture, taken.Contains, trackSelected, beams).ToList();
         foreach (var path in placedPath)
             shown.Remove(path);
         bool anf = shown.Any(l => l.StartsWith("Map range:", StringComparison.Ordinal));
