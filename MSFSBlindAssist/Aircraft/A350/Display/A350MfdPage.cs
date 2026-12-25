@@ -164,6 +164,15 @@ public static class A350MfdPage
             }
             if (InTitleBar(c)) titleRow.Add(c);
         }
+        // "PGE" over "1/2" is one text (ATC COM's D-ATIS/RECEIVED, live 2026-12-25), as in the mailbox. A key with no text of its own lies under
+        // it, which does nothing: the count is no key.
+        Cell? pageCount = null;
+        if (cells.FirstOrDefault(c => c.Text == "PGE") is { } page
+            && cells.FirstOrDefault(c => Counter.IsMatch(c.Text) && Math.Abs(c.X - page.X) <= 8 && c.Y > page.Y && c.Y - page.Y <= 30) is { } count)
+        {
+            cells[cells.IndexOf(count)] = pageCount = count with { Text = PageCountLabel + count.Text };
+            cells.Remove(page);
+        }
         // The F-PLN's LEG RNP stands on a line of its own between two waypoints, and a ditto mark there means the same again:
         // alone on its line it says nothing by ear, so it takes the words (OTHH's TOSN2V, live 2026-12-24). A ditto in the grid's own columns stays as drawn.
         if (titleRow.Any(c => c.Text.EndsWith("F-PLN", StringComparison.Ordinal)))
@@ -531,6 +540,7 @@ public static class A350MfdPage
                 fields.Add((y0, x0, x1, label, inside.Count == 0 ? null : $"{value}, {colour}", cx, cy, false, beside == null, listX));
                 continue;
             }
+            if (pageCount != null && inside.Count == 1 && inside[0] == pageCount) continue;
             // A key with no text of its own is named by the white text drawn just under it or over it, across its width (FCU
             // BKUP's EFIS keys: CSTR to ARPT under theirs, WX, TERR and TRAF over theirs; live 2026-10-30). Its colour is its
             // light's: the first text laid out after it inside it, an empty one (grey while the backup is not in use).
@@ -927,7 +937,7 @@ public static class A350MfdPage
             result.AddRange(sorted.Skip(i).Take(j - i).OrderBy(p => p.l.Left).ThenBy(p => p.Mid).ThenBy(p => p.k).Select(p => p.l.Line));
             i = j;
         }
-        return FormBeforeItsMenu(result);
+        return PageKeysAfterTheirText(FormBeforeItsMenu(result));
     }
 
     /// <summary>ATC COM's REQUEST page keeps its menu of requests (VERTICAL, LATERAL ... ADD TEXT) in a column at the right while a
@@ -942,6 +952,29 @@ public static class A350MfdPage
         if (last < 0) return lines;
         var upTo = lines.Take(last + 1).ToList();
         return upTo.Where(l => !Menu(l)).Concat(upTo.Where(Menu)).Concat(lines.Skip(last + 1)).ToList();
+    }
+
+    /// <summary>What a message's page count begins with ("PGE 1/2"), as the mailbox says it.</summary>
+    private const string PageCountLabel = "PGE ";
+
+    /// <summary>D-ATIS/RECEIVED draws its page keys at the right of the message's first two rows: read row by row they came between the
+    /// lines of the text. They read after it, with its page count (live 2026-12-25).</summary>
+    private static List<MfdLine> PageKeysAfterTheirText(List<MfdLine> lines)
+    {
+        int count = lines.FindIndex(l => l.Kind == "text" && l.Spoken.StartsWith(PageCountLabel, StringComparison.Ordinal));
+        if (count < 0) return lines;
+        var keys = lines.Take(count).Where(IsStepKey).ToList();
+        return lines.Take(count + 1).Except(keys).Concat(keys).Concat(lines.Skip(count + 1)).ToList();
+    }
+
+    /// <summary>The page's own key that Page Down or Page Up presses, where the page has one for that way ("Page down button", else "Scroll down
+    /// button"); null with none, or several (SURV's TRAFFIC has a page's and a row's: the page's).</summary>
+    public static MfdLine? PagingKey(IReadOnlyList<MfdLine> lines, bool down)
+    {
+        string way = down ? "down" : "up";
+        foreach (string name in new[] { $"Page {way} button", $"Scroll {way} button" })
+            if (lines.Where(l => l.Kind == "button" && l.Spoken.Split(',')[0] == name).ToList() is { Count: 1 } one) return one[0];
+        return null;
     }
 
     private const float RequestMenuX = 679.5f, RequestMenuTop = 150, RequestMenuBottom = 640;
@@ -1713,6 +1746,9 @@ public static class A350MfdPage
     /// magenta, "T" cyan 8 px right).</summary>
     private static readonly Regex UnitWord = new(@"^(T|KG|LBS|NM|KT|FT|MN)$", RegexOptions.Compiled);
 
+    /// <summary>How far right of where its value starts a grey unit may be: ARRIVAL's LENGTH draws its "M" 79 px right of "4250" (live 2026-12-25).</summary>
+    private const int UnitReachPixels = 85;
+
     /// <summary>A row's texts as tokens: each read as a word, a time drawn in parts joined ("--", grey ":", "--"), a
     /// grey unit, or a unit word just right of it, kept with the value left of it (its "d" a degree sign, its "dC" degrees
     /// Celsius: POSITION/REPORT's SAT read "-51 dC", live 2026-11-27).</summary>
@@ -1724,13 +1760,17 @@ public static class A350MfdPage
             var prev = tokens.LastOrDefault();
             // (An empty value drawn white keeps its unit too: SEC1/WHAT IF's "---.-" and its grey "T", 2.0.0.)
             if (prev != null && prev.Colour != "grey" && (prev.Colour != "white" || prev.Text == "none")
-                && (c.Colour == "grey" && c.X - prev.X <= 60 || UnitWord.IsMatch(c.Text) && c.X - prev.X <= 20))
+                && (c.Colour == "grey" && c.X - prev.X <= UnitReachPixels || UnitWord.IsMatch(c.Text) && c.X - prev.X <= 20))
                 tokens[^1] = prev with { Text = prev.Text + (c.Text == "d" ? "°" : DegreeUnit.IsMatch(c.Text) ? " " + Word(c.Text) : " " + c.Text) };
             else
                 tokens.Add(c with { Text = Word(c.Text) });
         }
         return tokens;
     }
+
+    /// <summary>A value drawn as dashes, alone or with its unit: "none", "none T", a course's "none°" (SEC 1's DEPARTURE with no runway,
+    /// whose "---" and degree sign read as the name of its row, live 2026-12-25).</summary>
+    private static bool ReadsEmpty(string token) => token.TrimEnd('°').Split(' ')[0] == "none";
 
     /// <summary>A text row as spoken: a row of white labels and values reads "LABEL: value, value; LABEL: value, colour"
     /// (a label with values both sides, RAD NAV's CLASS, takes both); any other row by its colour runs.</summary>
@@ -1742,12 +1782,12 @@ public static class A350MfdPage
         // the SYS 2 box, 383 px apart, read "TURB 1 TURB 2" as one (2.0.0). Empty ones too: SEC1/WHAT IF's time and fuel, white
         // dashes 161 px apart, read "none none T".
         var apart = tokens.Where(t => t.Colour != "grey").ToList();
-        if (apart.Count > 1 && apart.All(v => v.Colour == apart[0].Colour) && (apart[0].Colour != "white" || apart.All(v => v.Text.Split(' ')[0] == "none"))
+        if (apart.Count > 1 && apart.All(v => v.Colour == apart[0].Colour) && (apart[0].Colour != "white" || apart.All(v => ReadsEmpty(v.Text)))
             && apart.Zip(apart.Skip(1)).All(p => p.Second.X - p.First.X >= ColumnApartPixels))
             return $"{string.Join(", ", apart.Select(v => v.Text))}, {apart[0].Colour}";
         // White dashes are an empty value, never a label: PERF's OPT and REC MAX, white "---" beside their white names, read
         // "OPT none REC MAX none" as one text (2.0.0).
-        static bool EmptyValue(DrawnCell t) => t.Colour == "white" && t.Text.Split(' ')[0] == "none";
+        static bool EmptyValue(DrawnCell t) => t.Colour == "white" && ReadsEmpty(t.Text);
         if (!tokens.Any(t => t.Colour == "white" && !EmptyValue(t)) || (values.Count == 0 && !tokens.Any(EmptyValue)))
             return A350DrawLayout.Speak(tokens);
         string colour = values.Count == 0 ? "white" : values.GroupBy(v => v.Colour).OrderByDescending(g => g.Count()).First().Key;
@@ -1799,7 +1839,7 @@ public static class A350MfdPage
         else beyond.Clear();
         // A white value is a placeholder: an empty one drawn as dashes, or NONE (SEC DEPARTURE's EOSID, live 2026-10-28);
         // any other white text is a label or another row of headings.
-        static bool Placeholder(DrawnCell t) => t.Text is "none" or "NONE" or "AT DEST" || t.Text.StartsWith("none ", StringComparison.Ordinal);
+        static bool Placeholder(DrawnCell t) => t.Text is "NONE" or "AT DEST" || ReadsEmpty(t.Text);
         int start = tokens.Count > 0 && tokens[0].Colour == "white" && !Placeholder(tokens[0]) && hs.Count > 1 ? 1 : 0;
         if (tokens.Skip(start).Any(t => t.Colour == "white" && !Placeholder(t))) return null;
         float first = hs[0].X - 40;
