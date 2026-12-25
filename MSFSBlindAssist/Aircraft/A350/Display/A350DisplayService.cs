@@ -10,6 +10,8 @@ public enum A350DisplayState { Idle, Preparing, Ready, Unavailable }
 /// <list type="bullet">
 /// <item>an On unit hosts it (its home unit first, else the first in unit order): <see cref="Shown"/> set, <see cref="Dark"/>
 /// when the display's own capture drew nothing, <see cref="Said"/> "On the center lower screen." away from its home unit;</item>
+/// <item>an On unit hosts it but draws only words of its own, as while a save loads ("AUTOSAVE IN PROGRESS (MAX 15 SECONDS)" on all six,
+/// 2026-12-25): Shown null, Said those words;</item>
 /// <item>no On unit hosts it and its home unit is Off or Failed: Shown null, Dark;</item>
 /// <item>no On unit hosts it and its home unit is Starting: Shown null, Said the unit's own texts joined by a space;</item>
 /// <item>no On unit hosts it and its home unit is On: Shown null, Said <see cref="NotShown"/>;</item>
@@ -753,7 +755,10 @@ public sealed class A350DisplayService : IDisposable
         int half = place.Half == A350Half.Left ? 0 : 1;
         var match = place.Display != 0 && half < split.Count && split[half].Display.Ptr == place.Display ? split[half]
             : split.FirstOrDefault(s => place.Display != 0 && s.Display.Ptr == place.Display);
-        if (match.Own is null) return new A350ScreenReading(screen, null, A350UnitState.On, true, said);
+        if (match.Own is null)
+            return OwnWords(unit) is { Length: > 0 } own
+                ? new A350ScreenReading(screen, null, A350UnitState.On, false, own)
+                : new A350ScreenReading(screen, null, A350UnitState.On, true, said);
         var d = match.Display;
         var shown = new A350ShownDisplay(screen, place.Unit, place.Half, match.Own, d.OriginX, d.OriginY, d.Scale);
         return new A350ScreenReading(screen, shown, A350UnitState.On, A350UnitSplit.DrewNothing(match.Own), said);
@@ -763,11 +768,15 @@ public sealed class A350DisplayService : IDisposable
     private static A350ScreenReading Starting(A350Screen screen, A350DrawCapture unit)
     {
         if (!unit.Ok) return Unreadable(screen, A350UnitState.Starting);
-        var said = string.Join(" ", unit.Texts.Where(t => t.Display == 0 && !A350TornText.Is(t.Text)).Select(t => t.Text.Trim()).Where(t => t.Length > 0));
+        var said = OwnWords(unit);
         return said.Length == 0
             ? new A350ScreenReading(screen, null, A350UnitState.Starting, true, null)
             : new A350ScreenReading(screen, null, A350UnitState.Starting, false, said);
     }
+
+    /// <summary>The texts a unit draws itself, outside its displays, in draw order, joined by a space.</summary>
+    private static string OwnWords(A350DrawCapture unit) =>
+        string.Join(" ", unit.Texts.Where(t => t.Display == 0 && !A350TornText.Is(t.Text)).Select(t => t.Text.Trim()).Where(t => t.Length > 0));
 
     private void WarnUnknown(string key, string line)
     {
