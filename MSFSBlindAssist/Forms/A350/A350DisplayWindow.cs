@@ -39,7 +39,7 @@ public sealed record A350DisplayFeed(Func<int, A350DrawCapture?> Latest, Func<in
 /// now, once per press of the key; Escape closes, unless a combo's list is open; the window the pilot came from comes back on close.
 /// </summary>
 /// <remarks>
-/// <para>Silence ([CORE-7]). The window has no announcer: the screen reader reads the list as it takes focus and a row that changes under
+/// <para>Silence ([CORE-7]). The window has no announcer (the E/WD's says the line the ECAM wheel or C/L moved the cursor to): the screen reader reads the list as it takes focus and a row that changes under
 /// the pilot, and a button's new text after its press. A refresh, F5, opening and closing say nothing.</para>
 /// <para>Draws. A tick shows the monitor's latest draw; a press shows a fresh draw 600 ms later, which the monitor's latest from before
 /// it never replaces (<see cref="A350FreshDraws"/>, per side: a draw asked for one side is never shown for the other, and a side
@@ -231,6 +231,7 @@ public class A350DisplayWindow : Form
             await Pause(AfterPressMs, CancellationToken.None);
             if (IsDisposed || generation != _pressGeneration) return;
             await DrawFreshAsync(side);
+            if (!IsDisposed && generation == _pressGeneration) OnPressRead();
         }
         catch (Exception ex)
         {
@@ -281,6 +282,12 @@ public class A350DisplayWindow : Form
 
     /// <summary>Called at every refresh, before the rows are set, for a derived window's own controls. The base does nothing.</summary>
     protected virtual void OnRefresh() { }
+
+    /// <summary>Called once a press's fresh draw is in the list, after the last of presses close together. The base does nothing.</summary>
+    protected virtual void OnPressRead() { }
+
+    /// <summary>The list's rows as they stand.</summary>
+    protected IEnumerable<string> ShownRows => _list.Items.Cast<string>();
 
     /// <summary>A derived window's chance at a key before the base's own (Escape, F5); true when it took the key.</summary>
     protected virtual bool HandleWindowKey(Keys keyData) => false;
