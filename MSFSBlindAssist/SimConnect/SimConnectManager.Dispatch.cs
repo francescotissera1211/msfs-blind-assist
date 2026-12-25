@@ -1421,22 +1421,6 @@ public partial class SimConnectManager
         }
     }
 
-    /// <summary>The connection is gone, and the aircraft with it: the next simulator starts for minutes before it names one, and
-    /// what goes by the aircraft (the A350's alarms) took the last one's for it ([SIM-23]).</summary>
-    internal void ForgetIdentity()
-    {
-        currentAircraftTitle = _identityAtcModel = currentAircraftAtcModel = CurrentAircraftIcaoType = "";
-        AircraftWingSpan = 0;
-        pendingAircraftInfo = null;
-        atcDataReceived = false;
-    }
-
-    internal void TakeIdentityForTest(string title, string atcModel, double wingSpan)
-    {
-        currentAircraftAtcModel = atcModel;
-        TakeIdentity(new AircraftInfo { title = title, wingSpan = wingSpan });
-    }
-
     /// <summary>Takes the aircraft's title, wing span and type, and publishes the type: at the connection, and again when
     /// another aircraft is loaded in the running sim.</summary>
     private void TakeIdentity(AircraftInfo info)

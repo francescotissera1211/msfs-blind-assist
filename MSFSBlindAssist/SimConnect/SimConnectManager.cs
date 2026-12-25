@@ -1506,7 +1506,6 @@ public partial class SimConnectManager
 
         IsConnected = false;
         IsFullyConnected = false;
-        ForgetIdentity();
         GsxCouatlStartedLVar = false;
 
         _ownAircraft.Reset();   // the next connection may hand the user aircraft a different object id
