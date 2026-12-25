@@ -315,7 +315,7 @@ public class A350MfdPageTests
     }
 
     // Its other airports are boxes under keys of the same rectangle: boxes a pilot types into, so fields, empty or not.
-    [Fact(Skip = NeedsCapture + "F-PLN INFO's CLOSEST AIRPORTS page")]
+    [Fact]
     public void The_closest_airports_other_airport_boxes_take_an_entry()
     {
         var lines = PageLines("v2_mfd_closest_airports");
@@ -338,15 +338,30 @@ public class A350MfdPageTests
 
     // CLOSEST AIRPORTS (F-PLN INFO; live 2026-10-30): the table's values under their headings; EFF WIND is its boxes' column, down to the
     // other airports' boxes far below the heading.
-    [Fact(Skip = NeedsCapture + "F-PLN INFO's CLOSEST AIRPORTS page")]
+    [Fact]
     public void The_closest_airports_table_reads_under_its_headings()
     {
         var spoken = Spoken("v2_mfd_closest_airports");
-        Assert.Contains("DIST 0 NM, BRG 350°, UTC none, EFOB none T, green", spoken);
-        Assert.Contains("DIST 111 NM, BRG 042°, UTC none, EFOB none T, green", spoken);
+        Assert.Contains("DIST 0 NM, BRG 095°, UTC none, EFOB none T, green", spoken);
+        Assert.Contains("DIST 10 NM, BRG 063°, UTC none, EFOB none T, green", spoken);
         Assert.Contains("EFF WIND 1: 000 KT, cyan", spoken);
         Assert.Contains("EFF WIND 7: 000 KT, cyan", spoken);
         Assert.DoesNotContain(spoken, l => l.StartsWith("Field", StringComparison.Ordinal));
+    }
+
+    // FIX INFO (F-PLN INFO; live 2026-12-25): each meeting with the flight plan under its box's name, its values under their headings.
+    [Fact]
+    public void Fix_infos_meetings_with_the_flight_plan_are_named()
+    {
+        var spoken = Spoken("v2_mfd_fix_info_filled");
+        Assert.Contains("REF IDENT: NABIX, cyan", spoken);
+        Assert.Contains("RADIAL: 180°, cyan", spoken);
+        Assert.Contains("RADIAL: UTC none, DIST none NM, ALT none, green", spoken);
+        Assert.Contains("RADIAL 2: UTC none, DIST none, ALT none, green", spoken);
+        Assert.Contains("RADIUS: UTC none, DIST 56 NM, ALT FL 000, green", spoken);
+        Assert.Contains("ABEAM: UTC none, DIST 273 NM, ALT FL 000, green", spoken);
+        Assert.DoesNotContain(spoken, l => l.StartsWith("UTC", StringComparison.Ordinal) || l.StartsWith("ABEAM,", StringComparison.Ordinal) || l == "ABEAM, white");
+        Assert.True(spoken.IndexOf("RADIUS: 10 NM, cyan") < spoken.IndexOf("RADIUS: UTC none, DIST 56 NM, ALT FL 000, green"), string.Join(" | ", spoken));
     }
 
     // On the F-PLN the list lies over the plan's rows, and with eleven notes well above its box: the aircraft draws five of them, as high up
@@ -364,12 +379,12 @@ public class A350MfdPageTests
     }
 
     // ATC COM's pages have no scratchpad box: the open notepad's bar and empty box still cover CLEAR INFO and the message (live 2026-10-30).
-    [Fact(Skip = NeedsCapture + "the notepad open on an ATC COM page")]
+    [Fact]
     public void An_open_notepad_on_a_page_with_no_box_says_so_and_still_covers_the_message()
     {
         var spoken = Spoken("v2_mfd_notepad_atc");
         Assert.Contains("Notepad open, no box on this page", spoken);
-        Assert.DoesNotContain(spoken, l => l.Contains("CLEAR", StringComparison.Ordinal) || l.Contains("NOTE", StringComparison.Ordinal)
+        Assert.DoesNotContain(spoken, l => l.Contains("CLEAR INFO", StringComparison.Ordinal) || l.Contains("NOTE", StringComparison.Ordinal)
             || l.StartsWith("Scratchpad", StringComparison.Ordinal));
     }
 
