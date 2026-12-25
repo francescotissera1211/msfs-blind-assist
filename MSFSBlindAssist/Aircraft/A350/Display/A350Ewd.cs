@@ -23,10 +23,12 @@ public sealed record EcamLine(IReadOnlyList<DrawnCell> Cells, float Y, bool Sele
 /// <param name="WarningDark">The system display (the warning display and the mailbox) is dark while the other reads.</param>
 /// <param name="PageMenu">The line of the page menu drawn over the permanent data (<see cref="A350SdPageMenu"/>); null while none is
 /// up. The permanent data are then only what it leaves in sight.</param>
+/// <param name="MoreAbove">The warning display's green up arrow: a procedure too long for it has lines above the first one shown.</param>
+/// <param name="MoreBelow">Its green down arrow: lines below the last one shown.</param>
 public sealed record A350EwdView(
     IReadOnlyList<IReadOnlyList<DrawnCell>> Engine, IReadOnlyList<EcamLine> Warning,
     IReadOnlyList<IReadOnlyList<DrawnCell>> SystemDisplay, IReadOnlyList<IReadOnlyList<DrawnCell>> PermanentData,
-    bool Powered, bool EngineDark = false, bool WarningDark = false, string? PageMenu = null);
+    bool Powered, bool EngineDark = false, bool WarningDark = false, string? PageMenu = null, bool MoreAbove = false, bool MoreBelow = false);
 
 /// <summary>Turns a draw of the center upper unit into an <see cref="A350EwdView"/> (pure): each of its two displays in its own
 /// coordinates (<see cref="Read"/>), a record belonging to a display by its <c>Display</c>, from a whole unit's capture or from its two
@@ -41,6 +43,7 @@ public static class A350Ewd
 
     /// <summary>A waiting alert's "..." stands about 40 px under its title (live 2.0.0, 2026-12-19): within this it is the title's.</summary>
     private const float MoreBelowReach = 50;
+    private const float CursorMinWidth = 60;   // YES's box, the narrowest, is 138 wide
     /// <summary>A row's glyphs sit above its baseline: about the ECAM font's height.</summary>
     private const float GlyphHeight = 22;
 
@@ -94,8 +97,14 @@ public static class A350Ewd
             ewd == null ? none : A350DrawLayout.Rows(A350DrawLayout.Region(ewdTexts, A350DrawLayout.SystemPage)),
             ewd == null ? none : A350DrawLayout.Rows(A350SdPageMenu.InSight(A350DrawLayout.Region(ewdTexts, A350DrawLayout.CtrPermanentData))),
             ewdTexts.Concat(sd?.Texts ?? Array.Empty<DrawnText>()).Any(t => !string.IsNullOrWhiteSpace(t.Text)),
-            EngineDark: ewd == null, WarningDark: sd == null, PageMenu: ewd == null ? null : A350SdPageMenu.Line(ewd));
+            EngineDark: ewd == null, WarningDark: sd == null, PageMenu: ewd == null ? null : A350SdPageMenu.Line(ewd),
+            MoreAbove: Arrow(sd, 309), MoreBelow: Arrow(sd, 969));
     }
+
+    /// <summary>Whether the warning display's left edge holds its green arrow with its top at <paramref name="top"/>: 30 by 36 px at own x 23,
+    /// up at y 309 beside the title, down at y 969 (HYD G+Y SYS PRESS LO with four pumps failed, OTHH 2026-12-25, against the cockpit).</summary>
+    private static bool Arrow(A350DrawCapture? sd, float top) => sd?.Shapes is { } shapes && shapes.Any(s => s.Kind == "fill"
+        && A350Rgba.NameOf(s.Colour) == "green" && Math.Abs(s.X0 - 23) <= 3 && Math.Abs(s.X1 - 53) <= 3 && Math.Abs(s.Y0 - top) <= 3);
 
     /// <summary>The permanent data line's rows of the engine and warning display's own capture, for the gross weight read-out: what the
     /// draw holds, also under the page menu (<see cref="A350SdPageMenu"/>), whose labels are left out. The read-out answers a question
@@ -172,7 +181,9 @@ public static class A350Ewd
             int row = RowOf(f);
             if (row < 0) continue;
             string colour = A350Rgba.NameOf(f.Colour);
-            if (f.Wide && colour == "cyan") { selected.Add(row); cursors[row] = f; }
+            // The cursor: cyan on the next action, white once the wheel has moved it elsewhere (OTHH, 2026-12-25: FOR LDG: FLAP LVR 3 boxed
+            // white read as nothing selected). The display's scroll bar is a white frame too, 20 px wide and as tall as the list.
+            if (f.Wide && colour is "cyan" or "white" && f.W >= CursorMinWidth) { selected.Add(row); cursors[row] = f; }
             else if (!f.Wide && f.W < 30 && f.H < 30)   // an action box (15 x 20)
                 boxes[row] = colour == "cyan" ? EcamBox.ToDo : EcamBox.Done;
         }
@@ -233,6 +244,13 @@ public static class A350Ewd
                     ? (left[0].X >= cursor.X && left[0].X <= cursor.X + cursor.W ? "YES"
                         : right[0].X >= cursor.X && right[0].X <= cursor.X + cursor.W ? "NO" : null)
                     : null;
+                // Answered: the ECAM greys the answer not given (PRIM RESET SUCCESSFUL ?, OTHH 2026-12-25: YES white, NO grey).
+                if (choice == null && (left[0].Colour == "grey") != (right[0].Colour == "grey"))
+                {
+                    var answer = left[0].Colour == "grey" ? right[0] : left[0];
+                    main.Add(new EcamLine(new[] { answer with { Text = "Answered " + answer.Text } }, left[0].Y, selected.Contains(i), EcamBox.None));
+                    continue;
+                }
                 main.Add(new EcamLine(new[] { left[0], left[0] with { Text = "or" }, right[0] }, left[0].Y, selected.Contains(i), EcamBox.None, choice));
                 continue;
             }

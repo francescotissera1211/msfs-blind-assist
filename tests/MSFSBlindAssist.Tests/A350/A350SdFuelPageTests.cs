@@ -32,7 +32,10 @@ public class A350SdFuelPageTests
             "Left tank temperature: 3 °C, green", "Right tank temperature: 3 °C, green",
             "All engines fuel flow: XX KG/MIN, amber",
             "Engine 1 LP valve: closed, amber", "Engine 2 LP valve: closed, amber", "Crossfeed A valve: closed, green",
-            "Left main pump: running, green", "Center left pump: standby, green",
+            "Crossfeed B valve: closed, green",
+            "Left main pump: running, green",
+            "Left standby pump: running, green", "Center left pump: standby, green",
+            "Center right pump: standby, green", "Right main pump: running, green", "Right standby pump: running, green",
         }, Fuel("fuel_apu"));
     }
 
@@ -48,12 +51,15 @@ public class A350SdFuelPageTests
             "Left tank temperature: 3 °C, green", "Right tank temperature: 3 °C, green",
             "All engines fuel flow: 30 KG/MIN, green",
             "Engine 1 LP valve: open, green", "Engine 2 LP valve: open, green", "Crossfeed A valve: closed, green",
-            "Left main pump: running, green", "Center left pump: standby, green",
+            "Crossfeed B valve: closed, green",
+            "Left main pump: running, green",
+            "Left standby pump: running, green", "Center left pump: standby, green",
+            "Center right pump: standby, green", "Right main pump: running, green", "Right standby pump: running, green",
         }, Fuel("fuel_engines"));
     }
 
     // Pairs: the LP valves (157, 466 and 664, 466, on their upright lines) amber and across in v2_sd_fuel_apu, green and along in _engines,
-    // engine 2's still shut in _eng1_only; crossfeed A (377, 512) across its horizontal line in _apu, along it in _switched; the left main
+    // engine 2's still shut in _eng1_only; both crossfeeds (377, 512 and 445, 484) across its horizontal line in _apu, along it in _switched; the left main
     // pump (132, 609) running in _apu, off in _switched (its switch); the center left pump (309, 609) standby, then off (the bus tie off).
     [Fact]
     public void The_valves_and_pumps_read_both_states()
@@ -62,9 +68,11 @@ public class A350SdFuelPageTests
         string Symbols(string f) => string.Join(" | ", Fuel(f).Where(l => l.Contains(" valve: ", StringComparison.Ordinal)
             || l.Contains(" pump: ", StringComparison.Ordinal)));
         Assert.Equal("Engine 1 LP valve: closed, amber | Engine 2 LP valve: closed, amber | Crossfeed A valve: open, green | "
-            + "Left main pump: off, amber | Center left pump: off, amber", Symbols("fuel_switched"));
+            + "Crossfeed B valve: closed, green | Left main pump: off, amber | Left standby pump: running, green | "
+            + "Center left pump: off, amber | Center right pump: standby, green | Right main pump: running, green | Right standby pump: off, amber", Symbols("fuel_switched"));
         Assert.Equal("Engine 1 LP valve: open, green | Engine 2 LP valve: closed, amber | Crossfeed A valve: closed, green | "
-            + "Left main pump: running, green | Center left pump: standby, green", Symbols("fuel_eng1_only"));
+            + "Crossfeed B valve: closed, green | Left main pump: running, green | Left standby pump: running, green | "
+            + "Center left pump: standby, green | Center right pump: standby, green | Right main pump: running, green | Right standby pump: running, green", Symbols("fuel_eng1_only"));
         Assert.Contains("Engine 1, white", Fuel("fuel_eng1_only"));
         Assert.Contains("Engine 2, amber", Fuel("fuel_eng1_only"));
         Assert.Empty(unread.Seen);
