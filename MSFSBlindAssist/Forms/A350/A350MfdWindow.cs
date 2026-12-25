@@ -662,6 +662,7 @@ public sealed class A350MfdWindow : Form
         }
         bool types = line.Kind is "field" or "scratchpad" && typed.Length > 0;
         int side = Side;
+        var before = _lines;
         if (types) _entries++;
         try
         {
@@ -674,8 +675,26 @@ public sealed class A350MfdWindow : Form
             }
         }
         finally { if (types) _entries--; }
-        if (!types) await AfterActionAsync();
+        if (A350MfdPage.IsStepKey(line)) await SayStepAsync(side, before);
+        else if (!types) await AfterActionAsync();
         else if (!IsDisposed) await RefreshAsync(true);
+    }
+
+    /// <summary>What a step or scroll key says when the page stays as it was.</summary>
+    internal const string NoStepSaid = "No change";
+
+    /// <summary>After a step or scroll key: what it brought up, said once the page shows it. The selection stays on the key, to press on.</summary>
+    private async Task SayStepAsync(int side, IReadOnlyList<MfdLine> before)
+    {
+        for (int read = 0; read < 3; read++)
+        {
+            await AfterActionAsync();
+            if (IsDisposed || Side != side) return;
+            if (_linesSide != side || A350MfdPage.SteppedTo(before, _lines) is not { } now) continue;
+            _announcer.AnnounceImmediate(string.Join(", ", now.Select(l => A350MfdWording.Speak(l.Kind, l.Spoken))));
+            return;
+        }
+        _announcer.AnnounceImmediate(NoStepSaid);
     }
 
     /// <summary>What a pick says when it pressed nothing: the list could not be read, or no longer shows the entry.</summary>
