@@ -1,7 +1,7 @@
 namespace MSFSBlindAssist.Aircraft.A350.Display;
 
 /// <summary>What Backspace or Delete does in the MFD window (<see cref="A350MfdClear.Decide"/>).</summary>
-public enum MfdClearAction { ClearScratchpadBox, ClearMessage, ClearField, CannotBeCleared, KccuClr, Nothing }
+public enum MfdClearAction { ClearScratchpadBox, ClearMessage, ClearField, ClearNote, CannotBeCleared, KccuClr, Nothing }
 
 /// <summary>
 /// Backspace and Delete in the MFD window as the A380's MFD window has them (plan 25; `FBWA380MCDUForm.PerformClear` and its
@@ -16,7 +16,16 @@ public static class A350MfdClear
     /// <summary>Whether an outcome presses the MFD, and so waits on an action already running (the window says so aloud); emptying
     /// the window's box and saying what cannot be cleared never wait.</summary>
     public static bool NeedsMfd(MfdClearAction action) =>
-        action is MfdClearAction.ClearMessage or MfdClearAction.ClearField or MfdClearAction.KccuClr;
+        action is MfdClearAction.ClearMessage or MfdClearAction.ClearField or MfdClearAction.ClearNote or MfdClearAction.KccuClr;
+
+    /// <summary>The text of the notepad's box, "" when it is empty; null for any other line. The box takes the word CLR for a note
+    /// (live 2026-12-25), so it is emptied by <see cref="A350MfdInput.ClearNoteAsync"/>.</summary>
+    public static string? NoteOf(MfdLine line)
+    {
+        if (line.Kind != "field" || !line.Spoken.StartsWith(A350MfdPage.NotepadLabel, StringComparison.Ordinal)) return null;
+        string note = line.Spoken[A350MfdPage.NotepadLabel.Length..].Split(',')[0];   // its colour, and an open list's words
+        return note == "empty" ? "" : note;
+    }
 
     /// <param name="scratchpadBox">The window's scratchpad box (only spaces is empty).</param>
     /// <param name="messageShown">Whether the MFD shows an FMS message in its scratchpad.</param>
@@ -31,6 +40,6 @@ public static class A350MfdClear
         }
         if (selected == null) return delete ? (MfdClearAction.Nothing, null) : (MfdClearAction.KccuClr, null);
         if (selected.Kind != "field") return (MfdClearAction.CannotBeCleared, "Cannot be cleared");
-        return (MfdClearAction.ClearField, "Cleared");
+        return (NoteOf(selected) != null ? MfdClearAction.ClearNote : MfdClearAction.ClearField, "Cleared");
     }
 }

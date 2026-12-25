@@ -21,6 +21,8 @@ A draw can also come back good, with `Torn` false, and still hold a text that is
 
 The read health does not count such a draw as failed: the display was read. Tests: `A350TornTextTests`.
 
+A good draw can also have every shape off its place while its texts and elements are on theirs: 74 of the 1,541 recordings of 24 and 25 December 2026, by 9 px, by half a unit (841 px), further down, or turned as the horizon or a needle was. The shapes then carry the canvas's own place left over from the drawing before. A state read from a shape was gone for that reading: the open notepad read as closed with the note and the FMS message in one line ("Scratchpad: NAV ACCURACY UPGRADED GATE A6"), and the FUEL and ELEC AC pages said no valve and no generator. Every display paints its background first, from (0, 0), so where that background lies says how far off the draw is. `A350ShapesPlace.Corrected`, in the same `Draw`, takes that off every shape; a background of another size was turned as well, which cannot be undone, and that draw is torn: read once more. The background sizes are those of the recordings, by gauge; a gauge with none known is left as it is. A tool or a test that reads a recording corrects it the same way (`A350Fixtures.Capture`). Tests: `A350ShapesPlaceTests`.
+
 ## A350-3
 
 The ECP keys (`INI_ECAM_CHECKLIST_LEFT`, `PUSH_ECAM_STS`, `INI_ECAM_ABN`, the `INI_ECAM_WHEEL_*_COMMAND` pair, `INI_MASTER_CAUTION_COMMAND`, …) are consumed and reset to 0 by the aircraft. One write of 1 is a press: a lone calculator write `1 (>L:X)`, as `A350MfdInput` types the KCCU keys, or the key's own input event Set, as the ECP rows press theirs. Two MobiFlight calculator writes (`1 (>L:X)` then `0 (>L:X)`) executed before the aircraft's next update, so the aircraft saw 0 and nothing happened (measured with STS and ABN). KCCU keys that the aircraft does not reset (`INI_MCDU1_ND`, `INI_MCDU1_MFD`, the mailbox key, and `INI_MCDU1_CLR`) take 1, a hold of about 180 ms, then 0 (`A350Kccu.HeldKeys`, which `A350MfdInput.Press` holds and lets go). CLR, measured 16 November 2026 at OMDB with a queue of FMS messages: after it cleared one, `INI_MCDU1_CLR` stayed 1 while every other KCCU key was back at 0; a further 1 written over it cleared nothing, twice, while a 0 then a 1 cleared one message each time. The MFD window's Backspace had said "Info cleared" while the message stayed.
@@ -249,7 +251,7 @@ captain's switch off. A click with nothing to type has no use in MSFSBA, which a
 action. So `A350MfdWindow.EmptyEntryRefusal` (both windows) answers "Type the entry first" for the kinds "field" and
 "scratchpad" (the plain text boxes; the notepad's is one) with nothing typed, and nothing is sent. A list opener ("dropdown"),
 a key, a tab, a check box, an option, a menu item and an F-PLN row are pressed as before, and Delete and Backspace still clear
-a field (they type CLR and ENTER). An MFD list box is no plain text box: with nothing typed Enter opens its list ([A350-21]).
+a field (they type CLR and ENTER; the notepad takes CLR for a note, so its box gets a BACKSPACE for each character, `ClearNoteAsync`). An MFD list box is no plain text box: with nothing typed Enter opens its list ([A350-21]).
 Tests: `A350MfdWindowActTests`, `A350NdWindowEfisTests`.
 
 ## A350-21
