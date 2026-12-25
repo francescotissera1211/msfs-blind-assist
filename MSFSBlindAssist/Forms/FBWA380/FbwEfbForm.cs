@@ -2072,6 +2072,9 @@ public class FbwEfbForm : Form
       keys.push(base + '#' + occ);                      // disambiguate duplicate labels
       used[keys[n]] = true;
     }
+    // A chart's pin the pilot switched off under the A350 tablet's PIN filter goes with its chart: no line is left to read ', off'.
+    if (Date.now() - lastClick.at < 5000 && !newPage && lastClick.key && /\|k:charts-(chart|pin):pin:/.test(lastClick.key) && existing[lastClick.key] && !used[lastClick.key])
+      announce(existing[lastClick.key].textContent.replace(/, on$/, ', off'));
     // A removed node that held focus (a flyPad notice's Dismiss button the pilot just pressed, a
     // notice that expired under the cursor) would drop focus to <body>, and the screen reader to
     // an arbitrary place: remember where it stood, between the nearest nodes before and after it

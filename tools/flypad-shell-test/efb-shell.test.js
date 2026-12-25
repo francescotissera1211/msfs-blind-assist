@@ -744,6 +744,29 @@ test('a last button going under its settings status line moves the focus to that
   assert.strictEqual(s.window.document.activeElement.textContent, 'NavData Management: Cycle: 2613 r1');
 });
 
+// Under the A350 tablet's PIN filter a chart unpinned leaves the list with its pin: the quiet press had no line left to say
+// ", off" and the pilot heard nothing (live 2026-12-25).
+test('a pin that leaves the list at the pilot\'s own press says that it is off', async (t) => {
+  const s = loadShell(t);
+  const row = (idx, name, on) => [btn(idx, name, { key: 'charts-chart:' + name, announceChange: true }),
+    btn(idx + 1, 'Pin ' + name + ', ' + (on ? 'on' : 'off'), { key: 'charts-chart:pin:' + name, announceChange: true, quietPress: true })];
+  s.render('Charts', row(1, 'ILS RWY 34L 21-3', true).concat(row(3, 'AIRPORT 20-9', true)));
+  s.buttonByLabel('Pin ILS RWY 34L 21-3, on').focus();
+  s.buttonByLabel('Pin ILS RWY 34L 21-3, on').click();
+  s.render('Charts', row(1, 'AIRPORT 20-9', true));
+  assert.strictEqual(await s.spoken(), 'Pin ILS RWY 34L 21-3, off');
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('AIRPORT 20-9'));
+});
+
+test('a pin that leaves the list by itself, or with its page, says nothing', async (t) => {
+  const s = loadShell(t);
+  const pin = btn(1, 'Pin AIRPORT 20-9, on', { key: 'charts-chart:pin:AIRPORT 20-9', announceChange: true, quietPress: true });
+  s.render('Charts', [pin, btn(2, 'Fit')]);
+  const said = await s.spoken();
+  s.render('Charts', [btn(1, 'Fit')]);
+  assert.strictEqual(await s.spoken(), said);
+});
+
 // With no control before it that stays, a notice listed at the top in the same render is not the
 // focused control's place: the control rebuilt there (same agent idx) keeps the focus, and a control
 // that simply went hands it to the next one, never to the new notice's Dismiss button.
