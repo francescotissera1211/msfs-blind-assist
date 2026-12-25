@@ -2605,7 +2605,7 @@ public class TaxiAssistForm : Form
                 }
             }
         }
-        else
+        else if (cmbDestType.SelectedIndex == 1)
         {
             // PARITY WITH THE GATE-TELEPORT DIALOG. Earlier the parking listing
             // was driven off graph nodes that happened to be tagged with a
