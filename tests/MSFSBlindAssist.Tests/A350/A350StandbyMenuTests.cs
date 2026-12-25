@@ -121,16 +121,6 @@ public class A350StandbyMenuTests
         Assert.Null(A350StandbyDisplays.AltitudeBug(Moved(-49)));
     }
 
-    // In flight the Mach number stands where the LS block does (recorded 2026-12: ".72" green at x 20, y 242); it read "LS: .72, green".
-    [Fact]
-    public void The_mach_number_is_no_ls()
-    {
-        var level = Fixture("sfd_flight_level_8000");
-        var lines = A350StandbyDisplays.Read(level with { Texts = level.Texts.Append(new DrawnText(".72", 20, 242, 20, 242, 0, A350Rgba.Of("green"))).ToList() });
-        Assert.Contains("Mach: 0.72, green", lines);
-        Assert.DoesNotContain(lines, l => l.StartsWith("LS:", StringComparison.Ordinal));
-    }
-
     [Theory]
     [InlineData("de-DE")]
     [InlineData("sv-SE")]

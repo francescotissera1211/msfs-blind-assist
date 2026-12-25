@@ -164,8 +164,8 @@ public static class A350StandbyDisplays
 
     private static bool IsMeters(DrawnText t) => t.X >= 200 && Near(t.Y, 285, 2);
 
-    /// <summary>The flight display's altitude bug, its altitude in meters (DISPLAY METERS), its fix (DISPLAY FIX: "FIX" and
-    /// ": 359d / 59NM") and its Mach number.</summary>
+    /// <summary>The flight display's altitude bug, its altitude in meters (DISPLAY METERS) and its fix (DISPLAY FIX: "FIX" and
+    /// ": 359d / 59NM").</summary>
     private static List<string> FlightExtras(A350DrawCapture capture, HashSet<DrawnText> used)
     {
         var o = new List<string>();
@@ -186,12 +186,6 @@ public static class A350StandbyDisplays
             used.Add(fix);
             used.Add(where);
             o.Add($"Fix: {m.Groups[1].Value} degrees, {m.Groups[2].Value} NM, {where.ColourName}");
-        }
-        // In flight the Mach number stands bottom left, where the LS block does: green, a point and two digits.
-        if (visible.FirstOrDefault(t => t.X < 40 && Near(t.Y, 242) && Regex.IsMatch(t.Text.Trim(), @"^\.\d+$")) is { } mach)
-        {
-            used.Add(mach);
-            o.Add($"Mach: 0{mach.Text.Trim()}, {mach.ColourName}");
         }
         return o;
     }
