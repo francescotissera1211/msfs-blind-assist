@@ -747,7 +747,13 @@ public partial class MainForm
         var identPoll = new Aircraft.A350.Display.A350IdentPoll();
         a350IdentTimer.Tick += (_, _) =>
         {
-            if (simConnectManager is not { IsConnected: true } sim || identPoll.Ask(DateTime.UtcNow) is not int ticket) return;
+            if (simConnectManager is not { IsConnected: true } sim)
+            {
+                // The next flight's stations are not the last one's.
+                if (currentAircraft is Aircraft.IniBuildsA350Definition gone) gone.AdfStations = null;
+                return;
+            }
+            if (identPoll.Ask(DateTime.UtcNow) is not int ticket) return;
             sim.RequestNavRadioInfo(d =>
             {
                 if (!identPoll.Answered(ticket)) return;
