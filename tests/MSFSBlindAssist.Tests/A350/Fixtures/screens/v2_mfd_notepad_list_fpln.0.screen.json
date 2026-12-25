@@ -2100,7 +2100,9 @@
       "h": 59,
       "state": [
         "shown",
-        "enabled"
+        "enabled",
+        "marksStacked",
+        "marksDim"
       ],
       "scroll": 0,
       "total": 0

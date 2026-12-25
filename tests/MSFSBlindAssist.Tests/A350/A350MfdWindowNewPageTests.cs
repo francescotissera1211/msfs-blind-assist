@@ -70,13 +70,23 @@ public class A350MfdWindowNewPageTests
         public Rig(string fixture)
         {
             _page = fixture;
-            var input = new A350MfdInput(_ => { }, (_, _) => Task.CompletedTask, (_, _, _, _) => Task.FromResult(true));
+            var input = new A350MfdInput(_ => { }, (_, _) => Task.CompletedTask, (_, _, _, _) =>
+            {
+                _page = AfterPress ?? _page;
+                return Task.FromResult(true);
+            });
             Window = new A350MfdWindow(side => A350MfdFixtures.Own(_page, side),
                 side => Task.FromResult<A350DrawCapture?>(A350MfdFixtures.Own(_page, side)), _ => false, input, Speech)
             { Wait = _ => Task.CompletedTask };
         }
 
         public ListBox List => Window.DisplayList;
+
+        /// <summary>The page a click brings up; null: it stays.</summary>
+        public string? AfterPress;
+
+        public Task EnterAsync() =>
+            (Task)typeof(A350MfdWindow).GetMethod("ActivateAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, null)!;
 
         public List<string> Rows => List.Items.Cast<object>().Select(o => o.ToString()!).ToList();
 
@@ -243,5 +253,23 @@ public class A350MfdWindowNewPageTests
         await rig.ShowAsync("v2_mfd_atc_request");
         Assert.StartsWith("CLEARANCE", rig.Selected);
         return rig;
+    }
+
+    // A step key's row stays where it is: what it brought up is said, and the pilot stays on the key to press on.
+    [Fact]
+    public async Task A_step_key_says_what_it_brought_up_and_keeps_the_pilot_on_it()
+    {
+        using var rig = new Rig("v2_mfd_data_stored_wpt_2of2");
+        await rig.ReadAsync();
+        rig.List.SelectedIndex = rig.Rows.IndexOf("Next, button");
+        rig.AfterPress = "v2_mfd_data_stored_wpt_next";
+        rig.Speech.All.Clear();
+        await rig.EnterAsync();
+        Assert.Equal(new[] { "WPT IDENT: TST02, WPT IDENT: 2/2" }, rig.Speech.All);
+        Assert.Equal("Next, button", rig.Selected);
+
+        rig.Speech.All.Clear();
+        await rig.EnterAsync();   // nothing further
+        Assert.Equal(new[] { A350MfdWindow.NoStepSaid }, rig.Speech.All);
     }
 }
