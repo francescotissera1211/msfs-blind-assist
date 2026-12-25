@@ -196,7 +196,7 @@ public static class A350MfdPage
         {
             var selectors = screen.Elements.Where(b => b.W > 0 && screen.Elements.Any(i => i.Class == b.Class + "Item")).ToList();
             for (int k = 0; k < cells.Count; k++)
-                if (cells[k] is { Colour: "amber", Y: > SurvBodyTop and < SurvBodyBottom } c
+                if (cells[k] is { Colour: "amber", Y: > SurvBodyTop and < SurvBodyBottom } c && c.Text.Any(char.IsLetter)   // a value is no function
                     && !selectors.Any(b => c.X >= b.X && c.X <= b.X + b.W && c.Y >= b.Y - 50 && c.Y < b.Y))
                     cells[k] = c with { Text = c.Text + Inop, Colour = SurvHeadings.Contains(c.Text) ? "white" : "green" };
         }
