@@ -22,7 +22,7 @@ public sealed class A350PauseAlerts
     private long _heldSince;   // the wall clock then, ms
     private bool _heldSaid;
 
-    /// <summary>What to say for one read, else null: the pause, the sim's clock (ABSOLUTE TIME, seconds; null when not known), whether
+    /// <summary>What to say for one read, else null: the pause, the sim's clock (SIMULATION TIME, seconds; null when not known), whether
     /// the pilot paused or no flight runs (nothing of such a pause is said here), and the wall clock (ms).</summary>
     public string? Observe(Display.A350SimPause pause, double? simSeconds = null, bool notOurs = false, long wallMs = 0)
     {
