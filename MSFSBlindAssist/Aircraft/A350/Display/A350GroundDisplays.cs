@@ -793,7 +793,8 @@ public static class A350GroundDisplays
             var column = cells.Where(c => !used.Contains(c) && c.Y < HudFmaBottom && c.X >= x0 && c.X < x1).OrderBy(c => c.Y).ThenBy(c => c.X).ToList();
             if (column.Count == 0) return;
             used.UnionWith(column);
-            var rows = column.GroupBy(c => (int)Math.Round(c.Y / 10)).Select(g => string.Join(" ", g.Select(c => c.Text)));
+            // The font's small capitals are lowercase letters ("ap1" for AP1): read as capitals, as the PFD's.
+            var rows = column.GroupBy(c => (int)Math.Round(c.Y / 10)).Select(g => string.Join(" ", g.Select(c => c.Text.ToUpperInvariant())));
             o.Add($"FMA {name}: {string.Join("; ", rows)}, {column[0].Colour}");
         }
         void Take(IEnumerable<DrawnText> labels) =>
@@ -906,6 +907,15 @@ public static class A350GroundDisplays
             used.Add(vs);
             int fpm = int.Parse(vs.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) * 100;
             o.Add(string.Create(CultureInfo.InvariantCulture, $"Vertical speed: {Math.Abs(fpm)} feet per minute{(fpm > 0 ? " up" : fpm < 0 ? " down" : "")}, {vs.Colour}"));
+        }
+        // The linear deviation off the scale, its figure at the altitude tape's upper end (y 434: the profile above the scale) or its lower
+        // one (y 858), in hundreds of feet as the PFD draws it: "99" above beside the PFD's own 99 and the MFD's VERT DEV -9999 FT, and
+        // 13, 10, 08, 06 below on both displays down the approach to OTHH 34L.
+        foreach (var c in cells.Where(c => !used.Contains(c) && Math.Abs(c.X - HudLinearDeviationX) <= 3 && Digits(c)
+                     && (Math.Abs(c.Y - HudLinearDeviationTop) <= 3 || Math.Abs(c.Y - HudLinearDeviationBottom) <= 3)).Take(1).ToList())
+        {
+            used.Add(c);
+            o.Add($"Linear deviation: {c.Text}, {(Math.Abs(c.Y - HudLinearDeviationTop) <= 3 ? "below" : "above")} the profile, {c.Colour}");
         }
         // The guidance cue, a ring 7 px under the flight path vector's box centre while the aircraft follows it.
         var vector = HudFlightPathVectors.Select(a => HudSprite(capture, a.X, a.Y)).FirstOrDefault(v => v != null);
@@ -1023,7 +1033,7 @@ public static class A350GroundDisplays
     {
         ("Speed target", 284, 10, 1.9), ("VFE next", 121, 28, 1.3),
     };
-    private const float HudTapeTop = 375, HudTapeBottom = 900;
+    private const float HudTapeTop = 375, HudTapeBottom = 900, HudLinearDeviationX = 1280, HudLinearDeviationTop = 434, HudLinearDeviationBottom = 858;
 
     /// <summary>The flight path vector's sprites (its forms with and without the diamond) and the guidance cue's ring, which sits 7 px
     /// under the vector's box centre while the aircraft follows it.</summary>
