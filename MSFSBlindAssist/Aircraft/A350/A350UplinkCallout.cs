@@ -22,7 +22,7 @@ public sealed class A350UplinkCallout
     private static readonly Regex Header = new(@"^\d{4}Z FROM \S+", RegexOptions.Compiled);
     private static readonly Regex Page = new(@"^PGE (\d+)/(\d+)$", RegexOptions.Compiled);
 
-    private string? _previous;      // the last read's message: a whole uplink (header, body, page) or a request's header, null for none
+    private string? _previous;      // the last read's message: a whole uplink (header, body, page) or a request's words, null for none
     private int _previousCount;     // how many messages the last read counted
     private string? _shown;         // the last agreed read's message, and how many messages the pilot knows of
     private int _known;
@@ -49,7 +49,8 @@ public sealed class A350UplinkCallout
             return null;
         }
         var uplink = Find(mailbox);
-        string? whole = uplink is { } u ? u.Header + "\n" + string.Join("\n", u.Body) + "\n" + u.Page : A350Mailbox.HeaderOf(mailbox);
+        string? whole = uplink is { } u ? u.Header + "\n" + string.Join("\n", u.Body) + "\n" + u.Page
+            : A350Mailbox.HeaderAt(mailbox) >= 0 ? string.Join("\n", A350Mailbox.MessageWords(mailbox)) : null;
         var (count, more) = A350Mailbox.MessagesWaiting(mailbox);
         bool agreed = _hasPrevious && whole == _previous && count == _previousCount;
         _previous = whole;

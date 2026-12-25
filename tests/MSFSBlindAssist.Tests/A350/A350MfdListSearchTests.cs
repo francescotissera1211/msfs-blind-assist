@@ -116,6 +116,19 @@ public class A350MfdListSearchTests
         public IReadOnlyList<string> Said => Rig.Speech.All;
     }
 
+    // A waypoint flown twice in one list: the one stood on is picked, not the first of the name.
+    [Fact]
+    public async Task Of_two_entries_with_one_name_the_chosen_one_is_picked()
+    {
+        var fms = new Fms { Entries = Enumerable.Range(0, 12).Select(i => i is 1 or 5 ? "MUXED" : "WPT" + i).ToArray() };
+        await fms.Rig.Run("RefreshAsync", true);
+        var rows = fms.Rig.Window.DisplayList.Items.Cast<object>().Select(i => i.ToString()!).ToList();
+        fms.Rig.Window.DisplayList.SelectedIndex = rows.FindLastIndex(r => r.StartsWith("MUXED", StringComparison.Ordinal));
+        await fms.Rig.Run("ActivateAsync");
+        Assert.Equal("MUXED", fms.Picked);
+        Assert.Equal(5, fms.First + fms.Box);
+    }
+
     [Fact]
     public void Letters_find_the_lists_entry_on_the_screen_without_a_press()
     {

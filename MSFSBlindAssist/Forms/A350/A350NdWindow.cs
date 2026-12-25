@@ -838,10 +838,10 @@ public sealed class A350NdWindow : Form
                 var box = await FindAsync(side, A350BtvArming.IsExitField, 3000);
                 if (box == null) return "BTV EXIT AT is not on the map's LANDING tab.";
                 if (!await ClickAsync(side, box)) return "The ND cannot be reached.";
-                await _input.PressInTurnAsync(side, new[] { "CLR", "ENTER" });
+                bool cleared = await _input.PressInTurnAsync(side, new[] { "CLR", "ENTER" });
                 if (Gone) return null;
                 await _input.ReleaseEntryAsync(side);   // the box keeps the focus after ENTER, as after an entry [A350-18]
-                return null;
+                return cleared ? null : A350MfdInput.KeysNotTakenSaid;
             case A350BtvArming.CloseFunctions:
                 if (await FindAsync(side, l => l.Kind == "tab", 0) != null && await FindAsync(side, l => l.Spoken == "Functions button", 1000) is { } open)
                     await ClickAsync(side, open);

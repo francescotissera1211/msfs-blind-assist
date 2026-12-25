@@ -429,6 +429,36 @@ public class A350NdWindowEfisTests
         Assert.Equal((field.ClickX, field.ClickY), clicks[0]);
     }
 
+    // The exit is cleared by CLR, held and let go, then ENTER; an aircraft that takes no key is said, not taken for a cleared exit.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Clear_btv_presses_clr_then_enter(bool taken)
+    {
+        var landing = Nd("v2_nd_cpt_plan_zoom_landing_tab_none");
+        var sent = new List<string>();
+        var speech = new SpeechCapture();
+        var held = new HashSet<string>();
+        var input = new A350NdInput(rpn =>
+            {
+                sent.Add(rpn);
+                if (rpn.StartsWith("1 ", StringComparison.Ordinal)) held.Add(rpn[2..]); else held.Remove(rpn[2..]);
+            }, (_, _) => Task.CompletedTask,
+            screen => Task.FromResult<A350ScreenReading?>(A350NdInputTests.Shown(screen, A350Unit.InnerLeft, 0)),
+            _ => Task.FromResult<IReadOnlyDictionary<A350Unit, A350UnitView>?>(A350NdInputTests.SixViews()), (_, _, _, _) => Task.FromResult("ok"), null,
+            // As the aircraft: it puts every key back but CLR, which stays until it is let go.
+            taken: (_, key, _) => Task.FromResult<bool?>(taken && (key != "CLR" || !held.Any(h => h.EndsWith("_CLR)", StringComparison.Ordinal)))));
+        using var form = new A350NdWindow(_ => landing, _ => Task.FromResult<A350DrawCapture?>(landing), _ => false, input,
+            speech, (_, _, _) => { }, (_, mode) => mode ? A350BtvArming.PlanMode : A350BtvArming.ZoomRange, null, new Rows(), pfdLatest: GroundPfd)
+        {
+            Wait = _ => Task.CompletedTask,
+        };
+        await Run(form, "ClearBtvAsync");
+        Assert.Equal(new[] { "1 (>L:INI_MCDU1_CLR)", "0 (>L:INI_MCDU1_CLR)", "1 (>L:INI_MCDU1_ENTER)" },
+            sent.Where(s => s.Contains("_CLR)", StringComparison.Ordinal) || s.Contains("_ENTER)", StringComparison.Ordinal)));
+        Assert.Equal(!taken, speech.All.Contains(A350MfdInput.KeysNotTakenSaid));
+    }
+
     // The owner, 2026-11-21 ("Yes, refuse"): Enter on an entry field with the box empty clicked the field and typed nothing, which left
     // it in focus and the side's MFD mouse off [A350-18]. It clicks nothing now and says so.
     [Fact]

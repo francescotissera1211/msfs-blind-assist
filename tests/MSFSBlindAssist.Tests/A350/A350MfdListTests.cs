@@ -150,6 +150,9 @@ public class A350MfdListTests
         Assert.Equal(3, A350MfdListSearch.Row(twice, "MUXED", twice[3]));
         Assert.Equal(1, A350MfdListSearch.Row(twice, "MUXED", twice[1]));
         Assert.Equal(1, A350MfdListSearch.Row(twice, "MUXED"));
+        // The list has moved by a row: which of the two was meant cannot be told. One alone is found wherever it is.
+        Assert.Null(A350MfdListSearch.Row(twice, "MUXED", twice[2]));
+        Assert.Equal(2, A350MfdListSearch.Row(twice, "PASID", twice[0]));
         Assert.True(A350MfdListSearch.IsAt(twice, "MUXED", 3));
         Assert.False(A350MfdListSearch.IsAt(twice, "MUXED", 2));
         // The menu that has just opened over the list still open takes the pilot.
