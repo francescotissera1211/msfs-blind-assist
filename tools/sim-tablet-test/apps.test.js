@@ -1688,3 +1688,10 @@ test('a repeated button that asks for a second press keeps its row\'s name (the 
   assert.ok(l.includes('button|First: Delete'));
   assert.ok(l.includes('button|Second: Delete?'), l.join('\n'));
 });
+
+test('one choice of a row that says the row makes the others say it too (Evaporate, live 2026-12-25)', () => {
+  const row = (name, opts) => `<div><p>${name}</p><div class="seg">${opts.map((o) => `<button>${o}</button>`).join('')}</div></div>`;
+  const l = lines(scraped(page(row('Drying speed', ['Slower', 'Normal', 'Faster']) + row('Text size', ['Small', 'Normal', 'Large'])).A));
+  for (const t of ['Drying speed: Slower', 'Drying speed: Normal', 'Drying speed: Faster', 'Text size: Small', 'Text size: Normal', 'Text size: Large'])
+    assert.ok(l.includes('button|' + t), t + ' in\n' + l.join('\n'));
+});

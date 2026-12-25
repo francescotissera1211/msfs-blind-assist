@@ -2089,7 +2089,7 @@
   // Every field is keyed by its own name ('field:Manual'), one or many, so the row's words never
   // reach the key, and a twin appearing or going never rebuilds the one already there (FPD-5).
   A.qualifyRepeats = function (els) {
-    var groups = {};
+    var groups = {}, rows = [], named = {};
     for (var i = 0; i < els.length; i++) {
       var e = els[i];
       if (!A._nodes[e.idx] || !e.text) continue;
@@ -2123,7 +2123,7 @@
       if (!groups.hasOwnProperty(gk2)) continue;
       var g = groups[gk2], t = gk2.slice(2);
       if (g.length < 2) continue;
-      var names = namesBy(g, t, A.rowContext) || namesBy(g, t, A.rowLine);
+      var byRow = namesBy(g, t, A.rowContext), names = byRow || namesBy(g, t, A.rowLine);
       if (!names) {
         // Fields that are parts of one date or time (the Flight Planner's Flight date: month, day, year)
         // say which part, from their choices.
@@ -2151,7 +2151,21 @@
         if (parts) for (var pq = 0; pq < g.length; pq++) g[pq].text = g[pq].text + ' ' + parts[pq];
         continue;
       }
-      for (var m = 0; m < g.length; m++) g[m].text = names[m] + ': ' + g[m].text;
+      for (var m = 0; m < g.length; m++) {
+        if (byRow && !g[m].controlType) rows.push({ row: A._nodes[g[m].idx].parentElement, name: names[m] });
+        g[m].text = names[m] + ': ' + g[m].text;
+        named[g[m].idx] = 1;
+      }
+    }
+    // The other choices beside one that says its row say it too: "Slower", "Drying speed: Normal", "Faster" read as three things.
+    for (var rw = 0; rw < rows.length; rw++) {
+      for (var ob = 0; ob < els.length; ob++) {
+        var o = els[ob], on = A._nodes[o.idx];
+        if (!on || !o.text || o.controlType || o.kind !== 'button' || named[o.idx] || on.parentElement !== rows[rw].row) continue;
+        if (o.text === rows[rw].name || A.rowContext(on, o.text) !== rows[rw].name) continue;
+        o.text = rows[rw].name + ': ' + o.text;
+        named[o.idx] = 1;
+      }
     }
   };
 

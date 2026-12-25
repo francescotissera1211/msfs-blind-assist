@@ -40,7 +40,7 @@ const has = (l, ...want) => { for (const w of want) assert.ok(l.includes(w), w +
 
 test('one listener for the whole page: its boxes are the buttons, never the page', () => {
   const p = open('addon-evaporate'), l = lines(p.read());
-  has(l, 'static|Ground for', 'button|Real time', 'button|Report a problem', 'button|Slower');
+  has(l, 'static|Ground for', 'button|Real time', 'button|Report a problem', 'button|Drying speed: Slower');
   assert.equal(p.press('Real time'), true);
   assert.equal(p.window.__presses.length, 1, 'one click, which the page\'s own listener hears');
 });
@@ -49,13 +49,13 @@ test('the one that is on of several choices says selected, never "Off (on)"', ()
   has(read('addon-evaporate'),
     'button|Sim date (selected)', 'button|Real time',
     'button|Sim clock (selected)', 'button|Real clock',
-    'button|Drying speed: Normal (selected)', 'button|Slower',
+    'button|Drying speed: Normal (selected)', 'button|Drying speed: Slower',
     'button|Big puddles: Damp (selected)', 'button|Big puddles: Off',
-    'button|Auto (selected)', 'button|Soaked',
+    'button|Ground look: Auto (selected)', 'button|Ground look: Soaked',
     'button|Real Snow: On (selected)', 'button|Real Snow: Off',
-    'button|More (selected)', 'button|Wet patches on snow: Normal',
+    'button|Wet patches on snow: More (selected)', 'button|Wet patches on snow: Normal',
     'button|Evaporate: On (selected)', 'button|Evaporate: Off',
-    'button|Text size: Normal (selected)', 'button|Large');
+    'button|Text size: Normal (selected)', 'button|Text size: Large');
   has(read('addon-atmosphere-haze'), 'button|Sky & Haze (selected)');
 });
 
