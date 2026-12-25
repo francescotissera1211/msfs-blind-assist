@@ -15,6 +15,12 @@ public readonly record struct A350Rgba(float R, float G, float B, float A)
         ("green", 0.31f, 0.73f, 0.28f),
     };
 
+    /// <summary>Colours the nearest name gets wrong, each by its own figures alone: the A350's yellow (the temporary flight plan's), nearer
+    /// white than pure yellow, and the dark one of the airport map's taxiway names, nearer grey.</summary>
+    private static readonly (string Name, float R, float G, float B)[] Exact = { ("yellow", 1, 0.94f, 0.52f), ("yellow", 0.71f, 0.667f, 0.282f) };
+
+    private const float ExactSlack = 0.015f;
+
     /// <summary>A named colour back as a colour (white for an unknown name), so a text re-built from a cell keeps
     /// the colour it was read with: every name <see cref="NameOf"/> gives maps back to itself.</summary>
     public static A350Rgba Of(string name)
@@ -28,6 +34,8 @@ public readonly record struct A350Rgba(float R, float G, float B, float A)
     public static string NameOf(A350Rgba? c)
     {
         if (c is not A350Rgba v) return "?";
+        foreach (var (n, r, g, b) in Exact)
+            if (Math.Abs(v.R - r) <= ExactSlack && Math.Abs(v.G - g) <= ExactSlack && Math.Abs(v.B - b) <= ExactSlack) return n;
         string best = "?"; float bd = float.MaxValue;
         foreach (var (n, r, g, b) in Named)
         {

@@ -88,8 +88,8 @@ public sealed class A350AVarAnswers
 }
 
 /// <summary>
-/// The idents the ND shows, asked for as calculator code (live, in flight: <c>(A:NAV IDENT:2, String)</c> and both
-/// ADF idents), answered as strings from MSFSBA's NAV radio read. Safe from the display thread: each value is
+/// The idents the ND and the PFD show, asked for as calculator code (live, in flight: <c>(A:NAV IDENT:2, String)</c> and both
+/// ADF idents; the PFD's landing system, on receiver 3: unanswered it drew the frequency for the ident), answered as strings from MSFSBA's NAV radio read. Safe from the display thread: each value is
 /// replaced whole.
 /// </summary>
 public sealed class A350CalcStrings
@@ -102,10 +102,10 @@ public sealed class A350CalcStrings
     public A350CalcStrings(Action<string>? unknown = null) => _unknown = unknown;
 
     /// <summary>The latest idents from the sim (an empty string: no station).</summary>
-    public void Update(string nav1, string nav2, string adf1, string adf2) =>
+    public void Update(string nav1, string nav2, string adf1, string adf2, string nav3) =>
         _values = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["(A:NAV IDENT:1, String)"] = nav1, ["(A:NAV IDENT:2, String)"] = nav2,
+            ["(A:NAV IDENT:1, String)"] = nav1, ["(A:NAV IDENT:2, String)"] = nav2, ["(A:NAV IDENT:3, String)"] = nav3,
             ["(A:ADF IDENT:1, String)"] = adf1, ["(A:ADF IDENT:2, String)"] = adf2,
         };
 

@@ -44,7 +44,7 @@ public static class A350RmpPage
     }
 
     private static readonly System.Text.RegularExpressions.Regex VhfLine = new(
-        @"^VHF(?<line>[1-3]): active (?<active>[^,]+), \w+; standby (?<standby>[^,]+), \w+$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        @"^VHF(?<line>[1-3]): active (?<active>[^,]+), \w+; standby (?<standby>[^,]+), \w+(; transmitting, \w+)?$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>What VHF <paramref name="line"/> holds in a slot by the screen, in Hz; null when the VHF page is not up or the slot holds
     /// no frequency (VHF 3 while it is the datalink radio shows DATA).</summary>
@@ -93,6 +93,9 @@ public static class A350RmpPage
             var parts = new List<string>();
             if (active != null) { used.Add(active); parts.Add($"active {active.Text}, {active.Colour}"); }
             if (standby != null) { used.Add(standby); used.UnionWith(typed); parts.Add($"standby {standby.Text}, {standby.Colour}"); }
+            // The radio this RMP transmits on is named in black in a green box; the others are white (OTHH, 2026-12-25: VHF 1 on the
+            // captain's, VHF 2 on the first officer's, none on the third).
+            if (name.Colour == "black") parts.Add("transmitting, green");
             lines.Add(new RmpLine($"{name.Text}: " + string.Join("; ", parts), EntryUnderWay: typed.Count > 0));
         }
         foreach (var rest in cells.Where(c => !used.Contains(c)).OrderBy(c => c.Y).ThenBy(c => c.X))
