@@ -214,8 +214,15 @@ public class A350MfdWindowRunTests
     {
         using var rig = new Rig { Draw = side => A350MfdFixtures.Own("v2_mfd_active_fpln", side) };
         await rig.Run("RefreshAsync", true);
-        rig.AtWait = _ => { if (rig.Pressed("SCROLL_DOWN") == 8) rig.Draw = side => A350MfdFixtures.Own("v2_mfd_fpln_arrival_rnp", side); };
+        bool followed = false;
+        rig.AtWait = _ =>
+        {
+            followed |= rig.Window.RefreshesBySecond;
+            if (rig.Pressed("SCROLL_DOWN") == 8) rig.Draw = side => A350MfdFixtures.Own("v2_mfd_fpln_arrival_rnp", side);
+        };
         await rig.Run("PageAsync", true);
+        Assert.False(followed, "the rows passing by would be read out");
+        Assert.True(rig.Window.RefreshesBySecond);
         Assert.Equal(8, rig.Pressed("SCROLL_DOWN"));
         Assert.Equal("Next page", rig.Speech.All.Single(s => s.EndsWith("page", StringComparison.Ordinal)));
         var lines = A350MfdFixtures.Lines("v2_mfd_fpln_arrival_rnp", 0);
