@@ -625,6 +625,46 @@ test('with focus following, a panel that follows another gives the focus back to
   assert.strictEqual(s.window.document.activeElement.textContent, 'AIRPORT', 'focus did not come back to the button that opened the first');
 });
 
+// Live 2026-12-25: CHARTS pressed on an airport just chosen shows "OTHH" and no category for a second; the focus went to
+// "Previous page, dimmed" and stayed there.
+test('with focus following, a panel still loading keeps the focus on its title, then says it whole and goes in', async (t) => {
+  const s = loadShell(t);
+  const head = text => ({ idx: 0, kind: 'heading', controlType: '', text, clickable: false, level: 2, key: 'ois-panel:charts' });
+  const page = [btn(1, 'AIRPORT'), btn(2, 'CHARTS')];
+  const pager = [btn(8, 'Previous page, dimmed'), btn(9, 'BACK')];
+  const open = () => {
+    s.buttonByLabel('CHARTS').focus();
+    s.buttonByLabel('CHARTS').click();
+    follow(s, 'Terml Chart', [head('OTHH, loading'), ...pager]);
+  };
+  follow(s, 'Terml Chart', page);
+  open();
+  assert.strictEqual(s.window.document.activeElement.textContent, 'OTHH, loading');
+  follow(s, 'Terml Chart', [head('OTHH, Hamad Intl'), btn(5, 'ALL'), btn(6, 'REF'), ...pager]);
+  assert.strictEqual(await s.spoken(), 'OTHH, Hamad Intl');
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('ALL'));
+  s.buttonByLabel('BACK').focus();
+  s.buttonByLabel('BACK').click();
+  follow(s, 'Terml Chart', page);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('CHARTS'), 'focus did not come back');
+  // A pilot who has moved on meanwhile stays where they are.
+  open();
+  s.buttonByLabel('BACK').focus();
+  follow(s, 'Terml Chart', [head('OTHH, Hamad Intl'), btn(5, 'ALL'), btn(6, 'REF'), ...pager]);
+  assert.strictEqual(s.window.document.activeElement, s.buttonByLabel('BACK'));
+});
+
+// Live 2026-12-25: the window opened with AIRPORT MANAGEMENT already up; ACCEPT left the focus on "Zoom out, dimmed".
+test('with focus following, a panel nobody saw open closes onto the page title', (t) => {
+  const s = loadShell(t);
+  const head = { idx: 0, kind: 'heading', controlType: '', text: 'AIRPORT MANAGEMENT', clickable: false, level: 2, key: 'ois-panel:airports' };
+  follow(s, 'Terml Chart', [head, btn(4, 'CLEAR FROM'), btn(5, 'ACCEPT')]);
+  s.buttonByLabel('ACCEPT').focus();
+  s.buttonByLabel('ACCEPT').click();
+  follow(s, 'Terml Chart', [btn(1, 'Menu'), btn(2, 'AIRPORT'), btn(3, 'Zoom out, dimmed')]);
+  assert.strictEqual(s.window.document.activeElement, s.window.document.getElementById('pgttl'));
+});
+
 test('with focus following, a panel already open when the page is first read leaves focus alone', (t) => {
   const s = loadShell(t);
   const head = { idx: 0, kind: 'heading', controlType: '', text: 'CLIPS MANAGER', clickable: false, level: 2, key: 'ois-panel:CLIPS MANAGER' };

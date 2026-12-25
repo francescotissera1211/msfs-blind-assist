@@ -458,6 +458,16 @@
     if (!left) e.dispatchEvent(new Event('blur'));
   };
 
+  // CHARTS of an airport just chosen holds its code alone for a second, without its name and categories (live 2026-12-25): its title says
+  // so (", loading": the window keeps the focus there), for CHARTS_LOAD_MS at the most.
+  A.CHARTS_LOAD_MS = 10000;
+  A._chartsAsked = 0;
+  A.chartsLoading = function (panel) {
+    if (panel.querySelector('.charts-category')) { A._chartsAsked = 0; return false; }
+    if (!A._chartsAsked) A._chartsAsked = Date.now();
+    return Date.now() - A._chartsAsked < A.CHARTS_LOAD_MS;
+  };
+
   // The airport and runway dialog's runways, said as they appear after an ICAO or a key of the dialog (within DIALOG_WAIT_MS), never
   // as the dialog opens.
   A.DIALOG_WAIT_MS = 15000;
@@ -587,6 +597,8 @@
       // What the OIS was asked in a panel that has closed since has no answer to wait for; a line past its time is dropped wherever it stood.
       var amPanel = document.querySelector('.airport-management');
       if (!amPanel || !A.shown(amPanel)) A.airportAsked = {};
+      var cmPanel = document.querySelector('.charts-manager');
+      if (!cmPanel || !A.shown(cmPanel)) A._chartsAsked = 0;
       for (var nid in A.notes) A.noteOf(nid);
 
       var walk = A.readingOrder(all);
@@ -767,8 +779,9 @@
         // their own: the window tells the panel from the list it was opened from by it.
         if (A.hasCls(e, 'charts-panel__title')) {
           A.own(e);
-          var chartsPanel = !!e.closest('.charts-manager');
-          push(null, { kind: 'heading', level: 2, text: A.text(e) || (chartsPanel ? 'CHARTS' : 'AIRPORT MANAGEMENT'), key: 'ois-panel:' + (chartsPanel ? 'charts' : 'airports') });
+          var chartsPanel = e.closest('.charts-manager');
+          push(null, { kind: 'heading', level: 2, key: 'ois-panel:' + (chartsPanel ? 'charts' : 'airports'),
+            text: (A.text(e) || (chartsPanel ? 'CHARTS' : 'AIRPORT MANAGEMENT')) + (chartsPanel && A.chartsLoading(chartsPanel) ? ', loading' : '') });
           continue;
         }
         if (A.hasCls(e, 'charts-manager__header')) {

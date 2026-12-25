@@ -195,3 +195,15 @@ test('RESUME FLIGHT stays reachable while a dialog or a panel is open', () => {
   assert.deepEqual(tablet.slice(0, 2).map(line), [['heading', 'PAUSED AT TOD'], ['button', 'RESUME FLIGHT']]);
   assert.ok(!read('efb_dashboard', { agent: 'efb' }).els.some(e => e.text === 'RESUME FLIGHT'));
 });
+
+// Live 2026-12-25: for a second after CHARTS the panel of an airport just chosen holds its code alone, without name and categories.
+test('CHARTS says it is loading until its categories are there, and not for ever', () => {
+  const { A, window } = read('ois2_termlchart_charts_clip', { before: w => {
+    w.document.querySelectorAll('.charts-manager .charts-category').forEach(c => c.remove());
+    w.document.querySelector('.charts-manager .charts-panel__title').textContent = 'OTHH';
+  } });
+  const now = Date.now(), title = els => els.find(e => e.key === 'ois-panel:charts').text;
+  assert.equal(title(at(A, 100, now)), 'OTHH, loading');
+  assert.equal(title(at(A, 11000, now)), 'OTHH');
+  assert.ok(window);
+});

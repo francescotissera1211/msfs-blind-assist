@@ -2016,6 +2016,14 @@ public class FbwEfbForm : Form
   // A panel the OIS opens over its page (ois-panel:, its title: AIRPORT / RUNWAY, AIRPORT MANAGEMENT, CLIPS MANAGER, CHARTS): read first, so
   // it stood above the button pressed and nothing said it had opened; closed, the focus fell on any control (flown 2026-12-23).
   function panel(node) { return /\|k:ois-panel:/.test(node.getAttribute('data-key') || ''); }
+  // One whose title says it is still loading (CHARTS of an airport just chosen) holds the focus on that title until it is in.
+  var loadingPanel = null;
+  function stillLoading(node) { return /, loading$/.test(node.textContent || ''); }
+  function enterPanel(node) {
+    announce(node.textContent || '');
+    for (var x = node.nextSibling; x; x = x.nextSibling) { var c = focusableIn(x); if (c) { c.focus(); return true; } }
+    return false;
+  }
   window.__render = function (payload) {
     var sig = JSON.stringify(payload);
     if (sig === window.__lastRenderSig) return;        // identical payload — nothing to do
@@ -2128,9 +2136,11 @@ public class FbwEfbForm : Form
         if (!panel(pn) || panelsBefore[pn.getAttribute('data-key')]) continue;
         // A panel that follows another (the airport list's title opens AIRPORT MANAGEMENT) keeps the first one's opener.
         if (!opener || !Object.keys(panelsBefore).length) opener = pressedKey;
-        announce(pn.textContent || '');
-        for (var px = pn.nextSibling; px; px = px.nextSibling) { var pc = focusableIn(px); if (pc) { pc.focus(); return; } }
+        if (stillLoading(pn)) { loadingPanel = pn; pn.tabIndex = -1; pn.focus(); return; }
+        if (enterPanel(pn)) return;
       }
+      if (loadingPanel && (!list.contains(loadingPanel) || document.activeElement !== loadingPanel)) loadingPanel = null;
+      if (loadingPanel && !stillLoading(loadingPanel)) { var loadedPanel = loadingPanel; loadingPanel = null; if (enterPanel(loadedPanel)) return; }
       // A list the press opened under its button ('(collapsed)' now '(expanded)'): focus on its first item.
       var opened = heldNode && heldWasCollapsed && heldNode.parentNode === list && /\(expanded\)$/.test(heldNode.textContent);
       var from = dialog && justPressed ? dialog : opened ? heldNode : null;
@@ -2151,6 +2161,10 @@ public class FbwEfbForm : Form
         opener = null;
         var oc = ctrlOf(openerNode); if (oc && oc.focus) { oc.focus(); return; }
       }
+      // A panel that was open before the window read the page has no button to go back to: the page's title, not whatever control stands there.
+      var panelShut = false;
+      for (var ps in panelsBefore) if (!used[ps]) panelShut = true;
+      if (panelShut && !openerNode && pressed && (!list.contains(document.activeElement) || document.activeElement === document.body)) { title.focus(); return; }
     }
     // Focus the first control now standing where the removed one stood (a control rebuilt in its
     // place, an unkeyed label change, takes it), else the nearest control before it, else the
