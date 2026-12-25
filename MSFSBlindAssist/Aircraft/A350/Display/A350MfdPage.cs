@@ -727,9 +727,9 @@ public static class A350MfdPage
         {
             var f = fields[k];
             // With no label and no column, the tab the page is on says what the page's one such box holds (VERT REV's SPD);
-            // with several, a tab name would mislead ("CRZ: ..." on PERF CRZ).
+            // with several, a tab name would mislead ("CRZ: ..." on PERF CRZ), and an open list may cover the box's own name (NEW NAVAID's LONG).
             // (A label may be drawn with its colon: NOTIFY TO ATC:. D-ATIS's boxes hold airports and have no label.)
-            string name = f.Label?.Text.TrimEnd(':', ' ') ?? columnNames.GetValueOrDefault(k) ?? (inCmsOrder != null ? new[] { "CMS from", "CMS Mach", "CMS to" }[inCmsOrder.IndexOf(f.X0)] : null) ?? (unnamed == 1 ? pageTab : null)
+            string name = f.Label?.Text.TrimEnd(':', ' ') ?? columnNames.GetValueOrDefault(k) ?? (inCmsOrder != null ? new[] { "CMS from", "CMS Mach", "CMS to" }[inCmsOrder.IndexOf(f.X0)] : null) ?? (unnamed == 1 && popups.Count == 0 ? pageTab : null)
                 ?? (datis ? "Airport" : "Field");
             if (f.Label?.Text is "H" or "MIN")
             {

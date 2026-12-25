@@ -14,6 +14,15 @@ public class A350GroundDisplaysTests
     // its expected sentences kept, on the 2.0.0 capture it needs. The flight plan's states are the flight OMDB to OTHH's (2026-12-24).
     private const string Arrival = "v2_unit_inner_left_flight1_170";   // descending to EGNUG, 3500 selected
 
+    // OTHH's map from the stand at OMDB, 2026-12-25: no vertical display is drawn, and the ND's own message boxes stand where its caption would.
+    [Fact]
+    public void A_message_under_the_airport_map_is_not_the_vertical_displays()
+    {
+        var lines = A350GroundDisplays.ReadNd(NdOf("v2_nd_plan_zoom2_btv_short"));
+        Assert.Contains("NAV PRIMARY, white", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Vertical display", StringComparison.Ordinal));
+    }
+
     // Live 2026-10-30, on the arrival: the vertical display's waypoints read by rows of names, with nothing of where they lie. Each stands
     // beside its symbol on the two scales; the MSA is a line at its height with no figure.
     [Fact]

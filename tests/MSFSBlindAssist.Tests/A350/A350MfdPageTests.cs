@@ -345,6 +345,8 @@ public class A350MfdPageTests
     [Fact]
     public void A_new_navaids_second_position_box_is_its_longitude()
     {
+        // Under the open CLASS list its name is covered, and it is not the tab's either.
+        Assert.DoesNotContain(Spoken("v2_mfd_data_new_navaid_class_list"), l => l.StartsWith("PILOT STORED NAVAIDS:", StringComparison.Ordinal));
         var spoken = Spoken("v2_mfd_data_new_navaid");
         int at = spoken.IndexOf("LAT: none, cyan");
         Assert.True(at >= 0, string.Join(" | ", spoken));

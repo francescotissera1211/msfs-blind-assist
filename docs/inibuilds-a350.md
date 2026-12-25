@@ -226,6 +226,11 @@ Seen in the owner's Clear BTV of that flight (BTV armed on K9), not looked into:
 and ENTER, "ENTRY OUT OF RANGE" was spoken (an FMS message); the A/BRK press that followed took BTV off and wiped the exit
 ("BTV off.", the aircraft's exit offset 0 afterwards).
 
+On the ground nothing typed takes the exit off (OTHH's 34L from the stand at OMDB, 2026-12-25): CLR and ENTER, BACKSPACE and
+ENTER, a 0, and A/BRK (RTO on and off) all left 435 M in BTV EXIT AT. The map does it: SET BTV EXIT in the menu of an exit the
+aircraft accepts, then UNSET BTV EXIT in the same menu; an exit typed as a distance has no UNSET of its own. Clear BTV therefore
+reads the field after its keys and says an exit that stays.
+
 The window's BTV row reads Read exits, BTV exit, Arm exit, Landing runway, Arm runway, Clear BTV, BTV (the owner,
 2026-12-22: the runway chosen in the MFD is set already, so its two controls come after the exits'). The Landing runway box
 lists the runways of the flight plan's arrival airport as the aircraft's own airport map has them (`A350ArrivalRunways`, the
