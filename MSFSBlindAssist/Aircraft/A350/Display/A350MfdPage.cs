@@ -707,6 +707,15 @@ public static class A350MfdPage
             }
         }
 
+        // A key that shows only its state takes the name beside it (SURV TRAFFIC's FLT ID DISPLAY ON ND, live 2026-12-25: "OFF button").
+        foreach (var key in keys.Where(k => k.Name is "ON" or "OFF"))
+            if (cells.Where(c => c.Colour == "white" && !inControls.Contains(c) && !inFields.Contains(c) && c.X < key.X0 && Math.Abs(c.Y - key.RowY) <= 12)
+                    .OrderByDescending(c => c.X).FirstOrDefault() is { } state)
+            {
+                lines[key.At] = lines[key.At] with { Line = lines[key.At].Line with { Spoken = $"{state.Text}: {lines[key.At].Line.Spoken}" } };
+                used.Add(state);
+            }
+
         // A label two fields share takes each field's column header: the nearest text above it in its column.
         int unnamed = Enumerable.Range(0, fields.Count).Count(k => fields[k].Label == null && !columnNames.ContainsKey(k));
         // VERT REV's CMS draws three boxes under no labels: where the constant Mach segment begins, its Mach, where it ends (live 2026-10-30).
@@ -892,10 +901,29 @@ public static class A350MfdPage
         // Only the common frame was read: the pilot hears it, then that the page's body cannot be read yet.
         if (!screen.BodyDescribed)
             ordered.Add(new MfdLine("text", NotReadableYet, NoClick, NoClick));
-        return ChecklistItems(NumberedBoxes(ordered));
+        return ChecklistItems(NumberedBoxes(NumberedFields(ordered)));
     }
 
     private static readonly Regex RowNumber = new(@"^\D+ ([2-9]):", RegexOptions.Compiled), BoxName = new(@"^(.+?)(?= check box, )", RegexOptions.Compiled);
+
+    /// <summary>A new waypoint's three places with their bearings, and the time page's two local times, are told apart by number, as FIX
+    /// INFO's radials are (live 2026-12-25: "PLACE", "BRG" three times over).</summary>
+    private static List<MfdLine> NumberedFields(List<MfdLine> lines)
+    {
+        // (The time page's own first UTC is the clock, its markers' are numbered already.)
+        string? of = PageTitle(lines) switch { "DATA/WAYPOINT" => "", "POSITION/TIME" => "UTC DIFF ", _ => null };
+        if (of == null) return lines;
+        var met = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            int at = lines[i].Spoken.IndexOf(": ", StringComparison.Ordinal);
+            if (lines[i].Kind != "field" || at <= 0 || !lines[i].Spoken.StartsWith(of, StringComparison.Ordinal)) continue;
+            string name = lines[i].Spoken[..at];
+            met[name] = met.GetValueOrDefault(name) + 1;
+            if (met[name] > 1) lines[i] = lines[i] with { Spoken = $"{name} {met[name]}{lines[i].Spoken[at..]}" };
+        }
+        return lines;
+    }
 
     /// <summary>A check box named by its column takes the number its row's fields have (POSITION/TIME's three AURAL ALERT, 2026-12-25).</summary>
     private static List<MfdLine> NumberedBoxes(List<MfdLine> lines)
@@ -1385,6 +1413,17 @@ public static class A350MfdPage
         return null;
     }
 
+    /// <summary>Where the MFD window moves when a new page's body is drawn a reading after its title (SURV, live 2026-12-25: for one reading
+    /// there was only CLEAR INFO and the scratchpad below it, and the pilot stayed on CLEAR INFO at the full page's foot): its first line,
+    /// while the pilot stands where the empty page put them; null otherwise.</summary>
+    public static int? BodyCame(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on)
+    {
+        static bool Bare(IReadOnlyList<MfdLine> lines) => lines.SkipWhile(l => l.Kind != "title").Skip(1)
+            .All(l => l.Kind == "scratchpad" || l.Kind == "button" && l.Spoken.StartsWith("CLEAR INFO", StringComparison.Ordinal));
+        return on is int i && PageTitle(before) is { } title && SameTitle(title, PageTitle(now)) && i == (FirstBelowTitle(before) ?? 0)
+            && Bare(before) && !Bare(now) ? FirstBelowTitle(now) : null;
+    }
+
     /// <summary>Two titles a pilot hears alike: the colour of TMPY's box is no word of it, and a title read with no box under it has none.</summary>
     private static bool SameTitle(string title, string? other) =>
         other != null && A350MfdWording.Speak("title", title) == A350MfdWording.Speak("title", other);
@@ -1443,12 +1482,28 @@ public static class A350MfdPage
         from != null && on is int i && i >= 0 && i < before.Count && before[i].Kind == "menuitem" && !now.Any(l => l.Kind == "menuitem" || l.Popup)
             && Page(from.Lines) == Page(now) ? from.In(now) : null;
 
-    /// <summary>The first line of a form that came up on the page: three rows or more where none stood before.</summary>
-    private static int? FormThatCame(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now)
+    /// <summary>The first line of a form that came up on the page: three rows or more (<paramref name="rows"/>) where none stood before.</summary>
+    private static int? FormThatCame(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int rows = 3)
     {
         var stood = before.Where(l => l.Kind != "menuitem").Select(l => (l.ClickX, l.ClickY)).ToHashSet();
         var came = now.Select((l, i) => (l, i)).Where(p => p.l.Kind != "title" && !stood.Contains((p.l.ClickX, p.l.ClickY))).ToList();
-        return came.Count >= 3 ? came[0].i : null;
+        return came.Count >= rows ? came[0].i : null;
+    }
+
+    /// <summary>Where the MFD window moves when a key the pilot pressed has gone and other rows have come in its place under the same title
+    /// (DATA/AIRPORT, live 2026-12-25: a runway's key opens its page, RWY LIST the runways again, and the pilot was left on whatever stood at
+    /// that row's number, the scratchpad): the page's first line that is not as it was, or <paramref name="from"/>, the key those rows were left by, when it is back.
+    /// Null for any other change.</summary>
+    public static int? KeysRows(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, MfdLine? pressed, MfdLine? from)
+    {
+        if (pressed is not { Kind: "button" } || on is not int i || i < 0 || i >= before.Count || before[i] != pressed
+            || Page(before) != Page(now) || now.Any(l => l.Kind == "menuitem" || l.Popup || l.Spoken == pressed.Spoken)
+            || FlightPlanRows(now).Count > 0) return null;   // (a plan's rows move by themselves as its revision goes in)
+        // A key drawn where the pressed one stood is that key with other words, unless a whole form came with it (NEW WPT's STORE).
+        if (FormThatCame(before, now, now.Any(l => l.ClickX == pressed.ClickX && l.ClickY == pressed.ClickY) ? 3 : 2) == null) return null;
+        int first = FirstBelowTitle(now) ?? 0;
+        while (first < now.Count && before.Contains(now[first])) first++;
+        return from == null ? first : now.Select((l, n) => (l, n)).Where(p => p.l == from).Select(p => (int?)p.n).FirstOrDefault() ?? first;
     }
 
     /// <summary>Where the MFD window moves when the form a key's list opens is drawn a reading after that list went (DEPARTURE, live

@@ -336,6 +336,11 @@ public sealed class A350MfdWindow : Form
     /// <summary>Where the pilot stood when the question shown came up (<see cref="A350MfdPage.AskedFrom"/>).</summary>
     private A350LinePlace? _askedFrom;
 
+    /// <summary>The key pressed last, for as long as its rows may take to come, and the key the rows now shown were opened by
+    /// (<see cref="A350MfdPage.KeysRows"/>).</summary>
+    private (MfdLine Line, DateTime Until)? _pressed;
+    private MfdLine? _rowsLeftBy;
+
     /// <summary>The line the menu now shown was opened from (<see cref="A350MfdPage.MenuFrom"/>).</summary>
     private A350LinePlace? _menuFrom;
 
@@ -383,6 +388,8 @@ public sealed class A350MfdWindow : Form
             if (title != null) _announcer.Announce(A350MfdWording.Speak("title", title));
             if ((title != null || before.Count == 0 && _lines.Count > 0) && _list.Items.Count > 0)
                 _list.SelectedIndex = ListedIndex(_lines, A350MfdPage.FirstBelowTitle(_lines)) is int below && below < _list.Items.Count ? below : 0;
+            else if (ListedIndex(_lines, A350MfdPage.BodyCame(before, _lines, on)) is int body && body < _list.Items.Count)
+                _list.SelectedIndex = body;
             // A menu that has just opened takes the selection to its first item, where a sighted pilot looks.
             if (ListedIndex(_lines, A350MfdPage.MenuJustOpened(before, _lines)) is int first && first < _list.Items.Count)
                 _list.SelectedIndex = first;
@@ -411,10 +418,18 @@ public sealed class A350MfdWindow : Form
                 if (A350MfdPage.PassesToMailbox(before[on!.Value])) _announcer.Announce("Passed to the mailbox");
                 _list.SelectedIndex = menu;
             }
+            // The key pressed has gone and other rows stand in its place: on the first of them, or back on the key they were left by.
+            else if (title == null && _pressed is { } key && DateTime.UtcNow < key.Until && A350MfdPage.KeysRows(before, _lines, on, key.Line, _rowsLeftBy) is int came
+                && ListedIndex(_lines, came) is int row && row < _list.Items.Count)
+            {
+                _list.SelectedIndex = row;
+                (_rowsLeftBy, _pressed) = (_lines[came] == _rowsLeftBy ? null : key.Line, null);   // back where they came from: the way starts anew
+            }
             // A key whose words other keys of the page share: by its place, never another one's.
             else if (title == null && ListedIndex(_lines, A350MfdPage.OneOfSeveral(before, _lines, on)) is int own && own < _list.Items.Count
                 && own != _list.SelectedIndex)
                 _list.SelectedIndex = own;
+            if (title != null) (_rowsLeftBy, _pressed) = (null, null);
             _askedFrom = A350MfdPage.AskedFrom(_askedFrom, before, _lines, on, _menuFrom);
             _menuFrom = A350MfdPage.MenuFrom(_menuFrom, before, _lines, on);
             // The FMS message, in the scratchpad or, on the checklists, in its place: said as it appears.
@@ -671,13 +686,14 @@ public sealed class A350MfdWindow : Form
         int side = Side;
         var before = _lines;
         if (types) _entries++;
+        else _pressed = (line, DateTime.UtcNow.AddSeconds(5));
         try
         {
             if (!Went(await _input.ActAsync(side, line.ClickX, line.ClickY, types ? typed : null), typed)) return;
             if (types)
             {
                 _scratchpad.Clear();
-                _announcer.Announce(typed);   // the entry said back as it is sent, as the A380 window says it
+                _announcer.Announce(A350MfdClear.EntrySaid(line, typed));   // said back as it is sent, as the A380 window says it
                 await AfterEntryAsync(side, line);
             }
         }
