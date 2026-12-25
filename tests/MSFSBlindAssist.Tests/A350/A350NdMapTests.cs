@@ -89,13 +89,13 @@ public class A350NdMapTests
         Assert.Contains("Ground speed: 0, green", lines);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the first officer's ND at the stand with the airport map, the position box and a concourse")]
+    [Fact]
     public void At_the_stand_the_first_officer_reads_the_stand_and_the_buildings()
     {
-        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_fo_arc_anf_0_5"));
-        Assert.Equal("Position: A5, yellow", Line(lines, "Position"));
-        Assert.Equal("Stands and buildings: CONCOURSE A, cyan", Line(lines, "Stands and buildings"));
-        Assert.Equal("Map range: 0.5 NM, cyan", Line(lines, "Map range"));
+        var lines = A350GroundDisplays.ReadNd(Nd("v2_nd_fo_arc_anf_1"));
+        Assert.Equal("Position: B1, yellow", Line(lines, "Position"));
+        Assert.StartsWith("Stands and buildings: CONCOURSE C, TERMINAL 1, CARGO MEGA TERMINAL, CONCOURSE D", Line(lines, "Stands and buildings"));
+        Assert.Equal("Map range: 1 NM, cyan", Line(lines, "Map range"));
     }
 
     // Without the map (no airport map names drawn), the ND reads as before: no map lines.

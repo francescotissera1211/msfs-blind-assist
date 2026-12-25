@@ -105,7 +105,8 @@ public class A350WaypointCalloutTests
 
     /// <summary>The captures of a lit ND that do hold a flight plan, its TO waypoint drawn: the departure from EDDB 06R, TO "1150"
     /// (plan v2-04 Task F3), and the same plan once "1150" was sequenced, TO DB552 (Task F3b; <see cref="A350NdPlanPointTests"/>), and lined up at Dubai for OTHH (2026-12-24).</summary>
-    private static readonly string[] WithAFlightPlan = { "v2_nd_cpt_departure_plan_point_1150", "v2_nd_cpt_sequenced_plan_point_1150", "v2_nd_navaid_min", "v2_nd_arc_wpt_menu" };
+    private static readonly string[] WithAFlightPlan = { "v2_nd_cpt_departure_plan_point_1150", "v2_nd_cpt_sequenced_plan_point_1150", "v2_nd_navaid_min", "v2_nd_navaid_min_rose", "v2_nd_arc_wpt_menu",
+        "v2_nd_fo_dirto_panel", "v2_nd_fo_dirto_list", "v2_nd_fo_dirto_abeam", "v2_nd_fo_dirto_crsin", "v2_nd_fo_dirto_crsout" };
 
     /// <summary>Every 2.0.0 capture of a lit ND today without a flight plan: the v2_nd_ ones on the stand and every in-flight unit's.</summary>
     public static TheoryData<string> CapturesWithoutAFlightPlan()
