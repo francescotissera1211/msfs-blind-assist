@@ -194,7 +194,7 @@ public sealed class A350MfdWindow : Form
         {
             await RefreshAsync(false);
             _timer = new System.Windows.Forms.Timer { Interval = 1000 };
-            _timer.Tick += async (s2, e2) => { if (!Entering && !_searching) await RefreshAsync(false); };
+            _timer.Tick += async (s2, e2) => { if (RefreshesBySecond) await RefreshAsync(false); };
             _timer.Start();
         };
     }
@@ -824,8 +824,13 @@ public sealed class A350MfdWindow : Form
             if (cap is { Ok: true } && RowsOf(A350MfdShapes.ReadCapture(cap)) is { Count: > 1 } rows)
             {
                 if (!BeginRun()) return;
+                _paging = true;
                 try { await PageFlightPlanAsync(side, rows, down); }
-                finally { EndRun(); }
+                finally
+                {
+                    _paging = false;
+                    EndRun();
+                }
                 return;
             }
             if (PressKey(down ? "SCROLL_DOWN" : "SCROLL_UP", side)) _announcer.Announce(down ? "Next page" : "Previous page");
@@ -844,6 +849,12 @@ public sealed class A350MfdWindow : Form
     /// <summary>The pace of the wheel's steps on an F-PLN, and how long the display has to show them: eight steps 150 ms apart moved it
     /// eight rows (live 2026-12-25).</summary>
     private const int WheelPaceMs = 150, FlightPlanMovedWithinMs = 2100;
+
+    /// <summary>An F-PLN is being turned a page: the rows passing under the selection were read out before "Next page".</summary>
+    private bool _paging;
+
+    /// <summary>Whether the window follows the MFD once a second now: not while something is typed, searched or paged.</summary>
+    internal bool RefreshesBySecond => !Entering && !_searching && !_paging;
 
     private static IReadOnlyList<string> RowsOf(IReadOnlyList<MfdLine> lines) =>
         A350MfdPage.FlightPlanRows(lines).Select(i => lines[i].Spoken).ToList();
