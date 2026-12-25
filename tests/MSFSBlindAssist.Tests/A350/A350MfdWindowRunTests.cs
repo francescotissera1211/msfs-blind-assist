@@ -25,6 +25,9 @@ public class A350MfdWindowRunTests
         public readonly List<(int Side, float X, float Y)> Clicks = new();
         public Func<int, A350DrawCapture?> Draw = side => A350MfdFixtures.Own("v2_mfd_active_init", side);
 
+        /// <summary>Where the MFD is shown, away from its own unit.</summary>
+        public string? Where;
+
         /// <summary>What happens at each wait of the window, by its number.</summary>
         public Action<int>? AtWait;
         public int Waits;
@@ -41,7 +44,7 @@ public class A350MfdWindowRunTests
                 return Stuck == (x, y) ? new TaskCompletionSource<bool>().Task : Task.FromResult(true);
             }, null, turn);
             Nd = new A350NdInput(Sent.Add, null, turn);
-            Window = new A350MfdWindow(side => Draw(side), side => Task.FromResult(Draw(side)), _ => false, Input, Speech)
+            Window = new A350MfdWindow(side => Draw(side), side => Task.FromResult(Draw(side)), _ => false, Input, Speech, where: _ => Where)
             {
                 Wait = _ => { AtWait?.Invoke(Waits++); return Task.CompletedTask; },
             };
@@ -256,6 +259,17 @@ public class A350MfdWindowRunTests
         Assert.DoesNotContain(rig.Speech.All, s => s.EndsWith("page", StringComparison.Ordinal));
     }
 
+    // Shown on another screen, the window's first line says so: it is no new row of the page.
+    [Fact]
+    public async Task The_line_saying_where_the_mfd_is_shown_is_no_new_page()
+    {
+        using var rig = new Rig { Where = "On the outer left screen.", Draw = side => A350MfdFixtures.Own("v2_mfd_atc_datis_second_page", side) };
+        await rig.Run("RefreshAsync", true);
+        await rig.Run("PageAsync", true);
+        Assert.Contains("End of list", rig.Speech.All);
+        Assert.DoesNotContain("Next page", rig.Speech.All);
+    }
+
     [Theory]
     [InlineData(true, "End of list")]
     [InlineData(false, "Top of list")]
@@ -266,6 +280,33 @@ public class A350MfdWindowRunTests
         await rig.Run("PageAsync", down);
         Assert.Contains(said, rig.Speech.Interrupts);
         Assert.DoesNotContain(rig.Speech.All, s => s.EndsWith("page", StringComparison.Ordinal));
+    }
+
+    // In flight the TO waypoint's distance and the times run on: at the plan's end that is no next page.
+    [Theory]
+    [InlineData(true, "End of list")]
+    [InlineData(false, "Top of list")]
+    public async Task A_distance_counting_down_at_the_flight_plans_end_is_no_page(bool down, string said)
+    {
+        int reads = 0;
+        using var rig = new Rig();
+        rig.Draw = side =>
+        {
+            var at = A350MfdFixtures.Own("v2_mfd_fpln_predictions", side);
+            return reads < 1 ? at : at with { Texts = at.Texts.Select(t => t.Text == "00:03" ? t with { Text = "00:04" } : t).ToList() };
+        };
+        await rig.Run("RefreshAsync", true);
+        rig.AtWait = _ => reads++;
+        await rig.Run("PageAsync", down);
+        Assert.Contains(said, rig.Speech.Interrupts);
+        Assert.DoesNotContain(rig.Speech.All, s => s.EndsWith("page", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Rows_are_the_same_by_their_names()
+    {
+        Assert.True(A350MfdPage.SameRows(new[] { "DB586   NABI3F 242° 4", "LOPAP, green" }, new[] { "DB586   NABI3F 242° 3", "LOPAP, green" }));
+        Assert.False(A350MfdPage.SameRows(new[] { "DB586", "LOPAP" }, new[] { "LOPAP", "NABIX" }));
     }
 
     // The end of the live plan: MANUAL stays from the page before, the discontinuity under it is the first new row, never skipped.

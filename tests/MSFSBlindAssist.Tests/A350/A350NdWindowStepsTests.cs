@@ -491,6 +491,17 @@ public class A350NdWindowStepsTests
 
     // SET BTV EXIT on OTHH's map (2026-12-25): the window says the exit, and stands on the taxiway the menu was opened from, now the exit.
     [Fact]
+    public async Task The_other_sides_nd_is_no_news_on_this_one()
+    {
+        using var rig = new Rig();
+        rig.Draw = r => Nd(r.Box("Side").SelectedIndex == 1 ? "v2_nd_btv_set" : "v2_nd_arpt_loading");
+        await rig.Window.RefreshAsync(false);
+        rig.Box("Side").SelectedIndex = 1;
+        await rig.Window.RefreshAsync(false);
+        Assert.DoesNotContain(rig.Speech.All, s => s.StartsWith("Airport: ", StringComparison.Ordinal) || s.StartsWith("BTV exit: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Setting_an_exit_says_it_and_returns_to_its_taxiway()
     {
         using var rig = new Rig();

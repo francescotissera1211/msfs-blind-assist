@@ -12,7 +12,8 @@ namespace MSFSBlindAssist.Aircraft.A350;
 /// its header alone, so paging through an uplink already heard never says it again. A read is taken once two reads in a row agree;
 /// the first agreed read and every read while the call-outs settle are the baseline, and a settle's first read forgets the uplinks
 /// heard; unpowered, nothing is read and the read before it is forgotten. An uplink that comes behind the one shown is not drawn, only
-/// counted: that is said, "Another ATC message, MSG 1/2" (OMDB, 2026-12-25: the clearance itself came so, unheard). Pure.
+/// counted: that is said, "Another ATC message, MSG 1/2" (OMDB, 2026-12-25: the clearance itself came so, unheard), behind a request of
+/// the pilot's too. Pure.
 /// </summary>
 public sealed class A350UplinkCallout
 {
@@ -21,9 +22,9 @@ public sealed class A350UplinkCallout
     private static readonly Regex Header = new(@"^\d{4}Z FROM \S+", RegexOptions.Compiled);
     private static readonly Regex Page = new(@"^PGE (\d+)/(\d+)$", RegexOptions.Compiled);
 
-    private string? _previous;      // the last read's whole uplink (header, body, page), null for none
+    private string? _previous;      // the last read's message: a whole uplink (header, body, page) or a request's header, null for none
     private int _previousCount;     // how many messages the last read counted
-    private string? _shown;         // the last agreed read's uplink, and how many messages the pilot knows of
+    private string? _shown;         // the last agreed read's message, and how many messages the pilot knows of
     private int _known;
     private bool _hasPrevious;      // whether _previous is a powered read (deferred 28: the very first read agrees with nothing)
     private bool _wasSettling;
@@ -48,7 +49,7 @@ public sealed class A350UplinkCallout
             return null;
         }
         var uplink = Find(mailbox);
-        string? whole = uplink is { } u ? u.Header + "\n" + string.Join("\n", u.Body) + "\n" + u.Page : null;
+        string? whole = uplink is { } u ? u.Header + "\n" + string.Join("\n", u.Body) + "\n" + u.Page : A350Mailbox.HeaderOf(mailbox);
         var (count, more) = A350Mailbox.MessagesWaiting(mailbox);
         bool agreed = _hasPrevious && whole == _previous && count == _previousCount;
         _previous = whole;
@@ -58,13 +59,14 @@ public sealed class A350UplinkCallout
         bool news = _baselined && !settling && uplink is { } n && IsNew(n);
         // One more than the pilot knows of, behind the very message still shown (a recalled one or a request of their own is shown itself).
         bool behind = _baselined && !settling && whole != null && more != null && (news ? count > _known + 1 : whole == _shown && count > _known);
+        string another = "Another ATC message, " + more;
         _baselined = true;
         _shown = whole;
         _known = count;
-        if (uplink is not { } shown) return null;
+        if (uplink is not { } shown) return behind ? another : null;   // behind the pilot's own request
         _seen.Add(IdentityOf(shown));
         _seenHeaders.Add(shown.Header);
-        if (!news) return behind ? "Another ATC message, " + more : null;
+        if (!news) return behind ? another : null;
         string said = $"ATC message: {shown.Header}. {string.Join(" ", shown.Body)}";
         if (shown.PageCount is { } pages) said += ", " + pages;
         return behind ? said + ", " + more : said;
