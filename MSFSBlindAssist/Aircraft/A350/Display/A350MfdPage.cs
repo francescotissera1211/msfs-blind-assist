@@ -149,7 +149,7 @@ public static class A350MfdPage
         cells = cells.GroupBy(c => (c.Text, c.Colour, c.X, c.Y)).Select(g => g.Last()).OrderBy(c => c.Index).ToList();
         cells = JoinTimes(cells);
         // Black text is drawn on a filled box (every page, 2026-10-27/28): the scratchpad's message on white or amber, TMPY on
-        // yellow, the page's title on the light title bar. It reads as the colour of the box a pilot sees; the title bar's row
+        // yellow, the page's title on the light title bar (ATC COM's EMERGENCY: an amber one). It reads as the colour of the box a pilot sees; the title bar's row
         // as the page's title (a text with no box under it keeps black).
         var onBox = new HashSet<Cell>();
         var titleRow = new List<Cell>();
@@ -159,7 +159,7 @@ public static class A350MfdPage
             if (c.Colour != "black") continue;
             if (screen.Texts[c.Index].Background is { } box)
             {
-                cells[k] = c = c with { Colour = InTitleBar(c) && A350Rgba.NameOf(box) == "grey" ? TitleBar : A350Rgba.NameOf(box) };
+                cells[k] = c = c with { Colour = InTitleBar(c) && A350Rgba.NameOf(box) is "grey" or "amber" ? TitleBar : A350Rgba.NameOf(box) };
                 onBox.Add(c);
             }
             if (InTitleBar(c)) titleRow.Add(c);

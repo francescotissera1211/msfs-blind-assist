@@ -199,10 +199,13 @@ public static class A350GroundDisplays
                 ? $"Wind: {parts[0]}/{parts[1]}, {value.Colour}" : $"Wind: {Speak(wind)}");
         }
         // The procedure at the top (x 270: the SID on the stand, live 2026-10-30) and the chronometer
-        // at the bottom left (x 57 and 114: minutes and seconds, hours and minutes past the hour).
+        // at the bottom left (x 57 and 114: minutes and seconds, hours and minutes past the hour), 207 px lower on an airport map with
+        // neither the vertical display nor a panel under it, where it read as the altitude scale's labels (v2_nd_plan_zoom2_chrono).
         Field("Procedure", c => Fixed(c) && c.X is >= 200 and < 420 && Math.Abs(c.Y - 35) <= 8);
-        var chrono = cells.Where(c => !used.Contains(c) && c.Colour == "green" && c.X is >= 40 and < 130 && Math.Abs(c.Y - 660) <= 10
+        List<DrawnCell> ChronoAt(float y) => cells.Where(c => !used.Contains(c) && c.Colour == "green" && c.X is >= 40 and < 130 && Math.Abs(c.Y - y) <= 10
             && c.Text.All(ch => char.IsDigit(ch) || ch is 'H' or ' ')).OrderBy(c => c.X).ToList();
+        var chrono = ChronoAt(660);
+        if (chrono.Count == 0 && ChronoAt(867) is var low && ChronoWords(low) != null) chrono = low;
         if (chrono.Count > 0)
         {
             used.UnionWith(chrono);
