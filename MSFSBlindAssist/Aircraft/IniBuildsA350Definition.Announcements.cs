@@ -604,7 +604,7 @@ public partial class IniBuildsA350Definition
     public void ObservePause(A350.Display.A350SimPause read, ScreenReaderAnnouncer announcer)
     {
         double? clock = _sim is { } sim ? Cached(sim, A350ModuleWatchdog.SimTimeKey) : null;
-        bool notOurs = _sim is { } s && (s.IsPaused || !s.FlightRunning);
+        bool notOurs = _sim is { } s && (s.IsPaused || s.IsSlewing || !s.FlightRunning);
         if (_pauseAlerts.Observe(read, clock, notOurs, Clock()) is { } text && !IsMuted(A350PauseAlerts.MuteKey) && !_disposed)
             announcer.AnnounceImmediate(text);
     }
@@ -916,6 +916,7 @@ public partial class IniBuildsA350Definition
     public override void OnVariableCacheCleared()
     {
         base.OnVariableCacheCleared();
+        _pauseAlerts.Reset();
         _windowPhrase.Clear();
         _aircraftTurns.Clear();
         _leavingStd.Clear();

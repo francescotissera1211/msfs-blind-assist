@@ -63,8 +63,8 @@ public class A350PauseAlertsTests
     {
         var alerts = new A350PauseAlerts();
         Assert.Null(alerts.Observe(NoReason, 500, false, 0));
-        Assert.Null(alerts.Observe(NoReason, 500, false, 2000));
-        Assert.Equal("Sim paused", alerts.Observe(NoReason, 500, false, 2600));
+        Assert.Null(alerts.Observe(NoReason, 500, false, 3900));
+        Assert.Equal("Sim paused", alerts.Observe(NoReason, 500, false, 4000));
         Assert.Null(alerts.Observe(NoReason, 500, false, 9000));
         Assert.Null(alerts.Observe(new A350SimPause(false, 0), 500, false, 39000));   // the variable can go first
         Assert.Equal("Sim unpaused", alerts.Observe(new A350SimPause(false, 0), 501, false, 40000));
@@ -91,13 +91,24 @@ public class A350PauseAlertsTests
         Assert.Null(alerts.Observe(new A350SimPause(false, 0), 501, false, 21000));
 
         Assert.Null(alerts.Observe(NoReason, 600, false, 30000));
-        Assert.Equal("Sim paused", alerts.Observe(NoReason, 600, false, 33000));
-        Assert.Null(alerts.Observe(NoReason, 600, true, 34000));
+        Assert.Equal("Sim paused", alerts.Observe(NoReason, 600, false, 34000));
+        Assert.Null(alerts.Observe(NoReason, 600, true, 34500));
         Assert.Null(alerts.Observe(new A350SimPause(false, 0), 601, false, 35000));
 
         Assert.Null(alerts.Observe(NoReason, 700, false, 40000));
-        Assert.NotNull(alerts.Observe(NoReason, 700, false, 43000));
-        Assert.Null(alerts.Observe(NoReason, null, false, 44000));   // the connection went
+        Assert.NotNull(alerts.Observe(NoReason, 700, false, 44000));
+        Assert.Null(alerts.Observe(NoReason, null, false, 44500));   // the connection went
+    }
+
+    // The simulator gone in the middle of a held pause: the next one's first read is no end of it.
+    [Fact]
+    public void A_new_connection_does_not_end_the_last_ones_pause()
+    {
+        var alerts = new A350PauseAlerts();
+        alerts.Observe(NoReason, 500, false, 0);
+        Assert.Equal("Sim paused", alerts.Observe(NoReason, 500, false, 4000));
+        alerts.Reset();
+        Assert.Null(alerts.Observe(new A350SimPause(false, 0), 3, false, 200000));
     }
 
     // The top of descent's reason, landing late, is said and its end is not "Sim unpaused" twice over; without a clock nothing is judged.
