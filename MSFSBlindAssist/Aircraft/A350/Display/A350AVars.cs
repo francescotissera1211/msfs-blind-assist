@@ -24,9 +24,13 @@ public static class A350AVars
         Var("TOTAL WEIGHT", 0, "kg"), Var("AMBIENT PRESSURE", 0, "hectopascal"),
         // Asked by the PFD from the first draw: the slip index's.
         Var("ACCELERATION BODY X", 0, "G Force"),
+        // Asked by none of them: what the ND's bearing pointers are worked out from (A350NdBeams).
+        Var(MagneticHeading, 0, "degrees"), Var(MagneticVariation, 0, "degrees"),
     // Asked by the EFIS on ROSE VOR and ROSE LS (2026-12-25, a VOR tuned by hand on the stand): unanswered, the ND's receiver read "0.00"
     // for 115.20.
     }.Concat(new[] { 1, 2, 3 }.SelectMany(Receiver)).ToArray();
+
+    internal const string MagneticHeading = "PLANE HEADING DEGREES MAGNETIC", MagneticVariation = "MAGVAR", RelativeBearing = "NAV RELATIVE BEARING TO STATION";
 
     /// <summary>What the EFIS asks of one radio (VOR 1, VOR 2 and the LS), and its two angles, which the ND's bars and pointers are read
     /// from (<see cref="A350NdBeams"/>).</summary>
@@ -34,7 +38,7 @@ public static class A350AVars
     {
         Frequency(nav, "Megahertz"), Frequency(nav, "Hz"),
         Var("NAV HAS NAV", nav, "BOOL"), Var("NAV HAS LOCALIZER", nav, "BOOL"), Var("NAV HAS GLIDE SLOPE", nav, "BOOL"), Var("NAV HAS DME", nav, "BOOL"),
-        Var("NAV RADIAL ERROR", nav, "degrees"), Var("NAV RADIAL", nav, "degrees"),
+        Var("NAV RADIAL ERROR", nav, "degrees"), Var(RelativeBearing, nav, "degrees"),
     };
 
     /// <summary>"NAV FREQUENCY" is the aircraft's name for it; SimConnect knows it as NAV ACTIVE FREQUENCY.</summary>
@@ -90,7 +94,12 @@ public sealed class A350AVarAnswers
 /// </summary>
 public sealed class A350CalcStrings
 {
+    private readonly Action<string>? _unknown;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _reported = new();
     private volatile IReadOnlyDictionary<string, string>? _values;
+
+    /// <param name="unknown">Told once of each code asked that is none of the idents, as <see cref="A350AVarAnswers"/> tells of a number.</param>
+    public A350CalcStrings(Action<string>? unknown = null) => _unknown = unknown;
 
     /// <summary>The latest idents from the sim (an empty string: no station).</summary>
     public void Update(string nav1, string nav2, string adf1, string adf2) =>
@@ -101,7 +110,13 @@ public sealed class A350CalcStrings
         };
 
     /// <summary>The string a calculator code asks for, or null when it is not one of the idents or none is read yet.</summary>
-    public string? Answer(string code) => _values is { } v && v.TryGetValue(code, out var s) ? s : null;
+    public string? Answer(string code)
+    {
+        if (_values is not { } v) return null;
+        if (v.TryGetValue(code, out var s)) return s;
+        if (_reported.TryAdd(code, true)) _unknown?.Invoke(code);
+        return null;
+    }
 }
 
 /// <summary>

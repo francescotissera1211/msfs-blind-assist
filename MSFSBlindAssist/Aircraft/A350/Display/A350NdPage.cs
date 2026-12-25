@@ -392,7 +392,7 @@ public static class A350NdPage
             // "ALF" at 780,101), inside the map's area: the receiver's, which ReadNd says, never a name on the map.
             bool receiverBlock = nd.Any(t => t.Text.Trim() == "CRS" && t.X >= 560 && Math.Abs(t.Y - 69) <= 8);
             // A bearing pointer's block at a bottom corner (VOR1, its frequency, its distance) is ReadNd's too.
-            var pointers = nd.Where(t => t.ColourName == "white" && A350NdMap.IsPointerName(t.Text, t.Y)).ToList();
+            var pointers = nd.Where(t => A350NdMap.IsPointerName(t.Text, t.Y, t.ColourName)).ToList();
             // What the vertical display or the DIR TO panel covers is no name to press.
             int cover = A350GroundDisplays.CoverOf(capture.Texts);
             var hidden = capture.Texts.Where((t, at) => A350GroundDisplays.NameHidden(t, at, cover)).ToHashSet(ReferenceEqualityComparer.Instance);

@@ -298,7 +298,10 @@ public partial class IniBuildsA350Definition
     internal bool TrackSelected(SimConnectManager? sim) => sim is not null && CachedInput(sim, TrackFpaState) is >= 0.5;
 
     /// <summary>Where the ND's bars and bearing pointers stand now, for every reading of the ND; null with no sim.</summary>
-    internal A350NdBeams? NdBeams(SimConnectManager? sim) => sim is null ? null : A350NdBeams.From(key => Cached(sim, key));
+    internal A350NdBeams? NdBeams(SimConnectManager? sim) => sim is null ? null : new A350NdBeams(key => Cached(sim, key), AdfStations);
+
+    /// <summary>The stations the ADFs are tuned to, from MainForm's radio read every 2 s; null until the first.</summary>
+    internal A350AdfStations? AdfStations { get; set; }
 
     /// <summary>A display as its status display reads it: its name, then the aircraft's crash window's sentence while it shows
     /// (<see cref="CrashSentence"/>), then for a screen where it is when that is not its home ("On the
