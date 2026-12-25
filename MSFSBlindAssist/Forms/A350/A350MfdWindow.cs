@@ -742,7 +742,7 @@ public sealed class A350MfdWindow : Form
         if (A350MfdShapes.ListOfCapture(cap, entry.ClickX) is not { } list || list.Total <= list.Visible)
             return Went(await _input.ActAsync(side, entry.ClickX, entry.ClickY, null));
         string name = A350MfdListSearch.Name(entry);
-        if (A350MfdListSearch.Row(A350MfdShapes.ReadCapture(cap), name) is not int row) return Said(EntryGoneSaid);
+        if (A350MfdListSearch.Row(A350MfdShapes.ReadCapture(cap), name, entry) is not int row) return Said(EntryGoneSaid);
         int target = list.First + row;
         await _input.MoveCursorAsync(side, "MFD");
         for (int tries = 0; tries < 4; tries++)
@@ -758,7 +758,7 @@ public sealed class A350MfdWindow : Form
             if (await BoxAtRestAsync(side) is not { } rest) return Said(ListUnreadSaid);
             list = rest.List;
             if (list.First + list.Highlight != target) continue;
-            if (A350MfdListSearch.Row(rest.Lines, name) != list.Highlight) return Said(EntryGoneSaid);
+            if (!A350MfdListSearch.IsAt(rest.Lines, name, list.Highlight)) return Said(EntryGoneSaid);
             _input.Press(side, "ENTER");
             return true;
         }
@@ -912,7 +912,9 @@ public sealed class A350MfdWindow : Form
             {
                 await AfterActionAsync();
                 if (IsDisposed || Side != side) return;
-                if (_linesSide != side || A350MfdPage.SteppedTo(page, _lines) is not { } now) continue;
+                // The window's own lines, where the display is drawn and the crash window's, are no part of the page.
+                var after = _lines.Where(l => !IsWhereLine(l) && !IsCrashLine(l)).ToList();
+                if (_linesSide != side || A350MfdPage.SteppedTo(page, after) is not { } now) continue;
                 _announcer.Announce(down ? "Next page" : "Previous page");
                 int first = _lines.ToList().FindIndex(l => l.Spoken == now[0].Spoken);
                 if (ListedIndex(_lines, first) is int row && row < _list.Items.Count) _list.SelectedIndex = row;
@@ -957,7 +959,7 @@ public sealed class A350MfdWindow : Form
                 if (IsDisposed) return;
                 if (await _drawNow(side) is not { Ok: true } cap) continue;
                 var read = RowsOf(A350MfdShapes.ReadCapture(cap));
-                if (read.Count > 0 && !read.SequenceEqual(rows) && last != null && read.SequenceEqual(last)) now = read;
+                if (read.Count > 0 && !A350MfdPage.SameRows(read, rows) && last != null && A350MfdPage.SameRows(read, last)) now = read;
                 last = read;
             }
         }

@@ -145,6 +145,13 @@ public class A350MfdListTests
         Assert.Equal(new MfdList(7, 0, 7, 0), A350MfdShapes.ListOfCapture(own, lines.First(l => l.Spoken == "DME button").ClickX));
         Assert.Equal(2, A350MfdListSearch.Row(lines, "NAVAIDS"));
         Assert.Equal(1, A350MfdListSearch.Row(lines, "DME"));
+        // A waypoint flown twice: the one chosen, by its place, never the first of the name.
+        var twice = new[] { "OTHH", "MUXED", "PASID", "MUXED" }.Select((n, i) => new MfdLine("menuitem", n + " button", 100, 200 + 40 * i)).ToList();
+        Assert.Equal(3, A350MfdListSearch.Row(twice, "MUXED", twice[3]));
+        Assert.Equal(1, A350MfdListSearch.Row(twice, "MUXED", twice[1]));
+        Assert.Equal(1, A350MfdListSearch.Row(twice, "MUXED"));
+        Assert.True(A350MfdListSearch.IsAt(twice, "MUXED", 3));
+        Assert.False(A350MfdListSearch.IsAt(twice, "MUXED", 2));
         // The menu that has just opened over the list still open takes the pilot.
         Assert.Equal(position + 1, A350MfdPage.MenuJustOpened(A350MfdFixtures.Lines("v2_mfd_data_new_navaid_class_list"), lines));
     }

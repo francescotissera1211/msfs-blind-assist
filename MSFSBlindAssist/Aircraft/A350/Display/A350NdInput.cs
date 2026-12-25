@@ -156,6 +156,9 @@ public sealed class A350NdInput
     /// <summary>Presses a side's KCCU key.</summary>
     public void Press(int side, string key) => _kccu.Press(side, key);
 
+    /// <summary>Presses keys, each once the aircraft has taken the one before [A350-67].</summary>
+    public Task<bool> PressInTurnAsync(int side, IReadOnlyList<string> keys, CancellationToken ct = default) => _kccu.PressInTurnAsync(side, keys, ct);
+
     /// <summary>Clicks a point of a side's ND and, given a text, types it on the KCCU, presses ENTER and then ESC (which lets the
     /// box go [A350-18]); a text with a character no key types is refused before anything is clicked, and a second action while
     /// one runs is Busy. An ND that is dark, starting, shown nowhere or unread takes nothing: Unreachable, with <see cref="Said"/>.</summary>
