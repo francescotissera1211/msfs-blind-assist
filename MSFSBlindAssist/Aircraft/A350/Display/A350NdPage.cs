@@ -211,7 +211,9 @@ public static class A350NdPage
         {
             var own = c.Own.Where(c.Holds).ToList();
             Take(own);
-            menu.Add(new MfdLine("menu", own[0].ColourName == "white" ? Words(own) : $"{Words(own)}, {own[0].ColourName}", c.Cx, c.Cy));
+            var item = new MfdLine("menu", own[0].ColourName == "white" ? Words(own) : $"{Words(own)}, {own[0].ColourName}", c.Cx, c.Cy);
+            // On the arc the open menu is in the draw twice, at one place (v2_nd_arc_wpt_menu).
+            if (!menu.Contains(item)) menu.Add(item);
         }
 
         var tabs = controls.Where(c => c.Class == "WidgetSwitcherTab" && c.Own.Any(c.Holds)).ToList();
