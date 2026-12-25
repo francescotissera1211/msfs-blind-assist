@@ -814,16 +814,15 @@ public class A350PfdTests
 
     // Plan 24, the flight of 2026-11-03: the PFD's symbols that are sprites, each named from where and when it was drawn and the
     // manual's lower PFD ("slat/flap, gear and speed brake configuration, parking brake, pitch trim"): on the stand the LS course pin
-    // on the heading scale (ILS 04, 7 px a degree from the index), the sidestick order's cross at its centre, the gear's hatched
-    // triangle, the take-off trim pointer in its band.
-    [Fact(Skip = "needs a 2.0.0 capture: on the stand with LS on (ILS 04 course 040), the sidestick centred, the gear down and the take-off trim in its band (LS course pin, Sidestick order, Landing gear, Pitch trim)")]
-    public void On_the_stand_it_reads_the_ls_course_sidestick_gear_and_trim()
+    // on the heading scale (7 px a degree from the index; OMDB, 2026-12-25, the course typed as 040), the gear's hatched triangle.
+    [Fact]
+    public void On_the_stand_it_reads_the_ls_course_and_the_gear()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_stand_ls_course"), 0);
+        var lines = A350Pfd.Read(Own("v2_pfd_cpt_stand_ls_course"));   // engines off: no sidestick order is drawn, and no trim band
         Assert.Contains("LS course: 040, magenta", lines);
-        Assert.Contains("Sidestick order: centred, white", lines);
+        Assert.Contains("LS: ILS, 110.90, 1.7 NM, magenta", lines);
         Assert.Contains("Landing gear: down and locked, green", lines);
-        Assert.Contains("Pitch trim: in the take-off range, green", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Sidestick order", StringComparison.Ordinal) || l.StartsWith("Pitch trim", StringComparison.Ordinal));
     }
 
     // Lined up with the trim set, the pointer green in its band; at the stop after the landing amber out of it, the yaw bar beside its center.

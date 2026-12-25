@@ -87,7 +87,7 @@ public class A350FlightRecordingTests
     [InlineData("v2_unit_inner_left_flight1_055", "FMA autothrust: MAN; TOGA, white", "Traffic AXB137, 2300 feet below, descending, speed 160, white")]
     [InlineData("v2_unit_inner_left_flight1_066", "FMA autothrust: MAN; TOGA; LVR CLB, white", "Bank: 34 degrees left", "Green dot: 186, green", "Cross track error: 0.2 NM left, green")]
     [InlineData("v2_unit_inner_left_flight1_076", "Heading: 051", "MORA: 1600 feet, magenta")]
-    [InlineData("v2_unit_inner_left_flight1_170", "FMA lateral: NAV, green; EXTEND SPD BRK, white", "Speed target: 250, magenta", "Vertical display: circled 1, white: 26 NM, 3500 feet", "Circled 2, white")]
+    [InlineData("v2_unit_inner_left_flight1_170", "FMA lateral: NAV, green; EXTEND SPD BRK, white", "Speed target: 250, magenta", "Vertical display: Flaps 1 point, white: 26 NM, 3500 feet", "Flaps 2 point, white")]
     [InlineData("v2_unit_inner_left_flight1_202", "FMA lateral: ROLL OUT, green", "FMA approach: LAND3; DUAL, white", "DECEL, green", "0.2 dots left of localizer", "Position: 16R-34L, yellow")]
     [InlineData("v2_unit_inner_left_flight1_203", "AUTO BRK OFF, amber", "LDG 34L WET-5, green")]
     [InlineData("v2_unit_inner_right_flight1_170", "FMA lateral: LOC*, green", "FMA approach: LAND3; SINGLE, white", "Linear deviation: 09, below the profile, green", "VFE next: 212, amber")]

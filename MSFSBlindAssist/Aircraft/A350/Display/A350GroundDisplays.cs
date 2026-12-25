@@ -362,7 +362,7 @@ public static class A350GroundDisplays
             var points = new List<(float X, string Line)>();
             // The path's symbols with no name: the speed change, the decelerate point (its D is its symbol's) and the circled figures.
             foreach (var p in A350NdMap.VerticalDisplaySymbolsOf(capture.Shapes, VerticalScales.PlotTop, VerticalScales.PlotBottom)
-                         .Where(p => p.X >= scales.ZeroX && p.X <= scales.EndX))
+                         .Where(p => p.X >= scales.StartX && p.X <= scales.EndX))
             {
                 used.UnionWith(cells.Where(c => c.Text == "D" && c.Colour == p.Colour && Own(c) && Math.Abs(c.X - p.X) <= 3 && Math.Abs(c.Y - p.Y - 8) <= 3));
                 points.Add((p.X, $"Vertical display: {p.Name}, {p.Colour}: {scales.NmAt(p.X)}, {scales.FeetAt(p.Y)} feet"));
@@ -371,8 +371,9 @@ public static class A350GroundDisplays
                          && A350NdMap.IsCircledFigure(c.X, c.Y, c.Colour, capture.Shapes)).ToList())
             {
                 used.Add(c);
-                points.Add((c.X, $"Vertical display: circled {c.Text}, {c.Colour}: {scales.NmAt(c.X + 1)}, {scales.FeetAt(c.Y - 8)} feet"));
+                points.Add((c.X, $"Vertical display: {A350NdMap.CircledName(c.Text)}, {c.Colour}: {scales.NmAt(c.X + 1)}, {scales.FeetAt(c.Y - 8)} feet"));
             }
+            var limits = scales.LimitsOf(capture.Shapes);
             foreach (var name in cells.Where(c => !used.Contains(c) && Point(c) && OnDisplay(c)).OrderBy(c => c.X).ToList())
             {
                 used.Add(name);
@@ -387,8 +388,10 @@ public static class A350GroundDisplays
                     continue;
                 }
                 string shown = A350NdMap.TimeMarker.Match(name.Text) is { Success: true } marker ? "Time marker " + marker.Groups[1].Value : name.Text;
-                points.Add((name.X, $"Vertical display: {shown}, {name.Colour}: {scales.NmAt(name.X - VerticalScales.NameRightOfSymbol)}, {scales.FeetAt(name.Y - VerticalScales.NameUnderSymbol)} feet"));
+                points.Add((name.X, $"Vertical display: {shown}, {name.Colour}: {scales.NmAt(name.X - VerticalScales.NameRightOfSymbol)}, {scales.FeetAt(name.Y - VerticalScales.NameUnderSymbol)} feet"
+                    + (limits.Remove(limits.Keys.FirstOrDefault(x => Math.Abs(x - name.X + VerticalScales.NameRightOfSymbol) <= 1, float.NaN), out var limit) ? "; " + limit : "")));
             }
+            points.AddRange(limits.Select(l => (l.Key, $"Vertical display: constraint {l.Value}: {scales.NmAt(l.Key)}")));
             o.AddRange(points.OrderBy(p => p.X).Select(p => p.Line));
         }
         // The range map's names behind the vertical display, or behind the DIR TO panel in its place, are not on the screen (NameHidden).
@@ -430,8 +433,8 @@ public static class A350GroundDisplays
         // digits are a plan point's name; a name with a letter already says what it is. A runway's ident under its airport's on the map
         // reads with its kind too: "Runway 05" after "EDHI" (IsRunwayUnderAirport). A figure drawn in a circle of its colour (the
         // approach's small figures beside the flight path, on the map and in the vertical display; A350NdMap.IsCircledFigure) reads as
-        // what is drawn, "Circled 2, white", on a line of its own: two of them in one row ("1" and "2" in the vertical display) are two
-        // figures, never "1 2". What it means is not said. A navaid's ident, its symbol beside it (A350NdMap.IsNavaid), says so and stands
+        // the flaps' point it is (A350NdMap.CircledName), on a line of its own: two of them in one row ("1" and "2" in the vertical
+        // display) are two figures, never "1 2". A navaid's ident, its symbol beside it (A350NdMap.IsNavaid), says so and stands
         // alone too: a bare "MIN" (a station near Dubai) reads as a label, or as part of the name beside it.
         var alone = new HashSet<DrawnCell>();
         DrawnCell Named(DrawnCell c)
@@ -441,7 +444,7 @@ public static class A350GroundDisplays
                 return c with { Text = "Runway " + c.Text };
             if (c.Text.Length > 0 && c.Text.All(char.IsDigit) && A350NdMap.IsCircledFigure(c.X, c.Y, c.Colour, capture.Shapes))
             {
-                var named = c with { Text = "Circled " + c.Text };
+                var named = c with { Text = A350NdMap.CircledName(c.Text) };
                 alone.Add(named);
                 return named;
             }
@@ -496,15 +499,50 @@ public static class A350GroundDisplays
     }
 
     /// <summary>A map's name drawn over by what stands at <paramref name="cover"/>: drawn before it, at fractional pixels as the map places
-    /// its names.</summary>
-    internal static bool NameHidden(DrawnText t, int at, int cover) => at < cover && t.Y is >= CoveredTop and < VerticalScales.PlotBottom
-        && t.Text.Any(char.IsLetter) && !A350NdMap.AtWholePixels(t.X, t.Y);
+    /// its names, a flaps' point's figure too.</summary>
+    internal static bool NameHidden(DrawnText t, int at, int cover) => at < cover && t.Y >= CoveredTop
+        && (t.Text.Any(char.IsLetter) || t.Text.Trim() is { Length: 1 } figure && char.IsDigit(figure[0])) && !A350NdMap.AtWholePixels(t.X, t.Y);
 
     /// <summary>The vertical display's two scales, read from their labels (live 2026-10-30, 40 NM: "0" to "40" at x 175 to 707; "0" to "15000" at y 971
-    /// to 784, the tick about 10 px above its label's y). <see cref="EndX"/> is the last range label's.</summary>
-    private sealed record VerticalScales(float ZeroX, float PixelsPerNm, float ZeroTickY, float PixelsPerFoot, float EndX)
+    /// to 784, the tick about 10 px above its label's y). <see cref="StartX"/> and <see cref="EndX"/> are the first and last range labels'. In PLAN
+    /// the display's middle is the waypoint the map is centered on and its scale runs both ways, "80 40 0 40 80", the plan before that waypoint
+    /// on the left (OTHH's arrival from the stand at OMDB, 2026-12-25).</summary>
+    private sealed record VerticalScales(float ZeroX, float PixelsPerNm, float ZeroTickY, float PixelsPerFoot, float StartX, float EndX)
     {
-        internal const float NameRightOfSymbol = 6, NameUnderSymbol = 16, MinLinePixels = 100, IdentUnderName = 20;
+        /// <summary>The plan's altitude constraints by the x of their triangles, 18.9 px square strokes: one pointing up has its tip at the
+        /// altitude to be at or above, one pointing down at the altitude to be at or below, 3.35 px inside the stroke's box, to within 0.01 px
+        /// (OTHH's arrival, 2026-12-25: 6000 at MISOX, 2500 and 3500 at MUXED, both tips on 2500 at HH811). A box does not say which way its
+        /// triangle points, but only its tip lies on a round altitude: hundreds of feet, or tens ("460").</summary>
+        public Dictionary<float, string> LimitsOf(IReadOnlyList<DrawnShape>? shapes)
+        {
+            const float TipInside = 3.354f;
+            var found = new List<(float X, bool Above, int Feet, string Colour)>();
+            foreach (var s in shapes ?? Array.Empty<DrawnShape>())
+            {
+                float x = (s.X0 + s.X1) / 2;
+                if (s.Kind != "stroke" || s.Image != 0 || Math.Abs(s.X1 - s.X0 - 18.85f) > 0.15f || Math.Abs(s.Y1 - s.Y0 - 18.85f) > 0.15f
+                    || x < StartX || x > EndX || s.Y0 < PlotTop - 30) continue;
+                double up = Feet(s.Y0 + TipInside), down = Feet(s.Y1 - TipInside);
+                double near = Math.Max(2, 0.02 / PixelsPerFoot);
+                bool On(double feet, int step) => feet > 0 && Math.Abs(feet - Math.Round(feet / step) * step) <= near;
+                bool? above = On(up, 100) != On(down, 100) ? On(up, 100) : On(up, 100) || On(up, 10) == On(down, 10) ? null : On(up, 10);
+                if (above is not { } points || (points ? s.Y0 + TipInside : s.Y1 - TipInside) > PlotBottom) continue;   // a tip under the display's foot is not on the screen
+                found.Add((x, points, (int)Math.Round((points ? up : down) / 10) * 10, A350Rgba.NameOf(s.Colour)));
+            }
+            static string N(int feet) => feet.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return found.Distinct().GroupBy(l => MathF.Round(l.X)).ToDictionary(g => g.First().X, g =>
+            {
+                var low = g.Where(l => l.Above).ToList();
+                var high = g.Where(l => !l.Above).ToList();
+                if (low.Count == 1 && high.Count == 1 && low[0].Colour == high[0].Colour)
+                    return (low[0].Feet == high[0].Feet ? $"at {N(low[0].Feet)}" : $"between {N(low[0].Feet)} and {N(high[0].Feet)}") + $" feet, {low[0].Colour}";
+                return string.Join("; ", g.Select(l => $"at or {(l.Above ? "above" : "below")} {N(l.Feet)} feet, {l.Colour}"));
+            });
+        }
+
+        private double Feet(float y) => (ZeroTickY - y) / PixelsPerFoot;
+
+        internal const float NameRightOfSymbol = 7, NameUnderSymbol = 16, MinLinePixels = 100, IdentUnderName = 20;
 
         /// <summary>A line is a level stroke: every MSA line drawn is 4 px tall, and a step drawn as one path is no level.</summary>
         internal const float MaxLineHeight = 6;
@@ -537,13 +575,23 @@ public static class A350GroundDisplays
         public static VerticalScales? Of(IReadOnlyList<DrawnCell> distances, IReadOnlyList<DrawnCell> altitudes, bool flightLevels)
         {
             if (distances.Count < 2 || altitudes.Count < 2) return null;
-            var (d0, d1) = (distances[0], distances[^1]);
+            // PLAN's scale, both ways from the "0" in its middle: measured from there on.
+            var middle = distances.FirstOrDefault(d => d.Text == "0");
+            var (d0, d1) = (middle != null && middle != distances[^1] ? middle : distances[0], distances[^1]);
             var (a1, a0) = (altitudes[0], altitudes[^1]);   // top down: the highest first
             double feet = flightLevels ? 100 : 1;
             if (Value(d0, 1) is not { } nm0 || Value(d1, 1) is not { } nm1 || Value(a0, feet) is not { } ft0 || Value(a1, feet) is not { } ft1 || nm1 <= nm0 || ft1 <= ft0)
                 return null;
-            float perNm = (float)((d1.X - d0.X) / (nm1 - nm0)), perFoot = (float)((a0.Y - a1.Y) / (ft1 - ft0));
-            return new VerticalScales(d0.X - (float)(nm0 * perNm), perNm, a0.Y - TickOverLabel + (float)(ft0 * perFoot), perFoot, d1.X);
+            // The plot runs from x 175 to 705 with a label at each quarter, 440 its middle (the map's own center waypoint in PLAN); the
+            // labels stand 0 to 3 px right of their places (175, 309, 442, 575, 707).
+            static float Place(float x)
+            {
+                float quarter = 175 + 132.5f * MathF.Round((x - 175) / 132.5f);
+                return Math.Abs(x - quarter) <= 3 ? quarter : x;
+            }
+            float left = Place(distances[0].X), right = Place(d1.X), zeroAt = Place(d0.X);
+            float perNm = (float)((right - zeroAt) / (nm1 - nm0)), perFoot = (float)((a0.Y - a1.Y) / (ft1 - ft0));
+            return new VerticalScales(zeroAt - (float)(nm0 * perNm), perNm, a0.Y - TickOverLabel + (float)(ft0 * perFoot), perFoot, left, right);
         }
 
         /// <summary>A waypoint's or a pseudo waypoint's name inside the plot, its symbol within the range. A lone letter is a mark of its
@@ -553,12 +601,13 @@ public static class A350GroundDisplays
             && (c.Text.Length > 1 && c.Text.Any(char.IsLetter) || A350NdMap.TimeMarker.IsMatch(c.Text));
 
         /// <summary>Whether a text's symbol lies inside the plot and the range.</summary>
-        public bool InPlot(DrawnCell c) => c.Y is >= PlotTop and < PlotBottom && c.X >= ZeroX && c.X - NameRightOfSymbol <= EndX;
+        public bool InPlot(DrawnCell c) => c.Y is >= PlotTop and < PlotBottom && c.X >= StartX && c.X - NameRightOfSymbol <= EndX;
 
         public string NmAt(float x)
         {
-            double nm = Math.Max(0, (x - ZeroX) / PixelsPerNm);
-            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(nm >= 10 ? Math.Round(nm) : Math.Round(nm, 1)):0.#} NM");
+            double from = (x - ZeroX) / PixelsPerNm, nm = StartX < ZeroX ? Math.Abs(from) : Math.Max(0, from);
+            string said = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(nm >= 10 ? Math.Round(nm) : Math.Round(nm, 1)):0.#} NM");
+            return StartX >= ZeroX ? said : said == "0 NM" ? "at the map's center" : $"{said} {(from < 0 ? "before" : "after")} the map's center";
         }
 
         public string FeetAt(float y) =>

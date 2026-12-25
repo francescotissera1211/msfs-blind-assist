@@ -186,13 +186,24 @@ public static class A350NdMap
     private const float CirclePlaceWindow = 0.5f;
 
     /// <summary>Whether the figure at <paramref name="x"/>, <paramref name="y"/> (the ND's own coordinates) is drawn in a circle: an
-    /// untextured stroke of its colour, 32.5 to 33.5 px square, its middle at <see cref="CircleOfFigure"/> from the figure. The ND
-    /// says what is drawn, "Circled 2", never what the figure means.</summary>
+    /// untextured stroke of its colour, 32.5 to 33.5 px square, its middle at <see cref="CircleOfFigure"/> from the figure.</summary>
     public static bool IsCircledFigure(float x, float y, string colour, IReadOnlyList<DrawnShape>? shapes) =>
         (shapes ?? Array.Empty<DrawnShape>()).Any(s => s.Kind == "stroke" && s.Image == 0 && A350Rgba.NameOf(s.Colour) == colour
             && s.X1 - s.X0 is >= 32.5f and <= 33.5f && s.Y1 - s.Y0 is >= 32.5f and <= 33.5f
             && Math.Abs((s.X0 + s.X1) / 2 - (x + CircleOfFigure.Right)) <= CirclePlaceWindow
             && Math.Abs((s.Y0 + s.Y1) / 2 - (y - CircleOfFigure.Above)) <= CirclePlaceWindow);
+
+    /// <summary>What a circled figure is: the point where the flaps are to go to that lever position. The F-PLN page lists the same points by name:
+    /// at OMDB's stand on 2026-12-25 it had (FLAP1) at 3500 ft 3 NM after MUXED and (FLAP2) at 3180 ft beside PASID, where the vertical display drew
+    /// the circled 1 and 2. Another figure says what is drawn.</summary>
+    internal static string CircledName(string figure) => figure is "1" or "2" or "3" ? $"Flaps {figure} point" : $"Circled {figure}";
+
+    /// <summary>The circled figures on the map itself, each at its circle's middle, and the decelerate point while its D is white.</summary>
+    internal static IEnumerable<PathSymbol> CircledOnMap(IEnumerable<DrawnText> texts, IReadOnlyList<DrawnShape>? shapes) =>
+        texts.Where(t => t.X is >= 0 and < 836 && t.Y is >= 100 and < 745 && t.Text.Trim() is { Length: > 0 } f
+                && (f.All(char.IsDigit) && IsCircledFigure(t.X, t.Y, t.ColourName, shapes)
+                    || f == "D" && t.ColourName != "magenta" && IsInCircle(t.X, t.Y, t.ColourName, shapes)))
+            .Select(t => new PathSymbol(t.Text.Trim() == "D" ? "Decelerate point" : CircledName(t.Text.Trim()), t.ColourName, t.X + CircleOfFigure.Right, t.Y - CircleOfFigure.Above)).Distinct();
 
     /// <summary>Whether an ident is a radio navaid's: its symbol, an untextured circle 16.08 px across in the ident's colour with a tick on
     /// each side, stands with its middle 12.5 px left of and 13.5 px above it. Measured on 2.0.0 on 475 labels of the recordings and
@@ -296,14 +307,15 @@ public static class A350NdMap
     /// <summary>The cross-track error the ND draws beside the aircraft symbol, green: NM off the path and the side ("0.6R" in the turn to
     /// PBD18, plan 24's flight of 2026-11-03, 44 px right of ARC's symbol at 404,629 and 11 px under it). ROSE's symbol on 2.0.0 is the
     /// same yellow stroke drawn 243 px higher (its box 343.4 to 426.6 in v2_nd_cpt_nav_10, ARC's 586.4 to 669.6 in v2_nd_cpt_arc_10), so its
-    /// point is at 404,386: 7 px under the range rings' and compass's centre (404,379), which is not where the symbol is drawn. No 2.0.0
-    /// capture has a cross-track error yet; the 40 px reach holds either way.</summary>
+    /// point is at 404,386: 7 px under the range rings' and compass's centre (404,379), which is not where the symbol is drawn; the 40 px
+    /// reach holds either way. PLAN, whose aircraft symbol moves over the map, draws it in a place of its own, 25,690 (OMDB, 2026-12-25).</summary>
     private static readonly System.Text.RegularExpressions.Regex CrossTrack = new(@"^(\d+(?:\.\d+)?)([LR])$", System.Text.RegularExpressions.RegexOptions.Compiled);
     private const float SymbolX = 404, ArcSymbolY = 629, RoseSymbolY = 386, CrossTrackBesideX = 100, CrossTrackBesideY = 40;
 
     /// <summary>A green text beside the aircraft symbol shaped as a cross-track error (a runway's ident there, "12L" on the runway, is white).</summary>
     internal static bool IsCrossTrack(string text, string colour, float x, float y) => colour == "green" && CrossTrack.IsMatch(text.Trim())
-        && Math.Abs(x - SymbolX) <= CrossTrackBesideX && (Math.Abs(y - ArcSymbolY) <= CrossTrackBesideY || Math.Abs(y - RoseSymbolY) <= CrossTrackBesideY);
+        && Math.Abs(x - SymbolX) <= CrossTrackBesideX && (Math.Abs(y - ArcSymbolY) <= CrossTrackBesideY || Math.Abs(y - RoseSymbolY) <= CrossTrackBesideY)
+        || colour == "green" && CrossTrack.IsMatch(text.Trim()) && Math.Abs(x - 25) <= 1 && Math.Abs(y - 690) <= 1;
 
     /// <summary>"0.6R" as said: "Cross track error: 0.6 NM right, green".</summary>
     internal static string CrossTrackLine(string drawn, string colour)

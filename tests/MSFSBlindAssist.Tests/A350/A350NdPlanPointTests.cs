@@ -121,7 +121,7 @@ public class A350NdPlanPointTests
     {
         var lines = ReadReadyForTakeoff();
         Assert.Single(lines, l => l == "Waypoint 500, white");
-        Assert.Contains("Vertical display: 500, white: 1.5 NM, 1000 feet", lines);
+        Assert.Contains("Vertical display: 500, white: 1.5 NM, 1000 feet; at or above 500 feet, magenta", lines);
         Assert.DoesNotContain("500, white", lines);
     }
 
@@ -143,7 +143,7 @@ public class A350NdPlanPointTests
         Assert.Single(own.Shapes!, TebgoSymbol);
         var white = own with { Shapes = own.Shapes!.Select(s => TebgoSymbol(s) ? s with { Colour = new A350Rgba(1, 1, 1, 1) } : s).ToList() };
         var lines = A350GroundDisplays.ReadNd(white);
-        Assert.Contains("Circled 2, white", lines);
+        Assert.Contains("Flaps 2 point, white", lines);
         Assert.Contains("TEBGO, green", lines);
         Assert.DoesNotContain(lines, l => l.Contains("Waypoint 2", StringComparison.Ordinal));
     }

@@ -17,7 +17,6 @@ public class A350NdPageTests
 
     private static MfdLine Line(IReadOnlyList<MfdLine> lines, string spoken) => lines.Single(l => l.Spoken == spoken);
 
-    private const string NeedsNamedExit = "needs a 2.0.0 capture: a BTV exit set by its name on the airport map (M9), its occupancy and turnaround worked out";
     private const string NeedsRoute = "needs a 2.0.0 capture: a flight plan on a range map (its waypoints, the TO waypoint's block)";
 
     // ---- Each mode, as drawn on the stand at EDHI (2.0.0, 10 NM) ----
@@ -666,7 +665,7 @@ public class A350NdPageTests
 
     // Live 2026-10-30, M9 set as OMDB 12L's exit on a wet runway: "RWY 12L - 3900 M - WET-5", "EXIT M9 2087 M", "ROT 63''",
     // "TURNAROUND 152'/169'" (the brakes' cooling after MAX and after IDLE reverse) at the ND's top left.
-    [Fact(Skip = NeedsNamedExit)]
+    [Fact]
     public void The_btv_block_reads_by_name()
     {
         var shown = Lines("v2_nd_btv_set").Where(l => l.Kind == "text").Select(l => l.Spoken).ToList();
@@ -678,7 +677,7 @@ public class A350NdPageTests
     }
 
     // Live 2026-10-30: the BTV exit's name on the runway turns cyan, the stands' colour, and it read among the buildings.
-    [Fact(Skip = NeedsNamedExit)]
+    [Fact]
     public void The_btv_exit_is_a_taxiway_never_a_building()
     {
         var shown = Lines("v2_nd_btv_set").Where(l => l.Kind == "text").Select(l => l.Spoken).ToList();
@@ -700,7 +699,7 @@ public class A350NdPageTests
 
     // Live 2026-10-30: a taxiway's name is drawn several times along it, and only the one on the runway is the exit's: a click
     // there says SET BTV EXIT, or once set UNSET BTV EXIT, and that one turns cyan. Elsewhere the same click says neither.
-    [Fact(Skip = NeedsNamedExit)]
+    [Fact]
     public void The_exit_on_the_runway_is_the_drawing_a_click_lands_on()
     {
         var m10 = Assert.Single(Lines("v2_nd_btv_set"), l => l.Kind == "map" && l.Spoken.StartsWith("Taxiway M10", StringComparison.Ordinal));
@@ -1054,13 +1053,49 @@ public class A350NdPageTests
         var nd = A350GroundDisplays.ReadNd(Nd("v2_unit_inner_left_flight1_170"));
         Assert.Equal(new[]
         {
-            "Vertical display: EGNUG, white: 6.1 NM, 8000 feet",
-            "Vertical display: MISOX, green: 11 NM, 6600 feet", "Vertical display: SIDMU, green: 14 NM, 5800 feet",
-            "Vertical display: LOVAN, green: 17 NM, 4900 feet", "Vertical display: Speed change, magenta: 20 NM, 4100 feet",
-            "Vertical display: Decelerate point, magenta: 23 NM, 3500 feet", "Vertical display: circled 1, white: 26 NM, 3500 feet",
+            "Vertical display: EGNUG, white: 6 NM, 8000 feet; between 8000 and 9000 feet, magenta",
+            "Vertical display: MISOX, green: 11 NM, 6600 feet; at or above 6000 feet, magenta", "Vertical display: SIDMU, green: 14 NM, 5800 feet",
+            "Vertical display: LOVAN, green: 17 NM, 4900 feet; at or above 4000 feet, magenta", "Vertical display: Speed change, magenta: 20 NM, 4100 feet",
+            "Vertical display: constraint at or below 3500 feet, magenta: 22 NM",   // MUXED's, its name under the display's foot
+            "Vertical display: Decelerate point, magenta: 23 NM, 3500 feet", "Vertical display: Flaps 1 point, white: 26 NM, 3500 feet",
         }, nd.Where(l => l.StartsWith("Vertical display: ", StringComparison.Ordinal)));
         Assert.DoesNotContain("D, magenta", nd);
     }
+
+    // PLAN, centered on MUXED: Doha's arrival at the stand in Dubai (2026-12-25), the plan before the center left of it, with every limit of the
+    // F-PLN page and the chart: EGNUG 8000 to 9000, MISOX 6000 or above, HH811 at 2500, and the flaps' points where that page has (FLAP1), (FLAP2).
+    [Fact]
+    public void On_plan_the_vertical_display_reads_the_arrival_round_the_maps_center()
+    {
+        var nd = Nd("v2_nd_plan40_dest");
+        Assert.Equal(new[]
+        {
+            "Vertical display: NO TERR & WX DATA AVAIL, white",
+            "Vertical display: BAYAN, green: 28 NM before the map's center, 13000 feet; at or above 13000 feet, white",
+            "Vertical display: EGNUG, green: 16 NM before the map's center, 8900 feet; between 8000 and 9000 feet, white",
+            "Vertical display: MISOX, green: 11 NM before the map's center, 7200 feet; at or above 6000 feet, white",
+            "Vertical display: SIDMU, green: 8.2 NM before the map's center, 6300 feet",
+            "Vertical display: LOVAN, green: 4.9 NM before the map's center, 5200 feet; at or above 4000 feet, white",
+            "Vertical display: Decelerate point, magenta: 0.9 NM after the map's center, 3500 feet",
+            "Vertical display: MUXED, green: at the map's center, 3500 feet; between 2500 and 3500 feet, white",
+            "Vertical display: Flaps 1 point, white: 3.8 NM after the map's center, 3500 feet",
+            "Vertical display: Flaps 2 point, white: 7.6 NM after the map's center, 3200 feet",
+            "Vertical display: PASID, green: 7.2 NM after the map's center, 3300 feet; at or above 2500 feet, white",
+            "Vertical display: HH811, green: 10 NM after the map's center, 2500 feet; at 2500 feet, white",
+            "Vertical display: OTHH runway 34L, white: 18 NM after the map's center, 100 feet",
+        }, A350GroundDisplays.ReadNd(nd).Where(l => l.StartsWith("Vertical display: ", StringComparison.Ordinal)));
+        var window = A350NdPage.Read(nd, 4, 5);
+        // The cross-track error stands at PLAN's own place: no name on the map.
+        Assert.Contains(window, l => l.Spoken == "Cross track error: 0.5 NM left, green");
+        Assert.DoesNotContain(window, l => l.Spoken.StartsWith("0.5L", StringComparison.Ordinal));
+        Assert.Contains(window, l => l.Spoken.StartsWith("Flaps 2 point, white: west, 7.", StringComparison.Ordinal));
+        Assert.Contains(A350NdPage.Read(Nd("v2_nd_plan320_gate"), 4, 8), l => l.Spoken == "Top of descent, white: west, 160 NM from the map's center");
+    }
+
+    // A temporary plan leaves the DIR TO panel's course box on the screen, the panel closed (OMDB, 2026-12-25).
+    [Fact]
+    public void The_dir_to_course_left_on_the_screen_says_what_it_is() =>
+        Assert.Equal("DIR TO course: 244°, cyan", A350NdPage.Read(Nd("v2_nd_tmpy_route"), 3, 5).First().Spoken);
 
     // The ILS course's pointer on the compass's rim, ARC's and ROSE's, as the receiver's block gives it ("course 336"); the departure's
     // runway before it (30R at OMDB).
@@ -1198,7 +1233,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(175, withNd);  // 166 before eight of the flight to OTHH with the PFD's drawn symbols, 2026-12-25; 146 before the seven of the flight to OTHH added on 2026-12-25, 140 before the five of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(193, withNd);  // 166 before eight of the flight to OTHH with the PFD's drawn symbols, 2026-12-25; 146 before the seven of the flight to OTHH added on 2026-12-25, 140 before the five of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

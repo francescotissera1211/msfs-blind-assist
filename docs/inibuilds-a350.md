@@ -179,6 +179,15 @@ MSA or MORA reads with its figure (`A350GroundDisplays.ReadNd`): "MORA: 2500 fee
 range the name stands over its top edge (y 768) with the figure 51 px under it. Low down the scale goes below sea level:
 "Vertical display altitudes: 2000 1000 0 -1000, white".
 
+On PLAN the vertical display is centered on the waypoint the map is centered on, its scale running both ways ("80 40 0 40 80"): distances
+read "before" and "after the map's center". Its plot runs from x 175 to 705 of the ND's own coordinates, its middle 440. The plan's altitude
+constraints are triangles (18.85 px strokes): one pointing up has its tip on the altitude to be at or above, one pointing down on the one to
+be at or below, both together a window or, tip on tip, an "at". The capture holds a triangle's box and not its direction, but only the tip
+lies on a round altitude (`VerticalScales.LimitsOf`; OTHH's arrival read from OMDB's stand, 2026-12-25). The circled 1 and 2 are the F-PLN
+page's (FLAP1) and (FLAP2) (`A350NdMap.CircledName`). The predicted path and its symbols are drawn at the gate too, once ZFW, ZFWCG and
+BLOCK are entered on FUEL&LOAD. On PLAN the cross-track error stands at 25,690. While a temporary plan exists the DIR TO panel's course box
+stays on the screen with the panel closed: "DIR TO course: 244°, cyan".
+
 BTV's exits are the aircraft's own ([A350-23]); measured against the MFD at EDDB 06R: M4 1218.4 m … END 3718.3 m. The
 rollout distances are BTV's own (`A350BtvRollout`); on the autoland of 2026-12-19 the app said "1190 meters to exit", 790,
 480, 290, 140.

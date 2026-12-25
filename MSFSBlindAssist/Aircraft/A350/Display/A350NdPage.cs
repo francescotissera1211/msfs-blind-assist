@@ -318,6 +318,13 @@ public static class A350NdPage
                     reads = CourseSign.Replace(reads, "°");
                 }
             }
+            // With a temporary plan the DIR TO panel's course box stays on the screen, over the vertical display, though the panel is closed
+            // (EMER2F not inserted yet, OMDB, 2026-12-25: "244°").
+            else if (name == "Field" && c.X >= CourseBoxLeft && CourseSign.IsMatch(reads))
+            {
+                name = "DIR TO course";
+                reads = CourseSign.Replace(reads, "°");
+            }
             lines.Add((top, c.X, new MfdLine("field", $"{name}: {reads}, {value[0].ColourName}", c.Cx, c.Cy)));
             // A dropdown's box is wider than its text box: the part beyond it is the arrow, which opens the list a click in the
             // text box does not (live: it starts typing).
@@ -371,7 +378,7 @@ public static class A350NdPage
             }
             // The flight path's symbols with no name of their own, where each lies (ReadNd says what each is: said once, here).
             if (rangeFrame is { } pathFrame)
-                foreach (var p in A350NdMap.PathSymbolsOf(capture.Shapes))
+                foreach (var p in A350NdMap.PathSymbolsOf(capture.Shapes).Concat(A350NdMap.CircledOnMap(nd, capture.Shapes)))
                 {
                     names.Add(new MfdLine("text", $"{p.Name}, {p.Colour}: {A350NdMap.PlaceNm(pathFrame, p.X, p.Y)}", -1, -1));
                     placedPath.Add($"{p.Name}, {p.Colour}");
@@ -406,6 +413,9 @@ public static class A350NdPage
                 // POSITION/TIME's marker on the path, its time in brackets as a pseudo waypoint's name is: the rule below wants a letter.
                 if (A350NdMap.TimeMarker.Match(name) is { Success: true } marker)
                     name = "Time marker " + marker.Groups[1].Value;
+                // A plan's point named by digits alone ("460", the departure's first leg) is one by its symbol.
+                else if (name.All(char.IsDigit) && A350NdMap.HasWaypointSymbol(t.X, t.Y, t.ColourName, capture.Shapes, false))
+                    name = "Waypoint " + name;
                 else if (name.Length < 2 || name.Contains(' ') || !name.Any(char.IsLetter) || A350NdMap.IsRadarMode(name))
                     continue;
                 if (A350NdMap.IsNavaid(name, t.X, t.Y, t.ColourName, capture.Shapes)) name = "Navaid " + name;

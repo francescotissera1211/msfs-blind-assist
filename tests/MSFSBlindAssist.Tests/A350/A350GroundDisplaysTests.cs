@@ -20,13 +20,13 @@ public class A350GroundDisplaysTests
     public void The_vertical_displays_waypoints_say_where_they_lie_on_its_scales()
     {
         var lines = A350GroundDisplays.ReadNd(NdOf(Arrival));
-        Assert.Contains("Vertical display: EGNUG, white: 6.1 NM, 8000 feet", lines);
+        Assert.Contains("Vertical display: EGNUG, white: 6 NM, 8000 feet; between 8000 and 9000 feet, magenta", lines);
         Assert.Contains("Vertical display: SIDMU, green: 14 NM, 5800 feet", lines);
-        Assert.Contains("Vertical display: LOVAN, green: 17 NM, 4900 feet", lines);
+        Assert.Contains("Vertical display: LOVAN, green: 17 NM, 4900 feet; at or above 4000 feet, magenta", lines);
         Assert.DoesNotContain("SIDMU LOVAN, green", lines);
         // The cruise at FL220: every waypoint at the level flown.
         var cruise = A350GroundDisplays.ReadNd(NdOf("v2_pfd_cpt_doh_cruise_std"));
-        Assert.Contains("Vertical display: TOSNA, white: 4.9 NM, 22000 feet", cruise);
+        Assert.Contains("Vertical display: TOSNA, white: 4.8 NM, 22000 feet; at or above 20000 feet, magenta", cruise);
         Assert.Contains("Vertical display: KUBAR, green: 28 NM, 22000 feet", cruise);
     }
 
@@ -141,7 +141,7 @@ public class A350GroundDisplaysTests
         var amber = arrival with { Texts = arrival.Texts.Select(t => t.Text.Trim() == "SIDMU" && t.Y > 800 ? t with { Colour = A350Rgba.Of("amber") } : t).ToList() };
         var nd = A350GroundDisplays.ReadNd(amber);
         Assert.DoesNotContain(nd, l => l.StartsWith("Vertical display: SIDMU,", StringComparison.Ordinal));
-        Assert.Contains("Vertical display: MISOX, green: 11 NM, 6600 feet", nd);
+        Assert.Contains("Vertical display: MISOX, green: 11 NM, 6600 feet; at or above 6000 feet, magenta", nd);
     }
 
     // Review 2026-10-31 (I2): the vertical display's figures keep their point in a comma-decimal culture: a distance with a tenth ("6.9 NM";
@@ -156,10 +156,10 @@ public class A350GroundDisplaysTests
         {
             System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
             var lines = A350GroundDisplays.ReadNd(NdOf(Arrival));
-            Assert.Contains("Vertical display: EGNUG, white: 6.1 NM, 8000 feet", lines);
-            Assert.Contains("Vertical display: LOVAN, green: 17 NM, 4900 feet", lines);
+            Assert.Contains("Vertical display: EGNUG, white: 6 NM, 8000 feet; between 8000 and 9000 feet, magenta", lines);
+            Assert.Contains("Vertical display: LOVAN, green: 17 NM, 4900 feet; at or above 4000 feet, magenta", lines);
             Assert.Contains("MORA: 2300 feet, magenta", lines);
-            Assert.Contains("Vertical display: PASID, green: 7.2 NM, 2500 feet", A350GroundDisplays.ReadNd(NdOf("v2_unit_inner_right_flight1_170")));
+            Assert.Contains("Vertical display: PASID, green: 7.2 NM, 2500 feet; at or above 2500 feet, white", A350GroundDisplays.ReadNd(NdOf("v2_unit_inner_right_flight1_170")));
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = old; }
     }
@@ -234,7 +234,7 @@ public class A350GroundDisplaysTests
             var capture = NdOf("v2_unit_inner_right_flight1_170");
             var nd = A350GroundDisplays.ReadNd(capture with { Texts = capture.Texts.Where(t => !(t.Text.Trim() == "10" && Math.Abs(t.Y - 789) < 1)).ToList() });
             Assert.Contains("Vertical display range: 0 2.5 5 7.5, cyan", nd);
-            Assert.Contains("Vertical display: PASID, green: 7.2 NM, 2500 feet", nd);
+            Assert.Contains("Vertical display: PASID, green: 7.2 NM, 2500 feet; at or above 2500 feet, white", nd);
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = old; }
     }

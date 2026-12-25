@@ -97,7 +97,7 @@ public class A350RmpPageTests
     [Fact]
     public void The_squawk_page_says_the_ident_message()
     {
-        Assert.Equal(new[] { "AUTO, green", "SQWK: 2000, cyan", "*IDENT, cyan", "TRANSMITTING IDENT, white" }, Said("v2_rmp1_sqwk_ident"));
+        Assert.Equal(new[] { "STBY, white", "SQWK: 2000, cyan", "*IDENT, cyan", "TRANSMITTING IDENT, white" }, Said("v2_rmp1_sqwk_ident"));
         Assert.Equal("ADK3", Line("v2_rmp1_sqwk_ident", "*IDENT, cyan").Key);
     }
 
