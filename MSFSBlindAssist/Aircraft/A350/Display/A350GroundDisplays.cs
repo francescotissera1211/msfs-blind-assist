@@ -203,10 +203,10 @@ public static class A350GroundDisplays
         Field("Procedure", c => Fixed(c) && c.X is >= 200 and < 420 && Math.Abs(c.Y - 35) <= 8);
         var chrono = cells.Where(c => !used.Contains(c) && c.Colour == "green" && c.X is >= 40 and < 130 && Math.Abs(c.Y - 660) <= 10
             && c.Text.All(ch => char.IsDigit(ch) || ch is 'H' or ' ')).OrderBy(c => c.X).ToList();
-        if (ChronoWords(chrono) is { } time)
+        if (chrono.Count > 0)
         {
             used.UnionWith(chrono);
-            o.Add($"Chrono: {time}, green");
+            o.Add($"Chrono: {(ChronoWords(chrono) is { } time ? time + ", green" : Speak(chrono))}");   // (one figure alone: as drawn)
         }
         Field("Radar mode", c => A350NdMap.IsRadarMode(c.Text));
         // TERR's two figures under its name (v2_nd_cpt_arc_20_terr: "3" amber at 766,648 over "0" grey at 766,673): the terrain's
