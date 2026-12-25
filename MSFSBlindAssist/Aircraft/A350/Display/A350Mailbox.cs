@@ -106,9 +106,6 @@ public static class A350Mailbox
     public static bool SameMessage(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now) =>
         NumberOf(before) == NumberOf(now) && MessageWords(before).SequenceEqual(MessageWords(now));
 
-    /// <summary>The header of the message shown, ATC's or the pilot's own; null with none.</summary>
-    public static string? HeaderOf(IReadOnlyList<MfdLine> lines) => HeaderAt(lines) is >= 0 and var at ? Said(lines[at]) : null;
-
     /// <summary>The n of "MSG n/m".</summary>
     private static readonly Regex MessageCountLine = new(@"^MSG (\d+)/(\d+)$", RegexOptions.Compiled);
 

@@ -188,6 +188,17 @@ public class A350UplinkReadOutTests
             Counted("clearance", "MSG 2/2"), Counted("clearance", "MSG 2/2"), two, two));
     }
 
+    // Two requests to one station within one minute draw one header: the other of them recalled is no message arriving.
+    [Fact]
+    public void Another_request_of_the_same_minute_is_no_new_message()
+    {
+        IReadOnlyList<MfdLine> Request(string body, string? count) => new[] { Text("2131Z TO VCBI, cyan"), Text(body + ", white") }
+            .Concat(count == null ? Array.Empty<MfdLine>() : new[] { Text(count + ", white") }).Append(Text("SENT, cyan")).Append(Button("CLOSE")).ToList();
+        var second = Request("REQUEST FL360", null);
+        var first = Request("REQUEST CLEARANCE", "MSG 1/2");
+        Assert.Empty(Feed(new A350UplinkCallout(), Empty, Empty, second, second, first, first, first));
+    }
+
     [Fact]
     public void A_message_the_pilot_recalls_is_no_new_one()
     {
