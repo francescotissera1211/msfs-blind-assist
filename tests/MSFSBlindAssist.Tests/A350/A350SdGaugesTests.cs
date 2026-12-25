@@ -39,6 +39,32 @@ public class A350SdGaugesTests
         Assert.Contains("Nose gear: not locked, amber; doors closed, green", A350SdSymbols.Read("WHEEL", faulty).Select(A350SdSymbols.Speak));
     }
 
+    // One nose door's leaf gone from the draw: the gear is still said, and that a door is missing.
+    [Fact]
+    public void A_gear_with_one_door_unread_says_so()
+    {
+        var c = A350Fixtures.OwnOf("v2_sd_wheel_gear_down.json", "EWD")!;
+        var one = c with { Shapes = c.Shapes.Where(s => !(Math.Abs(s.X0 - 219) < 14 && Math.Abs(s.Y0 - 433) < 14)).ToList() };
+        Assert.True(one.Shapes.Count < c.Shapes.Count);
+        Assert.Contains("Nose gear: down, green; one door not read", A350SdSymbols.Read("WHEEL", one).Select(A350SdSymbols.Speak));
+    }
+
+    // An empty glass is the case that matters: said, never left out. A valve a pixel off flat still regulates: not "closed".
+    [Fact]
+    public void An_empty_glass_and_a_valve_almost_shut_are_said()
+    {
+        var hyd = A350Fixtures.OwnOf("v2_sd_hyd_engines.json", "EWD")!;
+        bool Level(DrawnShape s) => s.Kind == "fill" && Math.Abs(A350ShapeReader.Width(s) - 26) <= 3 && A350ShapeReader.Height(s) is > 60 and < 142;
+        Assert.Equal(2, hyd.Shapes.Count(Level));
+        var empty = A350SdSymbols.Read("HYD", hyd with { Shapes = hyd.Shapes.Where(s => !Level(s)).ToList() }).Select(A350SdSymbols.Speak).ToList();
+        Reads(empty, "Green reservoir: no level drawn", "Yellow reservoir: no level drawn");
+
+        var press = A350Fixtures.OwnOf("v2_sd_press_ditching.json", "EWD")!;
+        var almost = press with { Shapes = press.Shapes.Select(s => s.Kind == "stroke" && A350ShapeReader.Width(s) is > 40 and < 48 && A350ShapeReader.Height(s) <= 4.5f
+            ? s with { Y0 = s.Y0 - 1.5f } : s).ToList() };
+        Reads(A350SdSymbols.Read("CAB PRESS", almost).Select(A350SdSymbols.Speak).ToList(), "Forward outflow valve: nearly closed, green", "Aft outflow valve: nearly closed, green");
+    }
+
     // Rolling out with the speed brakes out, the pedals at 2200 and 1100 PSI on the stand, the brakes let go in flight: the pressure is
     // the higher side's, the scale's own marks not evenly apart; the accumulators at 0.929 of 3500 PSI on the stand.
     [Fact]
