@@ -88,6 +88,9 @@ public class A350MfdWindowNewPageTests
         public Task EnterAsync() =>
             (Task)typeof(A350MfdWindow).GetMethod("ActivateAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, null)!;
 
+        public Task DeleteAsync() =>
+            (Task)typeof(A350MfdWindow).GetMethod("ClearKeyAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, new object[] { true })!;
+
         public List<string> Rows => List.Items.Cast<object>().Select(o => o.ToString()!).ToList();
 
         public string? Selected => List.SelectedIndex < 0 ? null : Rows[List.SelectedIndex];
@@ -271,5 +274,23 @@ public class A350MfdWindowNewPageTests
         rig.Speech.All.Clear();
         await rig.EnterAsync();   // nothing further
         Assert.Equal(new[] { A350MfdWindow.NoStepSaid }, rig.Speech.All);
+    }
+
+    // Delete says what the page then shows, not what it was meant to do: a box the aircraft keeps filled (V1) was "Cleared" until 2026-12-25.
+    [Fact]
+    public async Task Delete_says_cleared_only_once_the_page_shows_it()
+    {
+        using var rig = new Rig("v2_mfd_fix_info_filled");
+        await rig.ReadAsync();
+        rig.List.SelectedIndex = rig.Rows.FindIndex(r => r.StartsWith("REF IDENT: NABIX", StringComparison.Ordinal));
+        rig.Speech.All.Clear();
+        await rig.DeleteAsync();   // the page keeps the name
+        Assert.Equal(new[] { "Not cleared, REF IDENT: NABIX" }, rig.Speech.All);
+
+        rig.AfterPress = "v2_mfd_fix_info_empty";
+        rig.Speech.All.Clear();
+        await rig.DeleteAsync();
+        Assert.Equal(new[] { "A/C POSITION INVALID", "Cleared" }, rig.Speech.All);   // the FMS message that came with it first
+        Assert.StartsWith("REF IDENT: none", rig.Selected);
     }
 }

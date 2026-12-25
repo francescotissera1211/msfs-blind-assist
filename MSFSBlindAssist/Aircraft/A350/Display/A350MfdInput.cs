@@ -203,8 +203,9 @@ public sealed class A350MfdInput
         return await ClickAndPressAsync(side, x, y, keys, typed, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Clicks a line and presses <paramref name="keys"/> and ENTER, <paramref name="said"/> naming them in the log.</summary>
-    private async Task<MfdAction> ClickAndPressAsync(int side, float x, float y, IReadOnlyList<string>? keys, string? said, CancellationToken ct)
+    /// <summary>Clicks a line and presses <paramref name="keys"/> and <paramref name="last"/>, <paramref name="said"/> naming them in the log.</summary>
+    private async Task<MfdAction> ClickAndPressAsync(int side, float x, float y, IReadOnlyList<string>? keys, string? said, CancellationToken ct,
+        string last = "ENTER")
     {
         if (_user.Begin() is { } busy) return busy == MfdAction.Busy ? busy : Refuse(busy, HeldElsewhere);
         try
@@ -220,7 +221,7 @@ public sealed class A350MfdInput
             if (keys != null)
             {
                 if (!await PressAllAsync(side, keys, ct).ConfigureAwait(false)) return Refuse(MfdAction.Unreachable, KeysNotTakenSaid);
-                SendKey(side, "ENTER");
+                SendKey(side, last);
             }
             Log.Debug("A350Display", FormattableString.Invariant($"MFD {side + 1}: click {x:0},{y:0}") + (keys != null ? ", typed " + said : ""));
             return MfdAction.Done;
@@ -228,14 +229,13 @@ public sealed class A350MfdInput
         finally { _user.End(); }
     }
 
-    /// <summary>The input the FMS deletes a field for: the word CLR typed in it (live 2026-10-30). The KCCU's CLR key only
-    /// empties an entry being typed.</summary>
-    public const string ClearWord = "CLR";
-
-    /// <summary>Clears a field (plan 25, the A380 window's Delete) as a pilot does on the MFD: clicks it, types the word CLR and presses
-    /// ENTER (<see cref="ActAsync"/>, so Busy while another action runs, sending nothing, and nothing typed when the MFD cannot be
-    /// reached).</summary>
-    public Task<MfdAction> ClearAsync(int side, float x, float y, CancellationToken ct = default) => ActAsync(side, x, y, ClearWord, ct);
+    /// <summary>Clears a field (plan 25, the A380 window's Delete) as a pilot does on the MFD: clicks it, which selects all of its entry,
+    /// and presses BACKSPACE, which empties it there and then; ESC lets go of the box [A350-18]. A name, a course, a radial and a radius go,
+    /// and a hand-tuned VOR goes back to the FMS's own (live 2026-12-25). The word CLR, typed until then, cleared them too, but where a box
+    /// takes a name it was one: FIX INFO's REF IDENT went to DATA/WAYPOINT for a new waypoint CLR. The KCCU's CLR key only empties an entry
+    /// being typed. Busy while another action runs, sending nothing, and nothing pressed when the MFD cannot be reached.</summary>
+    public Task<MfdAction> ClearAsync(int side, float x, float y, CancellationToken ct = default) =>
+        ClickAndPressAsync(side, x, y, new[] { "BACKSPACE" }, "a backspace", ct, last: "ESC");
 
     /// <summary>Empties the notepad's box, which takes the word CLR for a note (live 2026-12-25): a BACKSPACE for each of its
     /// <paramref name="length"/> characters, then ENTER.</summary>
