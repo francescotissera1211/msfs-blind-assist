@@ -25,7 +25,9 @@ public sealed record A350AdfStations((double Lat, double Lon)? One, (double Lat,
 /// FROM. With ADV tuned, which was not received, the pointer had no bar and there was no needle. The first officer's ND shows VOR 2. A
 /// localizer tuned as VOR 1 (110.90) drew needle and bar like a VOR.</para>
 /// <para>An ADF's needle: LEN (82 NM) and ABM (42 NM) drew it 51 and 57 degrees left of the nose, the beacons' true places, while the
-/// simulator gave ADF SIGNAL 0 and ADF RADIAL 90 for both. The aircraft draws it from the station's position (ADF LATLONALT).</para>
+/// simulator gave ADF SIGNAL 0 and ADF RADIAL 90 for both. The aircraft draws it from the station's position (ADF LATLONALT).
+    /// Tuned to 512.0 afterwards, where nothing sends, the block lost its ident and the simulator's position was 0, 0, but the needle stayed
+    /// where ABM's had stood: it is said as no station, never as that bearing.</para>
 /// <para>The localizer's dot is one degree, as measured on the PFD; on the ND's own scale only the full deflection and its side are
 /// proven. The bar is said as the PFD says it (<see cref="A350PfdDeviation"/>), where the aircraft is: "right" for the bar's place would
 /// name the opposite side to the PFD's words, and turn over once the aircraft flies against the course.</para>
@@ -45,9 +47,12 @@ public sealed class A350NdBeams
 
     private readonly double? _localizerError;
 
+    private readonly A350AdfStations? _adf;
+
     /// <summary>The beams as the streamed values have them (<see cref="A350AVars"/>); <paramref name="cached"/> reads one by its key.</summary>
     public A350NdBeams(Func<string, double?> cached, A350AdfStations? adf = null)
     {
+        _adf = adf;
         double? Received(int nav, string has, string name) =>
             cached(A350AVars.KeyOf(has, nav)) is >= 0.5 ? cached(A350AVars.KeyOf(name, nav)) : null;
         double? heading = cached(A350AVars.KeyOf(A350AVars.MagneticHeading, 0));
@@ -74,9 +79,11 @@ public sealed class A350NdBeams
         return _vorErrors.TryGetValue(receiver, out double error) ? Line(FromNearerEnd(error) / VorDegreesPerDot, "course", "On course") : null;
     }
 
-    /// <summary>"pointer at 168 on the compass" for a bearing pointer ("VOR1", "ADF2"); null where it draws none.</summary>
+    /// <summary>"pointer at 168 on the compass" for a bearing pointer ("VOR1", "ADF2"); "no station" for an ADF that receives none; null
+    /// where it draws none.</summary>
     public string? PointerWords(string name) => _pointers.TryGetValue(name, out double bearing)
-        ? string.Create(CultureInfo.InvariantCulture, $"pointer at {Compass(bearing):000} on the compass") : null;
+        ? string.Create(CultureInfo.InvariantCulture, $"pointer at {Compass(bearing):000} on the compass")
+        : name == "ADF1" && _adf is { One: null } || name == "ADF2" && _adf is { Two: null } ? "no station" : null;
 
     /// <summary>A course error counted from the end of the course the aircraft is on: 178 is 2 on the same side.</summary>
     private static double FromNearerEnd(double error) => Math.Abs(error) <= 90 ? error : Math.CopySign(180 - Math.Abs(error), error);
