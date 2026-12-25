@@ -507,6 +507,15 @@ public class A350MfdInputTests
         Assert.False(input.Busy);
     }
 
+    // CLR stays at 1 until it is let go [A350-3]: asked for, it never looked taken, and the ENTER after it was not pressed (Clear BTV).
+    [Fact]
+    public async Task Clr_is_held_and_let_go_before_the_next_key()
+    {
+        var (input, log) = Asking(1);
+        Assert.True(await input.PressInTurnAsync(0, new[] { "CLR", "ENTER" }));
+        Assert.Equal(new[] { "send 1 (>L:INI_MCDU1_CLR)", "wait 180", "send 0 (>L:INI_MCDU1_CLR)", "wait 150", "send 1 (>L:INI_MCDU1_ENTER)", "wait 40", "ask ENTER" }, log);
+    }
+
     [Fact]
     public async Task Where_a_key_cannot_be_asked_for_the_keys_keep_their_pace()
     {
