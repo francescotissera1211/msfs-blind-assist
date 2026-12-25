@@ -26,6 +26,12 @@ public class A350MfdListSearchTests
         public int First, Box;
         public bool Open = true;
 
+        /// <summary>The entry ENTER picked: the boxed one.</summary>
+        public string? Picked;
+
+        /// <summary>No row is boxed until a key moves the box: the mouse was on the list.</summary>
+        public bool Unboxed;
+
         /// <summary>The presses the aircraft takes between two draws (a slow one lags behind the keys).</summary>
         public int TakenADraw = int.MaxValue;
 
@@ -65,6 +71,8 @@ public class A350MfdListSearchTests
                     else if (First > 0) First--;
                     n++;
                 }
+                else if (Rig.Sent[_taken].EndsWith("_ENTER)", StringComparison.Ordinal) && Open)
+                    (Picked, Open) = (Entries[First + Box], false);
             }
             var white = A350Rgba.Of("white");
             var texts = new List<DrawnText>();
@@ -83,7 +91,7 @@ public class A350MfdListSearchTests
                 float high = 32f * Rows, top = 399 + high * First / Entries.Length;
                 if (Entries.Length > Rows)
                     shapes.Add(new DrawnShape("fill", 611, top, 631, top + high * Rows / Entries.Length, 0, new A350Rgba(0.4f, 0.4f, 0.44f, 1)));
-                shapes.Add(new DrawnShape("stroke", 420, 399 + 32 * Box, 609, 431 + 32 * Box, 0, A350Rgba.Of("cyan")));
+                if (!Unboxed || _taken > 0) shapes.Add(new DrawnShape("stroke", 420, 399 + 32 * Box, 609, 431 + 32 * Box, 0, A350Rgba.Of("cyan")));
             }
             return new A350DrawCapture("DU_A350 0", texts, Array.Empty<DrawnFrame>(), elements, null, 0) { Shapes = shapes };
         }
@@ -231,6 +239,72 @@ public class A350MfdListSearchTests
         fms.Type("TOSN");
         fms.Pause();
         Assert.StartsWith("TOSN2J, button", fms.On);
+    }
+
+    // HAYA2R clicked with the list back at its top picked TOSN2R, which had stood there a screen further down (OTHH, 2026-12-25).
+    [Theory]
+    [InlineData("HAYA2R", 0, 0, false)]
+    [InlineData("ALKA2L", 0, 8, false)]
+    [InlineData("TOVO2L", 9, 8, false)]
+    [InlineData("TOSN2J", 9, 8, false)]
+    [InlineData("HAYA2L", 0, 0, true)]
+    [InlineData("NONE", 0, 3, true)]
+    public void An_entry_of_a_long_list_is_picked_by_the_keys_never_by_a_click(string entry, int first, int box, bool unboxed)
+    {
+        var fms = new Fms { First = first, Box = box, Unboxed = unboxed };
+        _ = fms.Rig.Run("RefreshAsync", true);
+        fms.Stand(entry + ", button");
+        fms.Rig.Press(Keys.Enter);
+        _ = fms.Rig.Run("RefreshAsync", true);
+        Assert.Equal(entry, fms.Picked);
+        Assert.Empty(fms.Rig.Clicks);
+        Assert.Equal(1, fms.Rig.Pressed("ENTER"));
+    }
+
+    // Keys the aircraft takes late: ENTER waits until the box stands on the entry.
+    [Fact]
+    public void A_slow_aircrafts_box_is_waited_for()
+    {
+        var fms = new Fms { TakenADraw = 1 };
+        fms.Stand("HAYA2V, button");
+        fms.Rig.Press(Keys.Enter);
+        _ = fms.Rig.Run("RefreshAsync", true);
+        Assert.Equal("HAYA2V", fms.Picked);
+    }
+
+    [Fact]
+    public void A_box_that_does_not_move_picks_nothing_and_says_so()
+    {
+        var fms = new Fms { TakenADraw = 0 };
+        fms.Stand("HAYA2R, button");
+        fms.Rig.Press(Keys.Enter);
+        Assert.Equal(0, fms.Rig.Pressed("ENTER"));
+        Assert.Equal("The MFD's list did not move", fms.Said[^1]);
+        Assert.StartsWith("HAYA2R, button", fms.On);
+    }
+
+    [Fact]
+    public void A_list_that_moved_since_it_was_read_picks_nothing()
+    {
+        var fms = new Fms();
+        fms.Stand("HAYA2R, button");
+        fms.First = 13;
+        fms.Rig.Press(Keys.Enter);
+        Assert.Equal("The MFD's list has moved: nothing was chosen. Choose again.", fms.Said[^1]);
+        Assert.Empty(fms.Rig.Sent);
+        Assert.Empty(fms.Rig.Clicks);
+    }
+
+    // With every entry on screen none has another's old place.
+    [Fact]
+    public void A_short_lists_entry_is_clicked()
+    {
+        var fms = new Fms { Entries = Stars[..5] };
+        _ = fms.Rig.Run("RefreshAsync", true);
+        fms.Stand("HAYA1J, button");
+        fms.Rig.Press(Keys.Enter);
+        Assert.Single(fms.Rig.Clicks);
+        Assert.Equal(0, fms.Rig.Pressed("ENTER"));
     }
 
     // Enter right after the word would have chosen the entry the pilot still stood on.
