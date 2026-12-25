@@ -35,7 +35,7 @@ public static class A350NdPage
     private static readonly int[] RangeNm = { 10, 20, 40, 80, 160, 320, 640 };
 
     /// <summary>The range knob's first position past the zoom (10 NM).</summary>
-    private const int FirstRangePosition = 5;
+    internal const int FirstRangePosition = 5;
 
     private sealed record Control(string Class, float X, float Y, float W, float H)
     {

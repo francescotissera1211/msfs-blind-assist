@@ -48,9 +48,10 @@ public static partial class A350SdSymbols
         var struts = shapes.Where(s => s.Kind == "stroke" && Near(s, place) && Math.Abs(A350ShapeReader.Width(s) - Width) <= Tolerance
             && Math.Abs(A350ShapeReader.Height(s) - Height) <= Tolerance).ToList();
         if (struts.Count > 1) return ("", none, "two triangles");
-        if (doors.Count * 2 < joints.Count) return struts.Count == 0 && doors.Count == 0 ? ("", none, null) : ("", none, "a door not drawn as known");
-        string gear = struts.Count == 0 ? (doors.All(d => d.Closed) ? "up" : "in transit")
-            : ColourOf(struts[0]) is "green" ? "down, green" : "not locked, " + ColourOf(struts[0]);
+        string? down = struts.Count == 0 ? null : ColourOf(struts[0]) is "green" ? "down, green" : "not locked, " + ColourOf(struts[0]);
+        // Doors not drawn as known (an amber XX in their place when the gear system does not know them) take nothing from the gear itself.
+        if (doors.Count * 2 < joints.Count) return down != null ? (down, none, null) : ("", none, doors.Count == 0 ? null : "a door not drawn as known");
+        string gear = down ?? (doors.All(d => d.Closed) ? "up" : "in transit");
         string Of((bool Closed, string Colour) d) => $"{(d.Closed ? "closed" : "open")}, {d.Colour}";
         string door1 = doors.Count == 1 ? "door " + Of(doors[0])
             : doors[0] == doors[1] ? "doors " + Of(doors[0]) : $"left door {Of(doors[0])}, right door {Of(doors[1])}";

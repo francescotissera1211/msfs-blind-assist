@@ -1288,7 +1288,7 @@ public static class A350GroundDisplays
         foreach (var flag in capture.Texts.Where(t => !t.Clipped && t.ColourName == "black" && t.Text.Trim().Length > 1 && t.Text.All(char.IsLetter))
             .OrderBy(t => t.Y).ThenBy(t => t.X))
         {
-            var box = (capture.Shapes ?? Array.Empty<DrawnShape>()).Where(s => s.Kind == "fill" && A350Rgba.NameOf(s.Colour) != "black"
+            var box = (capture.Shapes ?? Array.Empty<DrawnShape>()).Where(s => s.Kind == "fill" && A350Rgba.NameOf(s.Colour) is "red" or "amber"   // a menu marks its line in another color
                     && s.X0 - 2 <= flag.X && flag.X <= s.X1 + 2 && s.Y0 - 2 <= flag.Y && flag.Y <= s.Y1 + 2)
                 .OrderBy(s => (s.X1 - s.X0) * (s.Y1 - s.Y0)).FirstOrDefault();
             if (box == null) continue;
