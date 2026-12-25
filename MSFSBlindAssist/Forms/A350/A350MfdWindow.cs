@@ -336,6 +336,9 @@ public sealed class A350MfdWindow : Form
     /// <summary>Where the pilot stood when the question shown came up (<see cref="A350MfdPage.AskedFrom"/>).</summary>
     private A350LinePlace? _askedFrom;
 
+    /// <summary>The key whose list closed under the pilot, and until when the form it opens may still come (<see cref="A350MfdPage.LateForm"/>).</summary>
+    private (MfdLine Key, DateTime Until)? _formOf;
+
     private async Task RefreshAsync(bool now)
     {
         if (IsDisposed) return;
@@ -381,11 +384,25 @@ public sealed class A350MfdWindow : Form
             if (ListedIndex(_lines, A350MfdPage.MenuJustOpened(before, _lines)) is int first && first < _list.Items.Count)
                 _list.SelectedIndex = first;
             // A list the pilot picked from has closed: back on the control that opened it, which shows the pick.
-            else if (ListedIndex(_lines, A350MfdPage.MenuJustClosed(before, _lines, on)) is int opener && opener < _list.Items.Count)
+            else if (A350MfdPage.MenuJustClosed(before, _lines, on) is int closed && ListedIndex(_lines, closed) is int opener && opener < _list.Items.Count)
+            {
                 _list.SelectedIndex = opener;
+                _formOf = (_lines[closed], DateTime.UtcNow.AddSeconds(3));
+            }
+            // The form that list opens, drawn a reading later: its first line.
+            else if (_formOf is { } formOf && DateTime.UtcNow < formOf.Until
+                && ListedIndex(_lines, A350MfdPage.LateForm(before, _lines, on, formOf.Key)) is int form && form < _list.Items.Count)
+            {
+                _list.SelectedIndex = form;
+                _formOf = null;
+            }
             // The aircraft's question the pilot answered is gone: back on the row it was asked from.
             else if (ListedIndex(_lines, A350MfdPage.QuestionJustClosed(before, _lines, on, _askedFrom)) is int asked && asked < _list.Items.Count)
                 _list.SelectedIndex = asked;
+            // A key whose words other keys of the page share: by its place, never another one's.
+            else if (title == null && ListedIndex(_lines, A350MfdPage.OneOfSeveral(before, _lines, on)) is int own && own < _list.Items.Count
+                && own != _list.SelectedIndex)
+                _list.SelectedIndex = own;
             _askedFrom = A350MfdPage.AskedFrom(_askedFrom, before, _lines, on);
             // The FMS message, in the scratchpad or, on the checklists, in its place: said as it appears.
             if (_messages.Observe(_lines, _linesSide) is { } message)
