@@ -551,6 +551,18 @@ public class A350NdPageTests
         Assert.True(lines.ToList().FindIndex(l => l.Kind == "tab") < lines.ToList().FindIndex(l => l.Spoken.StartsWith("Airport:", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void The_landing_lines_runway_state_is_no_place_on_the_map()
+    {
+        // With an autobrake armed the line stands at half pixels ("WET-5" at 372.5): never "WET-5, green: 12 o'clock, 47 NM".
+        foreach (string fixture in new[] { "v2_pfd_cpt_flight2_approach_flaps1", "v2_pfd_cpt_flight2_mach_selected", "v2_pfd_cpt_flight2_final_gs_loc" })
+        {
+            var lines = A350NdPage.Read(Nd(fixture)).Select(l => l.Spoken).ToList();
+            Assert.Contains(lines, l => l.StartsWith("LDG 06R", StringComparison.Ordinal));
+            Assert.DoesNotContain(lines, l => l.StartsWith("WET-5", StringComparison.Ordinal));
+        }
+    }
+
     // A name off the screen (runway 05's ident behind the panel at the 0.5 NM zoom) reads with no click: the map moves first.
     [Fact]
     public void The_maps_names_read_where_they_lie_and_can_be_clicked()
