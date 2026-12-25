@@ -17,10 +17,8 @@ public class A350NdPageTests
 
     private static MfdLine Line(IReadOnlyList<MfdLine> lines, string spoken) => lines.Single(l => l.Spoken == spoken);
 
-    private const string TrafficArrow = "reads wrongly on 2.0.0: a target's climb or descent arrow, now a white stroke right of its figure, is not read";
     private const string NeedsNamedExit = "needs a 2.0.0 capture: a BTV exit set by its name on the airport map (M9), its occupancy and turnaround worked out";
     private const string NeedsRoute = "needs a 2.0.0 capture: a flight plan on a range map (its waypoints, the TO waypoint's block)";
-    private const string NeedsSprites = "reads wrongly on 2.0.0: the flight path's symbols, now plain strokes and fills without a sprite (the top of descent, 2026-12-24), are not read";
 
     // ---- Each mode, as drawn on the stand at EDHI (2.0.0, 10 NM) ----
 
@@ -159,8 +157,8 @@ public class A350NdPageTests
     public void Traffic_says_how_far_above_and_where()
     {
         var lines = Lines("v2_unit_inner_left_flight1_170").Select(l => l.Spoken).ToList();
-        Assert.Contains(lines, l => l.StartsWith("Traffic QTR1157, 2100 feet below: 1 o'clock, 34 NM", StringComparison.Ordinal) && l.EndsWith(", white", StringComparison.Ordinal));
-        Assert.Contains(Lines("v2_nd_navaid_min"), l => l.Spoken.StartsWith("Traffic A6-HVS, 1200 feet above: 4 o'clock, 21 NM", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("Traffic QTR1157, 2100 feet below, climbing: 1 o'clock, 34 NM", StringComparison.Ordinal) && l.EndsWith(", white", StringComparison.Ordinal));
+        Assert.Contains(Lines("v2_nd_navaid_min"), l => l.Spoken.StartsWith("Traffic A6-HVS, 1200 feet above, descending: 4 o'clock, 21 NM", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, l => l.StartsWith("-21", StringComparison.Ordinal) || l.StartsWith("-26", StringComparison.Ordinal));
     }
 
@@ -174,11 +172,11 @@ public class A350NdPageTests
     [Fact]
     public void The_status_display_says_traffic_too()
     {
-        Assert.Contains("Traffic QTR1157, 2100 feet below, speed 177, white", A350GroundDisplays.ReadNd(Nd("v2_unit_inner_left_flight1_170")));
+        Assert.Contains("Traffic QTR1157, 2100 feet below, climbing, speed 177, white", A350GroundDisplays.ReadNd(Nd("v2_unit_inner_left_flight1_170")));
     }
 
-    // Live 2026-10-30, FL300, an AI intruder: an arrow right of the figure, a 9 by 19 sprite, says which way the traffic is moving.
-    [Theory(Skip = TrafficArrow)]
+    // On the stand at OMDB: the arrow right of the figure says which way the traffic is moving.
+    [Theory]
     [InlineData("v2_nd_navaid_min", "Traffic A6-UEW, 2300 feet above, climbing: 7 o'clock, ")]
     [InlineData("v2_nd_navaid_min", "Traffic A6-HVS, 1200 feet above, descending: 4 o'clock, ")]
     public void Traffic_says_which_way_it_is_moving(string fixture, string starts)
@@ -978,62 +976,46 @@ public class A350NdPageTests
 
     // ---- The flight path's symbols, read by their sprites ----
 
-    // Plan 24, the flight of 2026-11-03 (VCBI to VCBI, ARC 40 NM): the flight path's symbols with no name of their own, each by its
-    // sprite in NDElements.png and named as the FlyByWire A32NX's guide names them (the A350's are the same). 2.0.0's captures draw
-    // none of these sprites yet (every shape of the ND's 2.0.0 captures is untextured).
-    [Fact(Skip = NeedsSprites)]
-    public void The_status_display_says_the_path_symbols()
+    // The flight to OTHH (2026-12-24, 2.0.0, ARC): the flight path's symbols with no name of their own, in plain strokes and fills, each at its
+    // place once.
+    [Theory]
+    [InlineData("v2_unit_inner_left_flight1_041", "Level off in climb, cyan: ", "Speed change, magenta: ", "End of the vertical display's range, cyan: ")]
+    [InlineData("v2_unit_inner_left_flight1_121", "End of the vertical display's range, cyan: 12 o'clock, ")]
+    [InlineData("v2_unit_inner_left_flight1_159", "Top of descent, white: ", "Speed change, magenta: ")]
+    [InlineData("v2_unit_inner_left_flight1_170", "Vertical display: Decelerate point, magenta: ", "Vertical display: Speed change, magenta: ")]
+    public void The_path_symbols_read_with_their_place(string fixture, params string[] starts)
     {
-        Assert.Contains("Top of descent, white", A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_cruise_tod")));
-        var descent = A350GroundDisplays.ReadNd(Nd("v2_nd_cpt_descent_path"));
-        Assert.Contains("Decelerate point, magenta", descent);
-        Assert.Contains("Speed change, magenta", descent);
-        Assert.Contains("Intercept point, cyan", descent);
-        Assert.Contains("Level off in descent, cyan", descent);
+        var lines = Lines(fixture).Select(l => l.Spoken).ToList();
+        foreach (var start in starts)
+        {
+            Assert.Single(lines, l => l.StartsWith(start, StringComparison.Ordinal));
+            Assert.DoesNotContain(lines, l => l + ": " == start);   // said once, with its place
+        }
     }
 
-    [Fact(Skip = NeedsSprites)]
-    public void The_window_says_where_each_path_symbol_lies()
+    // On the final descent: what the vertical display draws of the path, on its two scales, in the order of the distance.
+    [Fact]
+    public void The_vertical_display_places_the_paths_symbols()
     {
-        var lines = Lines("v2_nd_cpt_cruise_tod").Select(l => l.Spoken).ToList();
-        Assert.Contains("Top of descent, white: 11 o'clock, 39 NM", lines);
-        Assert.DoesNotContain("Top of descent, white", lines);   // said once, with its place
+        var nd = A350GroundDisplays.ReadNd(Nd("v2_unit_inner_left_flight1_170"));
+        Assert.Equal(new[]
+        {
+            "Vertical display: EGNUG, white: 6.1 NM, 8000 feet",
+            "Vertical display: MISOX, green: 11 NM, 6600 feet", "Vertical display: SIDMU, green: 14 NM, 5800 feet",
+            "Vertical display: LOVAN, green: 17 NM, 4900 feet", "Vertical display: Speed change, magenta: 20 NM, 4100 feet",
+            "Vertical display: Decelerate point, magenta: 23 NM, 3500 feet", "Vertical display: circled 1, white: 26 NM, 3500 feet",
+        }, nd.Where(l => l.StartsWith("Vertical display: ", StringComparison.Ordinal)));
+        Assert.DoesNotContain("D, magenta", nd);
     }
 
-    // Plan 24's flight (2026-11-03): the circled 1 and 2 are the CDA function's flap points, the latest place to select CONF 1 and CONF 2
-    // for the approach's profile. The first officer's ROSE NAV at 80 NM.
-    [Fact(Skip = NeedsSprites)]
-    public void The_cda_flap_points_are_read()
-    {
-        var capture = Nd("v2_nd_fo_rose_cda_flap_points");
-        var nd = A350GroundDisplays.ReadNd(capture);
-        Assert.Contains("Flap 1 point, white", nd);
-        Assert.Contains("Flap 2 point, white", nd);
-        var lines = A350NdPage.Read(capture, mode: 2, range: 8).Select(l => l.Spoken).ToList();
-        Assert.Contains(lines, l => l.StartsWith("Flap 1 point, white: 7 o'clock, ", StringComparison.Ordinal));
-        Assert.Contains(lines, l => l.StartsWith("Flap 2 point, white: 7 o'clock, ", StringComparison.Ordinal));
-    }
-
-    /// <summary>The flaps capture with one sprite moved to another place in its atlas (the draw picks a symbol's colour by its sprite).</summary>
-    private static A350DrawCapture WithSprite(float fromX, float fromY, float toX, float toY)
-    {
-        var capture = Nd("v2_nd_fo_rose_cda_flap_points");
-        var shapes = capture.Shapes!.Select(s => s.Image != 0 && Math.Abs(s.X0 - s.PatternX - fromX) < 1 && Math.Abs(s.Y0 - s.PatternY - fromY) < 1
-            ? s with { PatternX = s.X0 - toX, PatternY = s.Y0 - toY } : s).ToList();
-        return capture with { Shapes = shapes };
-    }
-
-    // The atlas's other colours of the same symbols: the amber flap points (VFE exceeded), the white decelerate point (speed selected;
-    // magenta while managed) and the cyan top of descent.
-    [Theory(Skip = NeedsSprites)]
-    [InlineData(414, 376, 446, 376, "Flap 1 point, amber")]
-    [InlineData(478, 376, 510, 376, "Flap 2 point, amber")]
-    [InlineData(690, 320, 658, 320, "Decelerate point, white")]
-    [InlineData(508, 289, 608, 289, "Top of descent, cyan")]
-    public void Each_path_symbol_reads_in_its_sprites_colour(float fromX, float fromY, float toX, float toY, string said)
-    {
-        Assert.Contains(said, A350GroundDisplays.ReadNd(WithSprite(fromX, fromY, toX, toY)));
-    }
+    // The ILS course's pointer on the compass's rim, ARC's and ROSE's, as the receiver's block gives it ("course 336"); the departure's
+    // runway before it (30R at OMDB).
+    [Theory]
+    [InlineData("v2_unit_inner_left_flight1_033", "LS course: 299, magenta")]
+    [InlineData("v2_unit_inner_left_flight1_187", "LS course: 336, magenta")]
+    [InlineData("v2_unit_inner_left_flight1_187", "Selected heading: 250, cyan")]
+    public void The_compass_reads_its_pointers(string fixture, string said) =>
+        Assert.Contains(said, A350GroundDisplays.ReadNd(Nd(fixture)));
 
     // Fix round 1: the selected heading always has its name. 2.0.0 draws the bug on ARC's compass as an untextured cyan stroke about 37 by 32
     // px, 509 px from the aircraft (v2_pfd_cpt_flight_hdg_mode: own 385 to 423, 104 to 136, on the lubber line); its degrees come from the
@@ -1162,7 +1144,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(166, withNd);  // 146 before the seven of the flight to OTHH added on 2026-12-25, 140 before the five of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(174, withNd);  // 166 before eight of the flight to OTHH with the PFD's drawn symbols, 2026-12-25; 146 before the seven of the flight to OTHH added on 2026-12-25, 140 before the five of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced

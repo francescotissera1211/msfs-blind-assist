@@ -407,11 +407,23 @@ public class A350PfdTests
         Assert.Single(lines, l => l.StartsWith("Selected speed", StringComparison.Ordinal) || l.StartsWith("Speed target", StringComparison.Ordinal));
     }
 
-    [Theory(Skip = "needs: the managed speed target read (a magenta triangle on the tape, drawn in the recording v2_unit_inner_left_flight1_124 of 2026-12-24)")]
-    [InlineData("v2_pfd_cpt_climb_bi614", 300, "Speed target: 300, magenta")]
-    [InlineData("v2_pfd_cpt_ls_downwind_omdb", 210, "Speed target: 210, magenta")]
-    public void The_managed_speed_target_reads_its_whole_knot_off_the_tape(string fixture, int target, string line) =>
-        The_speed_target_reads_its_whole_knot_off_the_tape(fixture, target, line);
+    // The managed target, the selected one's triangle in magenta: 145 in the take-off (V2), 323 in the managed descent.
+    [Theory]
+    [InlineData("v2_unit_inner_left_flight1_041", "Speed target: 145, magenta")]
+    [InlineData("v2_unit_inner_left_flight1_121", "Speed target: 302, magenta")]
+    [InlineData("v2_unit_inner_left_flight1_163", "Speed target: 323, magenta")]
+    public void The_managed_speed_target_reads_its_whole_knot_off_the_tape(string fixture, string line) =>
+        Assert.Equal(line, Assert.Single(A350Pfd.Read(Own(fixture)), l => l.StartsWith("Speed target", StringComparison.Ordinal)
+            || l.StartsWith("Selected speed", StringComparison.Ordinal)));
+
+    // V1 as the take-off roll reaches it: a dash across the tape with a "1" beside it, which once read as a selected speed of 1 knot.
+    [Fact]
+    public void V1_on_the_tape_reads_its_speed()
+    {
+        var lines = A350Pfd.Read(Own("v2_unit_inner_left_flight1_041"));
+        Assert.Contains("V1: 139, cyan", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Selected speed", StringComparison.Ordinal));
+    }
 
     // 2.0.0 in flight (Task 4b): in the left turn at 213 kt the green dot, VFE next and the selected speed's triangle are all on the tape.
     [Fact]
@@ -554,16 +566,18 @@ public class A350PfdTests
         Assert.Single(lines, l => l.StartsWith("Selected heading", StringComparison.Ordinal));
     }
 
-    [Theory(Skip = "needs: the track diamond read (the green diamond on the heading scale, a stroke 15.6 x 20.5 at y 697.75, shown by every v2_pfd_*_flight_* capture); no track truth was recorded")]
-    [InlineData("v2_pfd_cpt_level6000", "Selected heading: 031, cyan", "Track: 034, green")]
-    [InlineData("v2_pfd_cpt_climb", "Selected heading: 031, cyan", "Track: 033, green")]
-    [InlineData("v2_pfd_cpt_turn_left", "Selected heading: 330, cyan", "Track: 024, green")]
+    // The track's green diamond (no track was noted down with the recordings: the wind's side of the heading is what they agree on), and parked,
+    // where the track is the heading.
+    [Theory]
+    [InlineData("v2_pfd_cpt_flight_turn_left", "Selected heading: 240, cyan", "Track: 283, green")]
+    [InlineData("v2_pfd_cpt_flight_flaps_3", "Selected heading: 318, cyan", "Track: 322, green")]
+    [InlineData("v2_pfd_cpt_flight_trk_fpa", "Selected track: 323, cyan", "Track: 320, green")]
+    [InlineData("v2_pfd_cpt_flight2_lined_up_trim_set", "Heading: 048", "Track: 048, green")]
     public void The_heading_scale_reads_the_selected_heading_and_track(string fixture, string selected, string track)
     {
-        var lines = PfdOf(Fixture(fixture), 0);
+        var lines = A350Pfd.Read(Own(fixture));
         Assert.Contains(selected, lines);
         Assert.Contains(track, lines);
-        Assert.DoesNotContain("330, cyan", lines);
     }
 
     // 2.0.0 established on the localizer of 34L at OTHH, the flaps on their way to 2 (cyan). The track diamond: the test above.
@@ -777,22 +791,26 @@ public class A350PfdTests
             l => l.StartsWith("Speed brake", StringComparison.Ordinal) || l.StartsWith("Ground spoilers", StringComparison.Ordinal));
     }
 
-    // Plan 24, the flight of 2026-11-03: the speed tape's caution strips (CautionTapes.png), each read at its end: VMAX's red barber
-    // pole at its lower end (340 kt clean at 335 kt), VLS's amber strip, V alpha prot's amber barber pole and V alpha max's red strip at
-    // their upper ends (flaps 3 on the approach; clean at 150 kt just after the in-air start). A strip parked outside the tape's window
-    // is off the scale: VMAX on the approach (VFE 3 about 54 kt above), VLS and the alphas in the cruise.
-    [Theory(Skip = "needs: the amber VLS strip read (drawn on v2_pfd_cpt_flight_flaps_3 and flaps_full; no VLS truth was recorded) and the red VMAX strip (drawn on v2_pfd_cpt_doh_loc_flaps_2)")]
-    [InlineData("v2_pfd_cpt_approach_vls", new[] { "VLS: 119, amber", "V alpha prot: 102, amber", "V alpha max: 93, red" })]
-    [InlineData("v2_pfd_cpt_slow_alpha", new[] { "VLS: 143, amber", "V alpha prot: 125, amber", "V alpha max: 116, red" })]
-    [InlineData("v2_pfd_cpt_cruise_vmax", new[] { "VMAX: 340, red" })]
-    public void The_speed_tape_says_its_caution_strips_where_it_shows_them(string fixture, string[] said)
-    {
-        var lines = PfdOf(Fixture(fixture), 0);
-        foreach (var line in said)
-            Assert.Contains(line, lines);
-        Assert.Equal(said.Length, lines.Count(l => l.StartsWith("VLS:", StringComparison.Ordinal) || l.StartsWith("VMAX:", StringComparison.Ordinal)
-            || l.StartsWith("V alpha", StringComparison.Ordinal)));
-    }
+    // The speed tape's strips, each read at its end: VMAX's red barber pole at its foot (340 kt clean, 187 with flaps 2, 250 with the gear
+    // out), VLS's thin amber strip, V alpha prot's amber and black pole and V alpha max's red strip at their tops. One beyond the tape is
+    // off the scale and not read.
+    [Theory]
+    [InlineData("v2_unit_inner_left_flight1_085", "VLS: 158, amber", "V alpha prot: 152, amber", "V alpha max: 141, red")]
+    [InlineData("v2_unit_inner_left_flight1_055", "VLS: 125, amber", "V alpha prot: 103, amber", "V alpha max: 95, red")]
+    [InlineData("v2_unit_inner_left_flight1_121", "VMAX: 340, red")]
+    [InlineData("v2_pfd_cpt_flight_level_10000", "VMAX: 250, red")]
+    [InlineData("v2_pfd_cpt_flight_flaps_full", "VMAX: 186, red", "V alpha prot: 114, amber")]
+    [InlineData("v2_pfd_cpt_ground")]
+    public void The_speed_tape_says_its_caution_strips_where_it_shows_them(string fixture, params string[] said) =>
+        Assert.Equal(said, A350Pfd.Read(Own(fixture)).Where(l => l.StartsWith("VLS:", StringComparison.Ordinal)
+            || l.StartsWith("VMAX:", StringComparison.Ordinal) || l.StartsWith("V alpha", StringComparison.Ordinal)));
+
+    // The managed descent's margins round its target, the overspeed protection's "=" above VMAX, and the mark at the flaps' limit with 1+F.
+    [Theory]
+    [InlineData("v2_unit_inner_left_flight1_163", "Speed margins: 303 to 335, magenta")]
+    [InlineData("v2_unit_inner_left_flight1_163", "Overspeed protection: 350, green")]
+    [InlineData("v2_pfd_cpt_flight_flaps_1", "Speed mark: 210 to 220, green")]
+    public void The_speed_tape_says_its_margins_and_marks(string fixture, string line) => Assert.Contains(line, A350Pfd.Read(Own(fixture)));
 
     // Plan 24, the flight of 2026-11-03: the PFD's symbols that are sprites, each named from where and when it was drawn and the
     // manual's lower PFD ("slat/flap, gear and speed brake configuration, parking brake, pitch trim"): on the stand the LS course pin
@@ -808,59 +826,77 @@ public class A350PfdTests
         Assert.Contains("Pitch trim: in the take-off range, green", lines);
     }
 
-    // After landing: the yaw bar of the roll-out, the trim pointer turned amber out of its band (the CG at 41.0 amber).
-    [Fact(Skip = "needs a 2.0.0 capture: after landing in the roll-out with the yaw bar drawn and the trim pointer out of its band (CG 41.0 amber)")]
-    public void After_landing_it_reads_the_yaw_bar_and_the_trim_out_of_range()
+    // Lined up with the trim set, the pointer green in its band; at the stop after the landing amber out of it, the yaw bar beside its center.
+    // Before the FMS gives a trim the pointer is white, and nothing is said of it.
+    [Fact]
+    public void The_ground_symbols_read()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_rollout_trim"), 0);
-        Assert.Contains("Yaw bar: centred, green", lines);
-        Assert.Contains("Pitch trim: out of the take-off range, amber", lines);
-        Assert.DoesNotContain("Pitch trim: in the take-off range, green", lines);
+        var linedUp = A350Pfd.Read(Own("v2_pfd_cpt_flight2_lined_up_trim_set"));
+        Assert.Contains("Sidestick order: centered, white", linedUp);
+        Assert.Contains("Landing gear: down and locked, green", linedUp);
+        Assert.Contains("Pitch trim: in the take-off range, green", linedUp);
+        var landed = A350Pfd.Read(Own("v2_unit_inner_left_flight1_202"));
+        Assert.Contains("Yaw bar: right of center, green", landed);
+        Assert.Contains("Pitch trim: out of the take-off range, amber", landed);
+        Assert.DoesNotContain(A350Pfd.Read(Own("v2_pfd_cpt_ground")), l => l.StartsWith("Pitch trim", StringComparison.Ordinal));
+        Assert.DoesNotContain(A350Pfd.Read(Own("v2_unit_inner_left_flight1_121")), l => l.StartsWith("Landing gear", StringComparison.Ordinal));
     }
 
-    // In the flare at 248 ft: the tail strike pitch limit, and the speed trend, a yellow line from the tape's index (y 383.5) to the
-    // speed in 10 s, its head turned up when accelerating; the short-term managed speed, a magenta dot (the manual's words).
-    [Theory(Skip = "needs a 2.0.0 capture: in the flare at 248 ft decelerating, and accelerating at low speed in the slow alpha (the yellow speed trend line from the tape's index)")]
-    [InlineData("v2_pfd_cpt_flare_tailstrike", "Speed trend: decreasing to 120 knots, yellow")]
-    [InlineData("v2_pfd_cpt_decel_trend", "Speed trend: decreasing to 169 knots, yellow")]
-    [InlineData("v2_pfd_cpt_slow_alpha", "Speed trend: increasing to 159 knots, yellow")]
-    public void It_reads_the_speed_trend_to_its_tip(string fixture, string trend) =>
-        Assert.Contains(trend, PfdOf(Fixture(fixture), 0));
-
-    [Fact(Skip = "needs a 2.0.0 capture: in the flare at 248 ft (tail strike pitch limit), decelerating with the short-term managed speed dot and the LS course off the heading scale")]
-    public void It_reads_the_tail_strike_limit_the_managed_dot_and_a_course_off_the_scale()
+    // The rotation: the sidestick's order, the yaw bar and the tail strike pitch limit.
+    [Fact]
+    public void The_rotation_reads_its_symbols()
     {
-        Assert.Contains("Tail strike pitch limit, amber", PfdOf(Fixture("v2_pfd_cpt_flare_tailstrike"), 0));
-        var decel = PfdOf(Fixture("v2_pfd_cpt_decel_trend"), 0);
-        Assert.Contains("Short-term managed speed: 170, magenta", decel);
-        Assert.Contains("LS course: off the scale left, magenta", decel);
-        Assert.Contains("LS course: off the scale left, magenta", PfdOf(Fixture("v2_pfd_cpt_cruise_vmax"), 0));
+        var lines = A350Pfd.Read(Own("v2_unit_inner_left_flight1_041"));
+        Assert.Contains("Sidestick order: up, white", lines);
+        Assert.Contains("Yaw bar: left of center, green", lines);
+        Assert.Contains("Tail strike pitch limit, amber", lines);
     }
+
+    // The speed trend, a yellow line from the tape's index to the speed in ten seconds, 47 kt long at most; none under the tape's 30 kt.
+    [Theory]
+    [InlineData("v2_unit_inner_left_flight1_085", "Speed trend: increasing to 176 knots, yellow")]
+    [InlineData("v2_unit_inner_left_flight1_041", "Speed trend: increasing to 200 knots or more, yellow")]
+    [InlineData("v2_unit_inner_left_flight1_121", "Speed trend: decreasing to 325 knots, yellow")]
+    [InlineData("v2_unit_inner_left_flight1_202", "Speed trend: decreasing to less than 30 knots, yellow")]
+    public void It_reads_the_speed_trend_to_its_tip(string fixture, string trend) => Assert.Contains(trend, A350Pfd.Read(Own(fixture)));
+
+    // While a speed is selected, the speed the FMS would fly: a magenta dot, half of it at the tape's end while beyond it.
+    [Theory]
+    [InlineData("v2_pfd_cpt_doh_loc_flaps_2", "Short-term managed speed: 147, magenta")]
+    [InlineData("v2_pfd_cpt_flight_flaps_full", "Short-term managed speed: above the scale, magenta")]
+    public void It_reads_the_short_term_managed_speed(string fixture, string line) => Assert.Contains(line, A350Pfd.Read(Own(fixture)));
 
     // With the LS block shown the course's value is drawn beside the pin as well (read as "LS course: 040"): said once.
-    [Fact(Skip = "needs: the LS course pin read on the heading scale (a magenta stroke, drawn on v2_pfd_cpt_doh_loc_flaps_2)")]
-    public void The_ls_course_is_said_once_when_its_value_is_drawn()
-    {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_slow_alpha"), 0);
-        Assert.Equal("LS course: 040, magenta", Assert.Single(lines, l => l.StartsWith("LS course:", StringComparison.Ordinal)));
-    }
+    [Theory]
+    [InlineData("v2_pfd_cpt_doh_loc_flaps_2")]   // the pin on the scale
+    [InlineData("v2_pfd_cpt_doh_downwind_ls")]   // off it, its number
+    public void The_ls_course_is_said_once_when_its_value_is_drawn(string fixture) =>
+        Assert.Equal("LS course: 336, magenta", Assert.Single(A350Pfd.Read(Own(fixture)), l => l.StartsWith("LS course:", StringComparison.Ordinal)));
 
-    // Plan 24: the flight director's bars are plain green fills, the roll bar upright through x 359 and the pitch bar across y 382 when
-    // centred; a bar off its centre is the command (8.61 px a degree of pitch, the ladder's). The emergency descent's pitch bar 11 px low;
-    // LOC capture's roll bar 12 px left; level at 10,000 ft both centred.
-    [Theory(Skip = "needs: the flight director's bars read (green fills: roll left on v2_pfd_cpt_doh_climb_fl160, centred on v2_pfd_cpt_doh_loc_flaps_2)")]
-    [InlineData("v2_pfd_cpt_emer_des_fd", "Flight director: pitch 1.3 degrees down, green")]
-    [InlineData("v2_pfd_cpt_loc_capture_fd", "Flight director: roll left, green")]
-    [InlineData("v2_pfd_cpt_level_fd", "Flight director: centred, green")]
-    public void It_reads_the_flight_directors_command(string fixture, string fd) =>
-        Assert.Contains(fd, PfdOf(Fixture(fixture), 0));
+    // The flight director's two green bars across the attitude, a bar off its center the command (8.8 px a degree of pitch, the ladder's).
+    [Theory]
+    [InlineData("v2_unit_inner_left_flight1_085", "Flight director: pitch 5.7 degrees down, roll left, green")]
+    [InlineData("v2_unit_inner_left_flight1_041", "Flight director: pitch 8.2 degrees up, green")]   // the take-off: no roll bar, the yaw bar instead
+    [InlineData("v2_unit_inner_left_flight1_163", "Flight director: centered, green")]
+    public void It_reads_the_flight_directors_command(string fixture, string fd) => Assert.Contains(fd, A350Pfd.Read(Own(fixture)));
 
     // The slip index, the trapezoid under the roll pointer, both turned with the bank: found however turned, its offset across the pointer.
-    [Theory(Skip = "needs: the slip index read (a yellow stroke under the roll pointer, drawn on v2_pfd_cpt_doh_climb_fl160)")]
-    [InlineData("v2_pfd_cpt_level_fd")]
-    [InlineData("v2_pfd_cpt_turn_slip")]
-    public void It_reads_the_slip_index_level_and_in_a_turn(string fixture) =>
-        Assert.Contains("Slip index: centred, yellow", PfdOf(Fixture(fixture), 0));
+    [Theory]
+    [InlineData("v2_pfd_cpt_flight_level_10000")]
+    [InlineData("v2_unit_inner_left_flight1_073")]   // 37 degrees of bank
+    public void It_reads_the_slip_index_level_and_in_a_turn(string fixture) => Assert.Contains("Slip index: centered, yellow", A350Pfd.Read(Own(fixture)));
+
+    [Fact]
+    public void A_slip_to_one_side_is_said()
+    {
+        var own = Own("v2_pfd_cpt_flight_level_10000");
+        IReadOnlyList<string> Moved(float by) => A350Pfd.Read(own with
+        {
+            Shapes = own.Shapes!.Select(s => Math.Abs(s.X1 - s.X0 - 52.4f) < 1 && Math.Abs(s.Y0 - 207) < 1.5f ? s with { X0 = s.X0 + by, X1 = s.X1 + by } : s).ToList(),
+        });
+        Assert.Contains("Slip index: right of center, yellow", Moved(8));
+        Assert.Contains("Slip index: left of center, yellow", Moved(-8));
+    }
 
     // Plan 24: the linear deviation, a green dot beside the altitude tape at the altitude of the computed vertical profile (from the top
     // of descent to the MAP); level at 5,000 ft on the approach the profile ran below: the dot 78.5 px under the window (0.35 px a

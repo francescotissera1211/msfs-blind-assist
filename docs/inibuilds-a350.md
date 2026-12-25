@@ -113,8 +113,12 @@ index at x 356.0. Flags read one line each (V/S, TCAS among them). Also read: th
 %, amber", "FMS CG: 26.4 %, magenta"), the LS type ("LS: ILS, …"), the white selected altitude, a linear deviation off its
 scale. The wing symbol's speed brake pointer and ground spoiler arrow are shapes with no text, read by their boxes after the
 flaps (`A350PfdSpeedBrake`): in words against the scale's two marks, half and full, as the pointer's angle gives no percent (at
-half lever it stood at 0.556). Several sprite-drawn lines are not read on 2.0.0, and about 50 PFD tests are skipped with "needs a 2.0.0 capture".
-The alpha speeds have no source on 2.0.0: Shift+5 says "Alpha protection not available".
+half lever it stood at 0.556). What 2.0.0 draws as untextured strokes and fills and no text is recognised by kind, colour, size and place
+(`A350PfdSymbols`): VMAX, VLS, V alpha prot and V alpha max (each strip's end, a speed at y + 11.3), the overspeed protection, the
+managed target, its margins, the short-term managed speed, the trend, the flight director's bars, the slip index, the sidestick
+order, the yaw bar, the tail strike limit, the track, the LS course, the gear and the pitch trim. Shift+5 reads the alpha speeds
+from those strips, and says "Alpha protection not available" while the tape shows none. A green mark over 210 to 220 kt with flaps
+1+F has no known name: "Speed mark: 210 to 220, green". Measured over the 203 recordings of the flight to OTHH (2026-12-24).
 
 ### ND, the airport map and BTV
 
@@ -126,7 +130,10 @@ aircraft draws the selected heading as a bug with no figure and no cross-track f
 the FCU's own selection, `L:INI_TRACK_FPA_STATE` (already streamed for the FCU windows): "Selected track" in TRK/FPA,
 "Selected heading" otherwise or while unread (owner check 25, 2026-12-20). The ND window (its list and the reads its BTV
 steps make), the Displays panels' Captain ND and First Officer ND and their hotkey read it alike, from one test,
-`IniBuildsA350Definition.TrackSelected` (through `ReadDisplay`). Changing ARC to ROSE moves the aircraft's own range
+`IniBuildsA350Definition.TrackSelected` (through `ReadDisplay`). The path's symbols, the traffic's climb or descent arrow, the LS
+course pointer and the heading bug (ROSE and ARC, `A350NdMap.Compass`) are told by their strokes and fills alike; the vertical
+display's are placed on its two scales (`VerticalDisplaySymbolsOf`), and a name it clips under its foot is not read. The level-off in
+a descent and the intercept point are in no recording yet. Changing ARC to ROSE moves the aircraft's own range
 selector (80 to 160 and back), and MSFSBA says that range change (F4).
 
 Picking from the function panel's list puts the selection on the field it belongs to, which shows the pick; a closed menu or
@@ -230,7 +237,8 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   0; the tablet shows it grayed), and its window, status display and keys say so.
 - **BAT**: the voltages; only position 2 draws a background without figures.
 - **HUD**: fitted with `INI_IS_HUD` (the tablet's Settings, Aircraft tab); stowed (`INI_HUD_LEFT_STATE`) it draws one
-  black fill. Heading scale and pitch ladder 64 px a degree. What turns
+  black fill. Heading scale and pitch ladder 64 px a degree; the
+  pitch is read off a ladder label's unturned height (its zero at y 423.7), the PFD's figure within 0.1. What turns
   with the bank, the ladder's labels (unturned, x 550 and 1052) and the heading labels, is read off the glass before the FMA's
   columns, as "Pitch scale" and "Heading scale"; one heading label alone is proved by the ladder. The FCU's heading, while off the glass, is a figure
   at its right edge 42 px over the heading labels' row, turning with them (all 38 recordings of 2026-12-24 that draw it): "Selected
@@ -599,8 +607,7 @@ flight that ends like the lost take-offs, load the flight again before measuring
 
 Read or pressed by code that runs on 2.0.0, but not yet seen in the state that proves it:
 
-- **PFD**: about 50 reader tests skipped "needs a 2.0.0 capture" and several sprite-drawn lines; the alpha speeds
-  (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
+- **PFD**: the Mach target's line in Mach mode (F5); the tests still skipped name the recording each needs.
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
 - **E/WD and SD**: the generator and door symbols.
 - **HUD**: read in flight in a turn, the cruise, the descent and the approach until the localizer's capture (2026-12-24);

@@ -20,10 +20,15 @@ public class A350NdCircledFigureTests
     private static readonly Regex OnlyFigures = new(@"^[\d ]+, [a-z]+$");
 
     [Theory]
-    [InlineData(ApproachFlaps1, "Circled 1, white", 2)]
-    [InlineData(ApproachFlaps1, "Circled 2, white", 2)]
-    [InlineData(FinalFull, "Circled 2, white", 2)]
-    public void A_circled_figure_on_the_map_is_named(string file, string line, int times)
+    [InlineData(ApproachFlaps1, "Circled 1, white", 1)]
+    [InlineData(ApproachFlaps1, "Circled 2, white", 1)]
+    [InlineData(ApproachFlaps1, "Decelerate point, white", 1)]
+    [InlineData(ApproachFlaps1, "Vertical display: circled 1, white: 21 NM, 4000 feet", 1)]
+    [InlineData(ApproachFlaps1, "Vertical display: circled 2, white: 25 NM, 3400 feet", 1)]
+    [InlineData(ApproachFlaps1, "Vertical display: Decelerate point, magenta: 17 NM, 4400 feet", 1)]
+    [InlineData(FinalFull, "Circled 2, white", 1)]
+    [InlineData(FinalFull, "Vertical display: circled 2, white: 8.7 NM, 3400 feet", 1)]
+    public void A_circled_figure_is_named(string file, string line, int times)
     {
         var nd = Nd(file);
         var lines = A350GroundDisplays.ReadNd(nd);
@@ -66,7 +71,7 @@ public class A350NdCircledFigureTests
     // The owner's descent (2026-12-21, 21:42, a read-only capture of his captain's side; owner check 11, his words: "not sure which
     // figures you're referring to, please capture the ND"). The ND is in a rose mode with the landing system, so no flight path is on
     // the map; the vertical display under it draws two 33.02 px circles: a magenta "D" and a white "1", between its waypoints BILZZ
-    // and GRITT. The window lists them there, the figure as "Circled 1, white", the letter as drawn.
+    // and GRITT (its name clipped under the display's foot). The window lists them there, each on the display's two scales.
     [Fact]
     public void The_owners_descent_reads_its_circled_figure_in_the_vertical_display()
     {
@@ -76,7 +81,8 @@ public class A350NdCircledFigureTests
         var window = A350NdPage.Read(nd).Select(l => l.Spoken).ToList();
         Assert.Equal(new[]
         {
-            "Vertical display: BILZZ, white: 7 NM, 5000 feet", "D, magenta", "Circled 1, white", "GRITT, green", "Aircraft symbol button",
+            "Vertical display: Decelerate point, magenta: 4.3 NM, 5300 feet", "Vertical display: BILZZ, white: 7 NM, 5000 feet",
+            "Vertical display: circled 1, white: 9.7 NM, 4000 feet", "LS course: 092, magenta", "Aircraft symbol button",
         }, window.TakeLast(5));
         Assert.Equal(window.SkipLast(1), A350GroundDisplays.ReadNd(nd));   // the readout says the same lines, less the window's own key
     }
@@ -102,8 +108,8 @@ public class A350NdCircledFigureTests
                 bare.AddRange(A350NdPage.Read(nd).Select(l => l.Spoken).Where(A350UnlabelledLine.Is).Select(l => $"{file} ND window: {l}"));
             }
         }
-        Assert.Equal(166, pfds);
-        Assert.Equal(166, nds);
+        Assert.Equal(174, pfds);
+        Assert.Equal(174, nds);
         Assert.True(bare.Count == 0, string.Join(" | ", bare));
     }
 }

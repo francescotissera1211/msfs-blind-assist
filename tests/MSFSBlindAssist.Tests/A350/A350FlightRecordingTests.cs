@@ -84,10 +84,10 @@ public class A350FlightRecordingTests
     [InlineData("v2_unit_inner_left_ground1_027", "FMA vertical: CLB, cyan", "Heading: 007", "Procedure: NABI3F, green")]
     [InlineData("v2_unit_inner_left_flight1_038", "FMA autothrust: MAN, white; FLX, white; +67, cyan; BRK RTO, cyan", "FMA lateral: RWY, green; NAV, cyan", "V1: 139, cyan")]
     [InlineData("v2_unit_inner_left_flight1_049", "FMA vertical: SRS, green; CLB, cyan", "S speed: 166, green", "Vertical speed: 6400 feet per minute up, amber", "AP OFF, red")]
-    [InlineData("v2_unit_inner_left_flight1_055", "FMA autothrust: MAN; TOGA, white", "Traffic AXB137, 2300 feet below, speed 160, white")]
+    [InlineData("v2_unit_inner_left_flight1_055", "FMA autothrust: MAN; TOGA, white", "Traffic AXB137, 2300 feet below, descending, speed 160, white")]
     [InlineData("v2_unit_inner_left_flight1_066", "FMA autothrust: MAN; TOGA; LVR CLB, white", "Bank: 34 degrees left", "Green dot: 186, green", "Cross track error: 0.2 NM left, green")]
     [InlineData("v2_unit_inner_left_flight1_076", "Heading: 051", "MORA: 1600 feet, magenta")]
-    [InlineData("v2_unit_inner_left_flight1_170", "FMA lateral: NAV, green; EXTEND SPD BRK, white", "Speed target: 250, magenta", "Circled 1, white", "Circled 2, white")]
+    [InlineData("v2_unit_inner_left_flight1_170", "FMA lateral: NAV, green; EXTEND SPD BRK, white", "Speed target: 250, magenta", "Vertical display: circled 1, white: 26 NM, 3500 feet", "Circled 2, white")]
     [InlineData("v2_unit_inner_left_flight1_202", "FMA lateral: ROLL OUT, green", "FMA approach: LAND3; DUAL, white", "DECEL, green", "0.2 dots left of localizer", "Position: 16R-34L, yellow")]
     [InlineData("v2_unit_inner_left_flight1_203", "AUTO BRK OFF, amber", "LDG 34L WET-5, green")]
     [InlineData("v2_unit_inner_right_flight1_170", "FMA lateral: LOC*, green", "FMA approach: LAND3; SINGLE, white", "Linear deviation: 09, below the profile, green", "VFE next: 212, amber")]
@@ -151,8 +151,8 @@ public class A350FlightRecordingTests
     public void A_target_is_named_by_its_flight_id_not_by_a_runway_label()
     {
         var lines = Nd("v2_unit_inner_left_ground1_027");
-        Assert.Contains("Traffic KNE205, 700 feet above, speed 195, white", lines);
-        Assert.Contains("Traffic A6-KOX, 1600 feet above, speed 115, white", lines);
+        Assert.Contains("Traffic KNE205, 700 feet above, descending, speed 195, white", lines);
+        Assert.Contains(lines, l => l.StartsWith("Traffic A6-KOX, 1600 feet above", StringComparison.Ordinal) && l.EndsWith(", speed 115, white", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, l => l.StartsWith("Traffic 30R", StringComparison.Ordinal));
         Assert.All(lines.Where(l => l.Contains("KNE205", StringComparison.Ordinal)), l => Assert.Contains("Traffic KNE205", l));   // no map name
     }

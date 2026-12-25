@@ -424,11 +424,17 @@ public class A350PfdFlightTests
         "Speed: 215 knots",
         "VFE next: 255, amber",
         "Selected speed: 215, cyan",
+        "VMAX: 250, red",
+        "Short-term managed speed: 250, magenta",
         "Pitch: 3.5 degrees up",
         "Bank: wings level",
+        "Flight director: centered, green",
+        "Slip index: centered, yellow",
         "Altitude: 10000 feet, green",
         "Heading: 240",
         "Selected heading: 240, cyan",
+        "Track: 244, green",
+        "Landing gear: down and locked, green",
     };
 
     private static readonly string[] FlapsFull =
@@ -440,14 +446,22 @@ public class A350PfdFlightTests
         "Selected altitude: 2000, cyan",
         "Speed: 149 knots",
         "Selected speed: 145, cyan",
+        "VMAX: 186, red",
+        "V alpha prot: 114, amber",
+        "Short-term managed speed: above the scale, magenta",
+        "Speed trend: decreasing to 145 knots, yellow",
         "Pitch: 2.2 degrees up",
         "Bank: wings level",
+        "Flight director: centered, green",
+        "Slip index: centered, yellow",
         "Altitude: 1995 feet, green",
         "QNH: 995, cyan",
         "Radio altitude: 1850, green",
         "Heading: 318",
         "Selected heading: 318, cyan",
+        "Track: 322, green",
         "Flaps: FULL, green",
+        "Landing gear: down and locked, green",
     };
 
     [Theory]

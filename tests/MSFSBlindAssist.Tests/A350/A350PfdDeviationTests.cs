@@ -220,7 +220,7 @@ public class A350PfdDeviationTests
     // Output N keeps the two deviation lines and the LS block's: with the deviation read, it says all three.
     [Fact]
     public void Output_n_says_the_deviation_and_the_ls_block() =>
-        Assert.Equal("0.2 dots left of localizer. More than 2 dots below glideslope. LS: ILS, 109.70, 0.2 NM",
+        Assert.Equal("0.2 dots left of localizer. More than 2 dots below glideslope. LS: ILS, 109.70, 0.2 NM. LS course: 064",
             A350Hotkeys.LandingSystem(Read(Left15m)));
 
     // What a line is found by, now that no label stands in front: the five ways a deviation line ends, and nothing else the PFD says.

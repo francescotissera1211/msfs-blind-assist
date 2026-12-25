@@ -121,7 +121,7 @@ public class A350GroundDisplaysTests
 
     // What the clip hides under the display's foot or over its top is not on the screen either: on the arrival MUXED, PASID and HH811
     // (y 1004 to 1017) stand on the map alone; in the climb the scale's next label comes from above (FL250 at y 776).
-    [Theory(Skip = "reads wrongly on 2.0.0: a clipped name under the vertical display's foot (y past 1000) and its clipped label over the top read as lines of the map")]
+    [Theory]
     [InlineData(Arrival, "MUXED")]
     [InlineData(Arrival, "PASID")]
     [InlineData(Arrival, "HH811")]
@@ -244,15 +244,15 @@ public class A350GroundDisplaysTests
     public void The_nds_status_display_says_who_a_target_is()
     {
         var lines = A350GroundDisplays.ReadNd(NdOf(Arrival));
-        Assert.Contains("Traffic QTR1157, 2100 feet below, speed 177, white", lines);
-        Assert.Contains("Traffic QTR269, 2600 feet below, speed 194, white", lines);
+        Assert.Contains("Traffic QTR1157, 2100 feet below, climbing, speed 177, white", lines);
+        Assert.Contains("Traffic QTR269, 2600 feet below, descending, speed 194, white", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("QTR", StringComparison.Ordinal) || l.StartsWith("177", StringComparison.Ordinal) || l.StartsWith("194", StringComparison.Ordinal));
     }
 
     // Lined up at OMDB. 2.0.0 strokes the arrow (white, 13.5 by 21.8, 20 px right of the figure) where 1.2.8 filled a sprite. Its top stands
     // 18.5 px over a "+" figure (17.5 over a "-") pointing down and 21.3 (20.3) pointing up: over ten recordings on the stand A6-HVS went
     // from +25 to +12 with the first, A6-UEW from +14 to +23 with the second.
-    [Fact(Skip = "reads wrongly on 2.0.0: a target's climb or descent arrow, now a white stroke right of its figure, is not read")]
+    [Fact]
     public void The_nds_status_display_says_what_a_target_is_doing()
     {
         var lines = A350GroundDisplays.ReadNd(NdOf("v2_nd_navaid_min"));
@@ -319,7 +319,7 @@ public class A350GroundDisplaysTests
     {
         var nd = A350GroundDisplays.ReadNd(NdOf("v2_nd_mora_over_top"));
         Assert.Contains("MORA: 2500 feet, magenta", nd);
-        Assert.Contains("PASID, green", nd);
+        Assert.DoesNotContain(nd, l => l.Contains("PASID", StringComparison.Ordinal));   // clipped over the top
         Assert.Contains("Vertical display altitudes: 2000 1000 0 -1000, white", nd);
         Assert.DoesNotContain(nd, l => l.StartsWith("MORA,", StringComparison.Ordinal) || l is "2 5, magenta" or "-1000, white");
     }

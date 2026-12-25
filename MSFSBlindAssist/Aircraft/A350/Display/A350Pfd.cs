@@ -14,8 +14,8 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 /// In flight (plan v2-04 Task 4b) pitch and bank come from the horizon's sky and ground fills, and the
 /// speed tape's symbols from their shapes and letters (F and S letters, the green dot, VFE next, the selected speed's triangle), placed
 /// against the tape's numerals; the localizer and glideslope deviation from the diamonds against the scales' dots
-/// (<see cref="A350PfdDeviation"/>, Task F5). What else 1.2.8 read from textures and sprites (the sidestick, slip index, gear, trim,
-/// track, the flight director, the VLS and VMAX strips, the managed speed target) is not read on 2.0.0 yet (plan v2-09).
+/// (<see cref="A350PfdDeviation"/>, Task F5). What else the PFD says with a symbol alone (the sidestick, slip index, gear, trim, track, the
+/// flight director, the speed limits' strips, the managed speed target, the trend): <see cref="A350PfdSymbols"/>.
 /// </summary>
 public static class A350Pfd
 {
@@ -44,7 +44,7 @@ public static class A350Pfd
     /// reads the tape's speed: the speed index's triangle (yellow, y 375 to 389), 11.3 px above the height at which a numeral's
     /// <c>Y</c> does (in flight the selected speed's triangle reads 215, 195,
     /// 175, 160 and 145 kt at the FCU's 215 and the four approach speeds; VFE next 255, 212, 195 and 186 kt).</summary>
-    private const float SpeedTapeTop = 180, SpeedTapeBottom = 585, SpeedSymbolIndexY = 382f;
+    internal const float SpeedTapeTop = 180, SpeedTapeBottom = 585, SpeedSymbolIndexY = 382f;
 
     /// <summary>The attitude: the sky and ground fills (0, 0.553, 1 and 0.486, 0.212, 0.094) are one rectangle
     /// each, turned with the bank about the attitude's centre (x 358.7, y 381.85, the pitch ladder's pivot), their common edge the
@@ -86,16 +86,23 @@ public static class A350Pfd
             return null;
         return middle < SpeedTapeTop ? (0, 1)
             : middle >= SpeedTapeBottom ? (0, -1)
-            : (Math.Round(KnotsAt(labels, middle + (SpeedIndexY - SpeedSymbolIndexY)), MidpointRounding.AwayFromZero), 0);
+            : (Math.Round(SymbolKnots(labels, middle), MidpointRounding.AwayFromZero), 0);
     }
+
+    /// <summary>The speed the tape shows at a symbol's height.</summary>
+    private static double SymbolKnots(List<DrawnCell> labels, float y) => KnotsAt(labels, y + (SpeedIndexY - SpeedSymbolIndexY));
 
     /// <summary>The alpha protection and alpha max speeds (Output Shift+5, <see cref="A350Hotkeys.AlphaSpeeds"/>): the tops of the speed
     /// tape's amber-and-black band and of its red band, where the tape's visible window shows them; a band whose top is beyond the window
-    /// gives no speed. 2.0.0 keeps no variable for either. No capture yet draws either
-    /// band inside the window (every in-flight capture, down to flaps
-    /// FULL at 149 kt, shows only the red VMAX band at the top and, with flaps 3 and FULL, one plain amber band, no black in it, its top
-    /// at 126 and 114 kt, taken for the VLS strip): until a capture shows the bands' shapes, this reads nothing, never a guessed geometry.</summary>
-    public static (double? Protection, double? Max) AlphaSpeeds(A350DrawCapture capture) => (null, null);
+    /// gives no speed. 2.0.0 keeps no variable for either (the bands: <see cref="A350PfdSymbols.Limits"/>).</summary>
+    public static (double? Protection, double? Max) AlphaSpeeds(A350DrawCapture capture)
+    {
+        var labels = SpeedLabels(OnScreenCells(capture));
+        if (labels.Count == 0)
+            return (null, null);
+        var (_, _, protection, max) = A350PfdSymbols.Limits(capture, y => SymbolKnots(labels, y));
+        return (protection, max);
+    }
 
     /// <summary>Where a tape symbol's middle is drawn, in the symbol's own heights (a text's <c>Y</c> moved to its middle). A symbol
     /// is read only where exactly one record matches it: two are no symbol the captures show, and a wrong speed is worse than none.</summary>
@@ -431,7 +438,15 @@ public static class A350Pfd
                     o.Add($"{name}: {Knots(symbol.Knots)}, {colour}");
             // The selected speed's triangle on the visible tape (off the scale the aircraft writes it as a number, read below).
             if (SelectedSpeedTriangle(capture) is { } triangle && triangle >= SpeedTapeTop && triangle < SpeedTapeBottom)
-                o.Add($"Selected speed: {Knots(Math.Round(KnotsAt(speedLabels, triangle + (SpeedIndexY - SpeedSymbolIndexY)), MidpointRounding.AwayFromZero))}, cyan");
+                o.Add($"Selected speed: {Knots(Math.Round(SymbolKnots(speedLabels, triangle), MidpointRounding.AwayFromZero))}, cyan");
+            // V1 on the tape: a cyan dash across it and a "1" beside it (139 kt in the take-off of 2026-12-24); off the scale its number, below.
+            foreach (var one in cells.Where(c => !used.Contains(c) && c.Colour == "cyan" && c.Text.Trim() == "1" && Math.Abs(c.X - SpeedLetterX) <= 3
+                         && c.Y is >= FmaBottom and < 650).Take(1).ToList())
+            {
+                used.Add(one);
+                o.Add($"V1: {Knots(Math.Round(KnotsAt(speedLabels, one.Y), MidpointRounding.AwayFromZero))}, cyan");
+            }
+            o.AddRange(A350PfdSymbols.SpeedTape(capture, y => SymbolKnots(speedLabels, y)));
         }
         // The Mach number under the speed tape (live in the climb: ".681", green).
         foreach (var c in cells.Where(c => !used.Contains(c) && c.X < 140 && c.Y is >= 640 and < 680 && MachText.IsMatch(c.Text.Trim())))
@@ -442,6 +457,7 @@ public static class A350Pfd
         // The attitude, from the horizon's sky and ground (the bank said left positive).
         if (Horizon(capture) is { } attitude)
             o.AddRange(Attitude(attitude.Pitch, -attitude.BankRight));
+        o.AddRange(A350PfdSymbols.Attitude(capture));
         // Alternate law: the protections' marks at the pitch and bank limits become amber crosses, an "X" each (1.2.8,
         // 2026-11-03: six, at x 163 to 538, y 145 to 499). One line with the attitude, never flags: the ECAM says the law.
         var crosses = cells.Where(c => !used.Contains(c) && c.Colour == "amber" && c.Text.Trim() == "X"
@@ -595,6 +611,11 @@ public static class A350Pfd
                 o.Add($"{target}: {offScaleHeading[0].Text}, cyan");
             else if (SelectedHeadingBug(capture) is { } bug)
                 o.Add($"{target}: {Degrees(At(bug))}, cyan");
+            if (A350PfdSymbols.Track(capture, At) is { } track)
+                o.Add($"Track: {Degrees(track)}, green");
+            // The LS course's pin; where its number is drawn too it is read above, with the LS block.
+            if (!ls.Any(l => l.StartsWith("LS course:", StringComparison.Ordinal)) && A350PfdSymbols.LsCourse(capture, At) is { } course)
+                o.Add($"LS course: {Degrees(course)}, magenta");
         }
         else if (offScaleHeading.Count > 0)
             o.Add($"{target}: {offScaleHeading[0].Text}, cyan");
@@ -618,6 +639,7 @@ public static class A350Pfd
             o.Add(brake);
         if (parkMemo.Count > 0)
             o.Add("Parking brake: on");
+        o.AddRange(A350PfdSymbols.LowerPart(capture));
 
         // The take-off trim reminder and the FMS's CG beside the trim scale: their lines are taken here and said with the rest, so the
         // amber reminder is still a flag, said as it appears.

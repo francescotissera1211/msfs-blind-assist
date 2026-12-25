@@ -20,7 +20,7 @@ public class A350HudTests
         "Speed: 30 knots or less, green", "Speed target: 100, green", "Altitude: 28 feet, green",
         "Flight path vector: on the heading, green", "Selected altitude: 100, green",
         "QNH: 995, green", "Speed scale: 40, 60, green", "Altitude scale: 005, 000, 005, green",
-        "Heading: 011, green", "Bank: wings level", "Heading scale: 00, 01, 02, green", "Pitch scale: -5, -10, green",
+        "Pitch: 0.2 degrees down", "Heading: 011, green", "Bank: wings level", "Heading scale: 00, 01, 02, green", "Pitch scale: -5, -10, green",
     };
 
     // Every line the deployed HUD reads on the stand, against the sim: the speed tape on its 30 kt floor (0.5 kt), the speed target on
@@ -34,10 +34,10 @@ public class A350HudTests
     public void On_the_stand_it_reads_its_scales_and_values_as_the_sim_has_them(string fixture) =>
         Assert.Equal(Stand, Read(fixture));
 
-    // The pitch is not said: no 2.0.0 capture fixes the horizon's zero (one stand capture fixes no scale).
+    // Decluttered it draws no ladder, so no pitch.
     [Fact]
-    public void It_says_no_pitch_it_cannot_measure() =>
-        Assert.DoesNotContain(Read("v2_hud_cpt_deployed_stand"), l => l.StartsWith("Pitch:", StringComparison.Ordinal));
+    public void Without_its_ladder_it_says_no_pitch() =>
+        Assert.DoesNotContain(Read("v2_hud_cpt_deployed_stand_declutter"), l => l.StartsWith("Pitch:", StringComparison.Ordinal));
 
     // DECLUTTER on (the captain's): the tapes, the selected altitude, the pitch ladder and the FMA's ALT and HDG go; the heading scale,
     // QNH, ground speed and the flight directors stay.
@@ -225,9 +225,11 @@ public class A350HudTests
 
     // The PFD of the same moment (6406 ft, 259 kt, heading 155) has 2.4 down. The ladder gives it: 64 px a degree, the -5 label's own y
     // 743.7 at the PFD's zero (eight moments of the flight to OTHH agree within 0.1).
-    [Fact(Skip = "reads wrongly on 2.0.0: the HUD's pitch is drawn and not said")]
-    public void It_reads_its_pitch_in_flight() =>
-        Assert.Contains("Pitch: 2.4 degrees down", Read("v2_hud_cpt_flight1_095"));
+    [Theory]
+    [InlineData("v2_hud_cpt_flight1_095", "Pitch: 2.4 degrees down")]
+    [InlineData("v2_hud_cpt_flight1_109", "Pitch: 3.3 degrees up")]   // in a 25 degree turn: the ladder unturned
+    [InlineData("v2_hud_cpt_flight_cruise", "Pitch: 1.1 degrees up")]
+    public void It_reads_its_pitch_in_flight(string fixture, string pitch) => Assert.Contains(pitch, Read(fixture));
 
     [Fact(Skip = Flight + ", on the take-off run")]
     public void It_reads_v1_on_the_takeoff_run() =>

@@ -184,7 +184,7 @@ public class A350StandbyDisplayTests
         Assert.Equal(new[] { pitch, bank }, Sfd(fixture).Skip(2).Take(2));
 
     // The Mach number, drawn bottom left where the LS block stands on an approach: 218 kt at 22200 ft.
-    [Fact(Skip = "reads wrongly on 2.0.0: the Mach number says \"LS: .50, green\"")]
+    [Fact]
     public void The_standby_flight_display_names_its_mach_number()
     {
         var sfd = Sfd("v2_sfd_flight1_008");
