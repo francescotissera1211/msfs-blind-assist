@@ -230,6 +230,32 @@ public class A350MfdWindowRunTests
         Assert.StartsWith(first, rig.Window.DisplayList.SelectedItem!.ToString());
     }
 
+    // D-ATIS/RECEIVED (live 2026-12-25): the KCCU's wheel does nothing there, its own page keys turn the message.
+    [Fact]
+    public async Task A_page_with_its_own_page_keys_is_turned_by_them()
+    {
+        using var rig = new Rig();
+        rig.Draw = side => A350MfdFixtures.Own(rig.Clicks.Count == 0 ? "v2_mfd_atc_datis_two_pages" : "v2_mfd_atc_datis_second_page", side);
+        await rig.Run("RefreshAsync", true);
+        await rig.Run("PageAsync", true);
+        Assert.Single(rig.Clicks);
+        Assert.Equal(0, rig.Pressed("SCROLL_DOWN"));
+        Assert.Single(rig.Speech.All, s => s == "Next page");
+        Assert.StartsWith("COURSE HDG", rig.Window.DisplayList.SelectedItem!.ToString());
+    }
+
+    [Theory]
+    [InlineData(true, "v2_mfd_atc_datis_second_page", "End of list")]
+    [InlineData(false, "v2_mfd_atc_datis_two_pages", "Top of list")]
+    public async Task A_page_its_own_keys_no_longer_turn_is_at_its_end(bool down, string fixture, string said)
+    {
+        using var rig = new Rig { Draw = side => A350MfdFixtures.Own(fixture, side) };
+        await rig.Run("RefreshAsync", true);
+        await rig.Run("PageAsync", down);
+        Assert.Contains(said, rig.Speech.All);
+        Assert.DoesNotContain(rig.Speech.All, s => s.EndsWith("page", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(true, "End of list")]
     [InlineData(false, "Top of list")]

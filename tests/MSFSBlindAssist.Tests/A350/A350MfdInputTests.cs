@@ -313,6 +313,25 @@ public class A350MfdInputTests
         Assert.Equal(A350ScreenReading.Unreadable, unreadInput.LastRefusal);
     }
 
+    // A reading caught between two frames (three of the six units, live 2026-12-25) refused the pilot's Enter: it is made once more, before
+    // the cursor key and again before the click; a second failure refuses, nothing pressed.
+    [Fact]
+    public async Task A_reading_that_failed_is_made_once_more_before_a_press_is_refused()
+    {
+        var good = A350MfdFixtures.Reading("v2_mfd_active_fpln", 0);
+        var failed = new A350ScreenReading(A350Screen.CaptainMfd, null, A350UnitState.Unknown, false, A350ScreenReading.Unreadable);
+        var rig = new Rig(failed, good, failed, good);
+        Assert.Equal(MfdAction.Done, await rig.Input().ActAsync(0, 116, 86, null));
+        Assert.Single(rig.Clicks);
+        Assert.Equal(4, rig.Log.Count(l => l == "read CaptainMfd"));
+
+        var gone = new Rig(failed);
+        var input = gone.Input();
+        Assert.Equal(MfdAction.NotShown, await input.ActAsync(0, 116, 86, null));
+        Assert.Equal(new[] { "read CaptainMfd", "read CaptainMfd" }, gone.Log);
+        Assert.Equal(A350ScreenReading.Unreadable, input.LastRefusal);
+    }
+
     // The sim rebuilt a view: the click answers 'moved' and nothing was clicked; the views are resolved again, once, and the click
     // goes to the new guid.
     [Fact]
