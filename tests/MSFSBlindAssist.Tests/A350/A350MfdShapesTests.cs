@@ -182,9 +182,11 @@ public class A350MfdShapesTests
         Assert.Empty(Checked(WithShapes("v2_mfd_data_printer", null)));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a rectangle check box crossed (DATA/PRINTER with an AUTO PRINT box on), plan 09")]
+    [Fact]
     public void ToScreen_marks_a_crossed_rectangle_box_checked()
     {
+        Assert.Single(OfClass(Screen("v2_mfd_data_printer_ticked"), "UIRectangleCheckbox"), e => Has(e, MfdElementState.Checked));
+        Assert.DoesNotContain(OfClass(Screen("v2_mfd_data_printer"), "UIRectangleCheckbox"), e => Has(e, MfdElementState.Checked));
     }
 
     // Row 35: a check box is checked while it is filled inside: PERF T.O's TOGA, not its FLEX; PERF APPR's FULL, not its CONF3.

@@ -306,6 +306,10 @@ title.
     (`A350FmsNotices`), under the FMS messages' Ctrl+M row. ATC COM's own top line decides nothing.
   - ATC COM's REQUEST page reads a request's form first, then its menu of requests (`FormBeforeItsMenu`); the two were mixed row
     by row.
+  - The step and scroll keys have no text: `A350MfdPage.ArrowName` names them by their icon (one mark or two, over or beside one another, dark
+    when there is nothing further) and their place, seen in the cockpit on 2026-12-25: ◀◀ ▶▶ "Previous" and "Next"; ▼▼ left of ▲▲ on one row
+    "Scroll down" and "Scroll up"; in a column (SURV's TRAFFIC) the doubles are a page, the singles a row. After Enter the window says what
+    came up (`SteppedTo`). An F-PLN's own pair is left out, as Page Down and Page Up turn it.
   - Page Down and Page Up turn an F-PLN by a whole page (`PageFlightPlanAsync`): one step of the KCCU's wheel moves it one row, and
     "Next page" brought one waypoint. Eight steps 150 ms apart moved it eight rows, none lost (live 2026-12-25).
   - A key whose words other keys of the page share (D-ATIS's three SEND REQUEST) is followed by its place, not its words
