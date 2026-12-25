@@ -29,6 +29,14 @@ public static class A350MfdClear
         return note == "empty" ? "" : note;
     }
 
+    /// <summary>The most characters the notepad's box holds; the aircraft drops the rest (live 2026-12-25: of 33 typed, 30 stood in it and 30
+    /// BACKSPACEs emptied it).</summary>
+    public const int NoteLength = 30;
+
+    /// <summary>What an entry says as it is sent: what was typed, and of a longer note only what the notepad keeps.</summary>
+    public static string EntrySaid(MfdLine line, string typed) => NoteOf(line) == null || typed.Length <= NoteLength ? typed
+        : FormattableString.Invariant($"{typed[..NoteLength]}, cut at {NoteLength} characters");
+
     /// <summary>What a clear says once the page shows it, for the field as it read <paramref name="before"/> and as it reads
     /// <paramref name="now"/> (null when it is gone with its page): "Cleared", with the FMS's own value where one came back ("Cleared, VOR 2
     /// FREQ: 115.20"); null while the field reads as before. One that was empty is cleared.</summary>
