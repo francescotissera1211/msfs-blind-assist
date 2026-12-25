@@ -69,6 +69,21 @@ public class A350MailboxWindowPressTests
         return A350UnitClick.ToView(reading.Shown, A350NdInputTests.SixViews()[reading.Shown.Unit], line.ClickX, line.ClickY);
     }
 
+    // Live at OMDB, 2026-12-25: the clearance answered, two status messages not closed.
+    [Fact]
+    public void With_the_arrows_alone_the_window_says_that_no_message_is_shown()
+    {
+        var uplink = Reading("v2_mailbox_uplink");
+        var capture = uplink.Shown!.Capture;
+        var kept = A350Mailbox.Read(capture).Where(l => l.Kind != "button").Select(l => l.Spoken).ToList();
+        var keysAlone = capture.Texts.Where(t => t.Text.Trim() is "PRINT" or "RECALL" || t.Y > 270).ToList();
+        var (lines, shown) = A350MailboxWindow.PageLines(uplink with { Shown = uplink.Shown with { Capture = capture with { Texts = keysAlone } } });
+        Assert.NotEmpty(kept);
+        Assert.Equal("No message shown.", shown[0]);
+        Assert.Contains("Next message button", shown);
+        Assert.Equal(-1, lines[0].ClickX);
+    }
+
     [Fact]
     public async Task The_window_opens_on_its_first_line()
     {
