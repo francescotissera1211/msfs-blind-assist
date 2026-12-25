@@ -21,7 +21,7 @@ public class A350NdMapTests
         Assert.Equal("Airport: FINKENWERDER EDHI XFW", Line(lines, "Airport"));
         Assert.Equal("Map range: 1 NM, cyan", Line(lines, "Map range"));
         Assert.Equal("Runways: 05, 23, white", Line(lines, "Runways"));
-        Assert.Equal("Taxiways: D North, B, grey", Line(lines, "Taxiways"));   // D North drawn twice along the taxiway: named once
+        Assert.Equal("Taxiways: D North, B, yellow", Line(lines, "Taxiways"));   // D North drawn twice along the taxiway: named once
     }
 
     // 2.0.0 after the landing on OTHH 34L (2026-12-24), almost stopped.

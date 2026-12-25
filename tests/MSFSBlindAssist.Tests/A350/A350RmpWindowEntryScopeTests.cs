@@ -215,7 +215,7 @@ public class A350RmpWindowEntryScopeTests
         using var rig = new Rig(Vhf);
         rig.Press(Keys.Alt | Keys.T);
         rig.Press(Keys.Control | Keys.D1);
-        Assert.Equal("Squawk cancelled. Line 1: VHF1: active 122.800, white; standby 123.450, cyan", rig.Last);
+        Assert.Equal("Squawk cancelled. Line 1: VHF1: active 122.800, white; standby 123.450, cyan; transmitting, green", rig.Last);
         rig.Type("121.5");
         var expected = A350RmpEntry.FreshKeys(1).Concat("121.5".Select(c => A350Rmp.KeyFor(c)!)).Select(k => A350Rmp.Press(1, k)).ToArray();
         await Until(() => rig.Sent.Length >= expected.Length);
