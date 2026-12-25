@@ -600,10 +600,12 @@ public partial class IniBuildsA350Definition
     private readonly A350PauseAlerts _pauseAlerts = new();
 
     /// <summary>The sim's pause as the display component read it (<see cref="A350.Display.A350SimPause"/>), on the UI
-    /// thread: the aircraft's own pauses, said once behind their row (<see cref="A350PauseAlerts"/>).</summary>
+    /// thread: the aircraft's own pauses, and one that is not the pilot's, said once behind their row (<see cref="A350PauseAlerts"/>).</summary>
     public void ObservePause(A350.Display.A350SimPause read, ScreenReaderAnnouncer announcer)
     {
-        if (_pauseAlerts.Observe(read) is { } text && !IsMuted(A350PauseAlerts.MuteKey) && !_disposed)
+        double? clock = _sim is { } sim ? Cached(sim, A350ModuleWatchdog.SimTimeKey) : null;
+        bool notOurs = _sim is { } s && (s.IsPaused || !s.FlightRunning);
+        if (_pauseAlerts.Observe(read, clock, notOurs, Clock()) is { } text && !IsMuted(A350PauseAlerts.MuteKey) && !_disposed)
             announcer.AnnounceImmediate(text);
     }
 
