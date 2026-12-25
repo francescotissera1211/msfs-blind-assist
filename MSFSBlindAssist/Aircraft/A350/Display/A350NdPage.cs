@@ -206,14 +206,18 @@ public static class A350NdPage
         static string Words(IEnumerable<DrawnText> shown) => string.Join(" ", shown.Select(t => Word(t.Text)));
 
         var lines = new List<(float Y, float X, MfdLine Line)>();
-        var menu = new List<MfdLine>();
-        foreach (var c in controls.Where(c => c.Class == "DropdownButtonUI" && c.Own.Any(c.Holds)))
+        var menus = MenusOf(controls);
+        var menuItems = new List<List<MfdLine>>();
+        foreach (var items in menus)
         {
-            var own = c.Own.Where(c.Holds).ToList();
-            Take(own);
-            var item = new MfdLine("menu", own[0].ColourName == "white" ? Words(own) : $"{Words(own)}, {own[0].ColourName}", c.Cx, c.Cy);
-            // On the arc the open menu is in the draw twice, at one place (v2_nd_arc_wpt_menu).
-            if (!menu.Contains(item)) menu.Add(item);
+            var read = new List<MfdLine>();
+            foreach (var c in items)
+            {
+                var own = c.Own.Where(c.Holds).ToList();
+                Take(own);
+                read.Add(new MfdLine("menu", own[0].ColourName == "white" ? Words(own) : $"{Words(own)}, {own[0].ColourName}", FreeX(c, items, menus), c.Cy));
+            }
+            menuItems.Add(read);
         }
 
         var tabs = controls.Where(c => c.Class == "WidgetSwitcherTab" && c.Own.Any(c.Holds)).ToList();
@@ -245,17 +249,22 @@ public static class A350NdPage
         }
 
         // The title a point's menu has above its items: its name, just above the first, its colour the waypoint's. With the function panel
-        // open it is the point's own button's text (NDButton), never a text of the panel's over its list.
-        if (menu.Count > 0 && controls.FirstOrDefault(c => c.Class == "DropdownButtonUI" && c.Own.Any(c.Holds)) is { } first)
+        // open it is the point's own button's text (NDButton), never a text of the panel's over its list. Of two menus over each other
+        // the map's own, which draws no title, is named too.
+        var menu = new List<MfdLine>();
+        for (int n = 0; n < menus.Count; n++)
         {
+            var first = menus[n][0];
             var title = nd.Where(t => Plain(t) && !taken.Contains(t))
                 .FirstOrDefault(t => t.X >= first.X - 8 && t.X <= first.X + first.W && first.Y - t.Y is >= 0 and <= 30
                     && (tabs.Count == 0 || controls.Any(c => c.Class == "NDButton" && c.Own.Contains(t))));
             if (title != null)
             {
                 taken.Add(title);
-                menu.Insert(0, new MfdLine("text", $"{MenuOf}{Word(title.Text)}, {title.ColourName}", -1, -1));
+                menu.Add(new MfdLine("text", $"{MenuOf}{Word(title.Text)}, {title.ColourName}", -1, -1));
             }
+            else if (menus.Count > 1 && menuItems[n].Any(i => i.Spoken.Split(',')[0] == MapMenuItem)) menu.Add(new MfdLine("text", MenuOf + "the map", -1, -1));
+            menu.AddRange(menuItems[n]);
         }
 
         // The fields: what is in the box is the value, a white text left of it the name, a text right of it the rest of the
@@ -449,6 +458,41 @@ public static class A350NdPage
     private static bool IsHeadings(IReadOnlyList<DrawnCell> row, IReadOnlyList<DrawnCell> next) =>
         row.Count == next.Count && row.All(c => c.Colour == "white") && next.All(c => c.Colour != "white")
         && row.Zip(next).All(p => p.Second.Y - p.First.Y <= HeadingDrop && Math.Abs(p.Second.X - p.First.X) <= HeadingReach);
+
+    /// <summary>An item only the map's own menu has.</summary>
+    private const string MapMenuItem = "MAP DATA";
+
+    /// <summary>The open menus, the one on top first: each is a run of items the draw holds one after the other in one column. One click
+    /// can open two, the map's and over it a point's (v2_nd_two_menus); on the arc the open menu is in the draw twice, at one place
+    /// (v2_nd_arc_wpt_menu).</summary>
+    private static List<List<Control>> MenusOf(IReadOnlyList<Control> controls)
+    {
+        var menus = new List<List<Control>>();
+        Control? last = null;
+        foreach (var c in controls.Where(c => c.Class == "DropdownButtonUI" && c.Own.Any(c.Holds)))
+        {
+            if (last is { } l && c.Index == l.Index + 1 && c.X == l.X && c.Y > l.Y) menus[^1].Add(c);
+            else menus.Add(new List<Control> { c });
+            last = c;
+        }
+        menus.Reverse();
+        for (int n = menus.Count - 1; n > 0; n--)
+            if (menus.Take(n).Any(over => over.Count == menus[n].Count && over.Zip(menus[n]).All(p => p.First.X == p.Second.X && p.First.Y == p.Second.Y))) menus.RemoveAt(n);
+        return menus;
+    }
+
+    /// <summary>Where across an item a click lands on it alone: its middle, or beside the box of another open menu it shares its height with,
+    /// as a click on both could work both. An item another menu covers whole takes no click (-1), unless its own menu is the one on top.</summary>
+    private static float FreeX(Control item, List<Control> own, List<List<Control>> menus)
+    {
+        const float enough = 16;
+        var free = new List<(float From, float To)> { (item.X, item.X + item.W) };
+        foreach (var o in menus.Where(m => m != own).SelectMany(m => m).Where(o => item.Cy >= o.Y && item.Cy <= o.Y + o.H))
+            free = free.SelectMany(f => new[] { (f.From, To: Math.Min(f.To, o.X)), (From: Math.Max(f.From, o.X + o.W), f.To) }).Where(f => f.To - f.From >= enough).ToList();
+        if (free.Count == 0) return own == menus[0] ? item.Cx : -1;
+        var (from, to) = free.MaxBy(f => f.To - f.From);
+        return (from + to) / 2;
+    }
 
     /// <summary>What a point's menu begins with, its name after it: which point DIR TO or DELETE takes.</summary>
     private const string MenuOf = "Menu of ";
