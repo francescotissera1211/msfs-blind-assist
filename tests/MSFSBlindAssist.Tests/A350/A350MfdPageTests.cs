@@ -1392,6 +1392,18 @@ public class A350MfdPageTests
         var lines = Read(cap).Select(l => l.Spoken).ToList();
         Assert.DoesNotContain(lines, l => l.StartsWith("SPD: ", StringComparison.Ordinal));
         Assert.Contains("Field: 250, cyan", lines);
+        // An open list takes the box's name only where it stands just left of it, not elsewhere on the page (review, 2026-12-25).
+        IReadOnlyList<string> Under(float x, float y)
+        {
+            int box = ElementAt(page, "BaseUITextBox", 405, 573);
+            var elements = page.Elements.ToList();
+            int start = box + 1 < elements.Count ? elements[box + 1].TextStart : page.Texts.Count;
+            elements.Insert(box + 1, elements[box] with { Class = "DropdownButtonUI", X = x, Y = y, RectW = 40, RectH = 32, TextStart = start });
+            return Read(WithTexts(page with { Elements = elements }, box + 1, new DrawnText("AB", x + 20, y + 16, x + 20, y + 16, 0, new A350Rgba(1, 1, 1, 1))))
+                .Select(l => l.Spoken).ToList();
+        }
+        Assert.Contains("SPD: none KT, cyan", Under(600, 330));
+        Assert.DoesNotContain(Under(10, 378), l => l.StartsWith("SPD: ", StringComparison.Ordinal));
     }
 
     // Review 2026-10-28: the dismissed consent dialog (EULADialog, 600 x 600 from y 212) sits in every FMS frame, and
