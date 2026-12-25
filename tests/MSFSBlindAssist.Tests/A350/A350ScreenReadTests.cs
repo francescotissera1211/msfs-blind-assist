@@ -380,6 +380,21 @@ public class A350ScreenReadTests
         Assert.Equal(new[] { InnerLeft }, units.DrawnUnits);
     }
 
+    // While the A350 loads a save each unit reports On with its usual displays and draws two lines of its own (OMDB, 2026-12-25).
+    [Fact]
+    public async Task An_on_unit_with_words_of_its_own_and_no_display_is_read_with_them_and_is_not_dark()
+    {
+        var units = Units("v2_units_ground", (InnerLeft, "v2_unit_inner_left_save_loading"));
+        using var service = Service(units);
+        foreach (var screen in new[] { A350Screen.CaptainPfd, A350Screen.CaptainNd })
+        {
+            var loading = await Read(service, screen);
+            Assert.Equal(("AUTOSAVE IN PROGRESS (MAX 15 SECONDS)", (A350ShownDisplay?)null, false, A350UnitState.On),
+                (loading.Said, loading.Shown, loading.Dark, loading.State));
+            Assert.Equal("AUTOSAVE IN PROGRESS (MAX 15 SECONDS)", MSFSBlindAssist.Aircraft.IniBuildsA350Definition.NoDisplayWords(loading));
+        }
+    }
+
     [Fact]
     public async Task Every_reading_of_the_units_raises_UnitsRead()
     {
