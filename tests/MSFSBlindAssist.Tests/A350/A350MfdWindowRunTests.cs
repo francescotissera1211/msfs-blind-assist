@@ -210,6 +210,58 @@ public class A350MfdWindowRunTests
         Assert.Equal(new[] { "Next page", "Next page" }, rig.Speech.All.Where(s => s == "Next page"));
     }
 
+    // DATA/AIRPORT, live 2026-12-25: a runway's page and RWY LIST's runways have one title, and the selection stayed on its row's number.
+    [Fact]
+    public async Task A_key_whose_rows_give_way_to_others_leaves_the_pilot_on_them_and_back()
+    {
+        using var rig = new Rig();
+        string shown = "v2_mfd_data_airport_othh";
+        rig.Draw = side => A350MfdFixtures.Own(shown, side);
+        await rig.Run("RefreshAsync", true);
+        string On() => rig.Window.DisplayList.SelectedItem!.ToString()!;
+        async Task Press(string key, string next)
+        {
+            rig.Window.DisplayList.SelectedIndex = rig.Window.DisplayList.Items.Cast<object>().ToList().FindIndex(i => i.ToString()!.StartsWith(key, StringComparison.Ordinal));
+            rig.AtWait = _ => shown = next;
+            await rig.Run("ActivateAsync");
+        }
+        foreach (string runway in new[] { "34L ", "16R " })
+        {
+            await Press(runway, "v2_mfd_data_rwy_34l");
+            Assert.StartsWith("RWY: 34L", On());
+            await Press("RWY LIST", "v2_mfd_data_airport_othh");
+            Assert.StartsWith(runway, On());
+        }
+    }
+
+    // Live at Dubai, 2026-12-25: SURV's page came for one reading with nothing but CLEAR INFO and the scratchpad under its title.
+    [Fact]
+    public void A_page_drawn_a_reading_after_its_title_takes_the_pilot_to_its_first_line()
+    {
+        var page = A350MfdFixtures.Lines("v2_mfd_data_new_wpt", 0);
+        int title = page.ToList().FindIndex(l => l.Kind == "title");
+        var bare = page.Where((l, i) => i <= title || l.Kind == "scratchpad" || l.Spoken.StartsWith("CLEAR INFO", StringComparison.Ordinal)).ToList();
+        Assert.Equal(title + 1, A350MfdPage.BodyCame(bare, page, title + 1));
+        Assert.Null(A350MfdPage.BodyCame(bare, page, 2));                // the pilot has moved
+        Assert.Null(A350MfdPage.BodyCame(bare, bare, title + 1));        // still bare
+        Assert.Null(A350MfdPage.BodyCame(page, page, title + 1));        // any later reading
+    }
+
+    // NEW WPT's form draws its STORE key where NEW WPT stood; a revision going into the plan moves nobody.
+    [Theory]
+    [InlineData("v2_mfd_data_stored_wpt_next", "NEW WPT", "v2_mfd_data_new_wpt", "WPT IDENT: none")]
+    [InlineData("v2_mfd_data_new_wpt", "CANCEL", "v2_mfd_data_stored_wpt_next", "WPT IDENT: TST02")]
+    [InlineData("v2_mfd_fpln_tmpy_below", "INSERT", "v2_mfd_active_fpln", null)]
+    public void A_keys_rows_begin_at_the_first_that_changed(string shown, string key, string next, string? on)
+    {
+        var before = A350MfdFixtures.Lines(shown, 0);
+        var now = A350MfdFixtures.Lines(next, 0);
+        int at = before.ToList().FindIndex(l => l.Spoken.StartsWith(key, StringComparison.Ordinal));
+        int? came = A350MfdPage.KeysRows(before, now, at, before[at], null);
+        if (on == null) Assert.Null(came);
+        else Assert.StartsWith(on, now[came!.Value].Spoken);
+    }
+
     // Live at Dubai, 2026-12-25: Page Down on the flight plan said "Next page" and brought one more waypoint. Now eight steps of the
     // wheel, and the selection on the first waypoint not on the page before.
     [Fact]

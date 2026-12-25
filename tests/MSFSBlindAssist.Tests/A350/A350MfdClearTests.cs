@@ -11,6 +11,14 @@ public class A350MfdClearTests
     private static readonly MfdLine GreyField = new("field", "LEVEL: FL required, grey", 300, 240);
     private static readonly MfdLine Key = new("button", "INSERT * TMPY button, amber", 400, 500);
 
+    // Live at Dubai, 2026-12-25: the whole text was said, and the notepad held 30 characters of it.
+    [Theory]
+    [InlineData("Notepad: empty", "CALL 118750 AT ENTRY POINT WHISKEY", "CALL 118750 AT ENTRY POINT WHI, cut at 30 characters")]
+    [InlineData("Notepad: GATE A6, cyan", "CALL 118750 AT ENTRY POINT WHI", "CALL 118750 AT ENTRY POINT WHI")]
+    [InlineData("REF IDENT: none, cyan", "CALL 118750 AT ENTRY POINT WHISKEY", "CALL 118750 AT ENTRY POINT WHISKEY")]
+    public void A_note_longer_than_the_notepad_is_said_as_it_is_kept(string field, string typed, string said) =>
+        Assert.Equal(said, A350MfdClear.EntrySaid(new MfdLine("field", field, 100, 100), typed));
+
     public static TheoryData<string, bool, MfdLine?, bool, MfdClearAction, string?> Table => new()
     {
         // Backspace: the box's text first, whatever else.
