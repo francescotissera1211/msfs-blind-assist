@@ -204,6 +204,19 @@ public class A350RmpWindowControlsTests
         lock (sent) Assert.Empty(sent);
     }
 
+    // Ctrl+1 to 3 pick the line the digits typed next belong to. From the Squawk box they go on in the list: a frequency typed after a
+    // squawk stood in the box, "1466121.025", and VHF 1 kept its old one (OTHH arrival, 2026-12-25).
+    [Fact]
+    public void A_line_picked_from_the_squawk_box_takes_the_digits_typed_next()
+    {
+        var sent = new List<string>();
+        using var window = Build(sent);
+        window.ActiveControl = window.SquawkBox;
+        Assert.True(Press(window, Keys.Control | Keys.D1));
+        Assert.Same(window.DisplayList, window.ActiveControl);
+        Assert.True(Press(window, Keys.D1));
+    }
+
     private static async Task Until(Func<bool> met)
     {
         var limit = DateTime.UtcNow.AddSeconds(20);
