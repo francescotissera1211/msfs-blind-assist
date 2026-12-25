@@ -132,7 +132,7 @@ public sealed class AccessGSXForm : Form
             // contains an actionable prompt ("Press F5 to open it"), so a
             // separate hint would be redundant noise for screen readers.
         };
-        _menuList.SetText(MENU_HIDDEN_PROMPT);
+        ShowRows(_menuList, MENU_HIDDEN_PROMPT);
 
         var menuLabel = new Label
         {
@@ -360,6 +360,14 @@ public sealed class AccessGSXForm : Form
         // been published yet does the window wait for the reply, on the stamp.
         if (_gsxService.Settings.AllFields().Any())
             OnSettingsChangedUi();
+    }
+
+    /// <summary>The rows in the list, with one of them selected: a list with none said "not selected" when the pilot came to it
+    /// (live 2026-12-25). A row already chosen is left to the list.</summary>
+    internal static void ShowRows(DisplayListBox list, string text)
+    {
+        list.SetText(text);
+        if (list.SelectedIndex < 0 && list.Items.Count > 0) list.SelectedIndex = 0;
     }
 
     /// <summary>Enter on a row of the menu list: what the key the row names does, F5 on the "menu hidden" prompt.
@@ -665,7 +673,7 @@ public sealed class AccessGSXForm : Form
         // Replace menu content with the same reopen prompt AccessGSX uses.
         // Keeps the textbox useful instead of blank, and obviates a
         // separate AccessibleDescription hint.
-        _menuList.SetText(MENU_HIDDEN_PROMPT);
+        ShowRows(_menuList, MENU_HIDDEN_PROMPT);
         // Clear the remembered "what was announced" snapshot too, so a
         // leftover digit/letter keypress after the menu closes can't resolve
         // against stale entries and reach PickMenuEntry — see
@@ -908,7 +916,7 @@ public sealed class AccessGSXForm : Form
         // (and the screen reader always reads) something useful.
         if (menu.Count == 0)
         {
-            _menuList.SetText(MENU_HIDDEN_PROMPT);
+            ShowRows(_menuList, MENU_HIDDEN_PROMPT);
             return MENU_HIDDEN_PROMPT;
         }
 
@@ -946,7 +954,7 @@ public sealed class AccessGSXForm : Form
         // otherwise the reconcile would show a spurious blank last row (the
         // announced text below still uses the untrimmed value, matching
         // exactly what was previously read back from the TextBox).
-        _menuList.SetText(text.TrimEnd());
+        ShowRows(_menuList, text.TrimEnd());
         return text;
     }
 
