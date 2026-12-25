@@ -14,6 +14,17 @@ public class A350GroundDisplaysTests
     // vertical display's waypoints, traffic, the MSA) is skipped, its expected sentences kept, on the 2.0.0 capture it needs.
     private const string NeedsArrival = "needs a 2.0.0 capture: an arrival with a flight plan, the vertical display's waypoints and the MSA";
 
+    // 00'21" and, past the hour, 01H 30' (2026-12-25): the two figures alone would read the same.
+    [Theory]
+    [InlineData("v2_nd_chrono_running", "Chrono: 21 seconds, green")]
+    [InlineData("v2_nd_chrono_1h30", "Chrono: 1 hour 30 minutes, green")]
+    public void The_nd_says_its_chronometer_in_words(string fixture, string line)
+    {
+        var nd = A350GroundDisplays.ReadNd(NdOf(fixture));
+        Assert.Contains(line, nd);
+        Assert.DoesNotContain(nd, l => l.StartsWith("00 ", StringComparison.Ordinal) || l.StartsWith("01", StringComparison.Ordinal) || l.StartsWith("H,", StringComparison.Ordinal));
+    }
+
     // OTHH's map from the stand at OMDB, 2026-12-25: no vertical display is drawn, and the ND's own message boxes stand where its caption would.
     [Fact]
     public void A_message_under_the_airport_map_is_not_the_vertical_displays()
