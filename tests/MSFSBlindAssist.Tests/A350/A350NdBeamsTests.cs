@@ -63,7 +63,8 @@ public class A350NdBeamsTests
         Assert.Null(unread.BarLine("VOR1"));
         Assert.Null(unread.PointerWords("VOR2"));
         Assert.Null(unread.PointerWords("ADF1"));
-        Assert.Null(Beams(Streamed(), A350AdfStations.Of(0, 0, 0, 0)).PointerWords("ADF1"));   // tuned to none
+        Assert.Null(Beams(Streamed()).PointerWords("ADF1"));   // not asked yet
+        Assert.Equal("no station", Beams(Streamed(), A350AdfStations.Of(0, 0, 0, 0)).PointerWords("ADF1"));
     }
 
     [Theory]
@@ -90,6 +91,10 @@ public class A350NdBeamsTests
         Assert.Contains("ADF1: LEN, pointer at 338 on the compass, green", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("ADF1, ", StringComparison.Ordinal) || l.StartsWith("LEN, ", StringComparison.Ordinal));
         Assert.Contains("ADF1: LEN, green", A350GroundDisplays.ReadNd(Nd(Adf)));
+        // 512.0 typed, where nothing sends (live 2026-12-25): the ident goes, and the line read "ADF1: , green".
+        var none = Nd(Adf) with { Texts = Nd(Adf).Texts.Where(t => t.Text != "LEN").ToList() };
+        Assert.Contains("ADF1, green", A350GroundDisplays.ReadNd(none));
+        Assert.Contains("ADF1: no station, green", A350GroundDisplays.ReadNd(none, beams: Beams(Streamed(), A350AdfStations.Of(0, 0, 0, 0))));
     }
 
     // ROSE LS draws the PFD's glideslope diamond at its own scale (the arrival to OTHH, almost on it).

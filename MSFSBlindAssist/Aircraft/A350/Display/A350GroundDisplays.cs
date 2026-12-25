@@ -237,7 +237,8 @@ public static class A350GroundDisplays
             used.UnionWith(block);
             var rows = block.GroupBy(c => (int)MathF.Round(c.Y / 8)).Select(g => string.Join(" ", g.Select(c => c.Text)));
             if (beams?.PointerWords(pointer.Text) is { } needle) rows = rows.Append(needle);
-            o.Add($"{pointer.Text}: {string.Join(", ", rows)}, {pointer.Colour}");
+            string said = string.Join(", ", rows);   // empty: an ADF with no station has its name alone
+            o.Add($"{pointer.Text}{(said.Length > 0 ? ": " + said : "")}, {pointer.Colour}");
         }
         // The ANF's two-line flag at the top: the airport shown is not in the flight plan (PLAN).
         var notInPlan = cells.Where(c => c.Text is "ARPT NOT IN" or "ACTIVE F-PLN").OrderBy(c => c.Y).ToList();
