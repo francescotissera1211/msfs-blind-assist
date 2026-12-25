@@ -251,7 +251,7 @@ captain's switch off. A click with nothing to type has no use in MSFSBA, which a
 action. So `A350MfdWindow.EmptyEntryRefusal` (both windows) answers "Type the entry first" for the kinds "field" and
 "scratchpad" (the plain text boxes; the notepad's is one) with nothing typed, and nothing is sent. A list opener ("dropdown"),
 a key, a tab, a check box, an option, a menu item and an F-PLN row are pressed as before, and Delete and Backspace still clear
-a field (they type CLR and ENTER; the notepad takes CLR for a note, so its box gets a BACKSPACE for each character, `ClearNoteAsync`). An MFD list box is no plain text box: with nothing typed Enter opens its list ([A350-21]).
+a field (a click, which selects all of its entry, a BACKSPACE and ESC, which lets go of the box: `ClearAsync`, live 2026-12-25; the notepad's box gets a BACKSPACE for each character and ENTER, `ClearNoteAsync`). The word CLR and ENTER, which they typed until then, made a new waypoint named CLR of FIX INFO's REF IDENT. The window says "Cleared" once the page shows it, or "Not cleared" with the value kept: V1 takes another speed and is never empty again. An MFD list box is no plain text box: with nothing typed Enter opens its list ([A350-21]).
 Tests: `A350MfdWindowActTests`, `A350NdWindowEfisTests`.
 
 ## A350-21
