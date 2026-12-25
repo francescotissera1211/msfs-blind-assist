@@ -704,6 +704,32 @@ public static class A350MfdPage
         // A slash or dash between a row's boxes is no line of its own (NEW WPT's).
         used.UnionWith(cells.Where(c => c.Text is "/" or "-" && fields.Count(f => Math.Abs(f.Top + 26 - c.Y) <= 16) >= 2));
 
+        // FIX INFO: where the flight plan meets each radial, the radius and the abeam, its values under UTC, DIST and ALT as far as 450 px up:
+        // each row reads under its box's name, the abeam's under the word over it (live 2026-12-25).
+        if (titleRow.Any(c => c.Text.EndsWith("FIX INFO", StringComparison.Ordinal))
+            && cells.FirstOrDefault(c => c.Text == "UTC" && c.Colour == "white" && c.Y >= TitleBottom) is { } utc)
+        {
+            var heads = cells.Where(c => c.Colour == "white" && Math.Abs(c.Y - utc.Y) <= 4 && c.Text is "UTC" or "DIST" or "ALT").OrderBy(c => c.X).ToList();
+            var asCells = heads.Select(c => new DrawnCell(c.Text, c.Colour, c.X, c.Y)).ToList();
+            foreach (var row in A350DrawLayout.Rows(cells.Where(c => !used.Contains(c) && !heads.Contains(c) && c.Y > utc.Y && c.Colour is "green" or "grey")
+                         .Select(c => new DrawnCell(c.Text, c.Colour, c.X, c.Y))))
+            {
+                // (The altitude's grey "FL" stands before its figures.)
+                var level = row.FirstOrDefault(c => c.Text == "FL" && c.Colour == "grey");
+                var told = row.Where(c => c != level).Select(c => level != null && c.X > level.X && !c.Text.StartsWith('-') ? c with { Text = "FL " + c.Text } : c).ToList();
+                if (heads.Count != 3 || TableRow(asCells, told) is not { } values) continue;
+                float y = row[0].Y;
+                int box = Enumerable.Range(0, fields.Count).Where(k => fields[k].X1 <= row[0].X + 1 && Math.Abs(fields[k].Top + 30 - y) <= 12).DefaultIfEmpty(-1).First();
+                var word = box >= 0 ? null : cells.Where(c => c.Colour == "white" && !inControls.Contains(c) && c.X < row[0].X && y - c.Y is > 0 and <= 60)
+                    .OrderByDescending(c => c.Y).FirstOrDefault();
+                string? name = box >= 0 ? fields[box].Label?.Text ?? columnNames.GetValueOrDefault(box) : word?.Text;
+                lines.Add((y - 14, row[0].X, new MfdLine("text", name == null ? values : $"{name}: {values}", row[0].X, y - 7)));
+                used.UnionWith(cells.Where(c => row.Any(r => r.Text == c.Text && r.X == c.X && r.Y == c.Y)));
+                used.UnionWith(heads);
+                if (word != null) used.Add(word);
+            }
+        }
+
         var rows = A350DrawLayout.Rows(cells.Where(c => !used.Contains(c))
             .Select(c => new DrawnCell(c.Text, c.Colour, c.X, c.Y))).ToList();
         var paired = new HashSet<int>();
