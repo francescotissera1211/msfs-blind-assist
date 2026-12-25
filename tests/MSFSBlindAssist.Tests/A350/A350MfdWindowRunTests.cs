@@ -274,6 +274,10 @@ public class A350MfdWindowRunTests
         var form = new[] { Row("title", "DATA/WAYPOINT", 10), Row("field", "WPT IDENT: none, cyan", 100), Row("field", "LAT: none, cyan", 150), Row("button", "CANCEL button", 400) };
         var list = new[] { Row("title", "DATA/WAYPOINT", 10), Row("text", "NO PILOT STORED WPT", 120), add, Row("button", "CLEAR INFO button", 500) };
         Assert.Equal(2, A350MfdPage.KeysRows(form, list, 3, form[3], add));
+        // Another key of that list, its own words changed: NEW WPT stood there all along and draws no one back (review, 2026-12-25).
+        var one = new[] { list[0], add, Row("button", "DELETE button", 350) };
+        var other = new[] { list[0], add, Row("text", "DELETE, grey", 350) };
+        Assert.Null(A350MfdPage.KeysRows(one, other, 2, one[2], add));
     }
 
     // A clock above the new rows has run on meanwhile: it is not what the key brought.
