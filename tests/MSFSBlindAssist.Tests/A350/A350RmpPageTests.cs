@@ -57,17 +57,17 @@ public class A350RmpPageTests
         Assert.Equal(lines.Count, lines.Distinct().Count());
     }
 
-    // Each RMP's VHF page alike: the radio's name drawn black on its highlighted key reads no colour of its own.
+    // Each RMP's VHF page alike: the radio named in black in a green box is the one the RMP transmits on (none on the third here).
     [Theory]
-    [InlineData("v2_rmp1_vhf")]
-    [InlineData("v2_rmp2_vhf")]
-    [InlineData("v2_rmp3_vhf")]
-    public void The_vhf_page_keeps_its_radios_and_presses_through_the_windows_own_keys(string fixture)
+    [InlineData("v2_rmp1_vhf", 1)]
+    [InlineData("v2_rmp2_vhf", 2)]
+    [InlineData("v2_rmp3_vhf", 0)]
+    public void The_vhf_page_keeps_its_radios_and_presses_through_the_windows_own_keys(string fixture, int transmitting)
     {
         Assert.Equal(new[]
         {
-            "VHF1: active 122.800, white; standby 123.450, cyan",
-            "VHF2: active 121.500, white; standby 124.850, white",
+            "VHF1: active 122.800, white; standby 123.450, cyan" + (transmitting == 1 ? "; transmitting, green" : ""),
+            "VHF2: active 121.500, white; standby 124.850, white" + (transmitting == 2 ? "; transmitting, green" : ""),
             "VHF3: active DATA, white; standby 121.500, white",
             Squawk,
         }, Said(fixture));

@@ -18,7 +18,7 @@ public class A350StandbyDisplayTests
     public void An_rmp_reads_each_radio_active_and_standby()
     {
         var rmp = A350GroundDisplays.ReadRmp(Fixture("v2_rmp1_vhf"));
-        Assert.Contains("VHF1: active 122.800, white; standby 123.450, cyan", rmp);
+        Assert.Contains("VHF1: active 122.800, white; standby 123.450, cyan; transmitting, green", rmp);
         Assert.Contains("VHF2: active 121.500, white; standby 124.850, white", rmp);
         Assert.Contains("VHF3: active DATA, white; standby 121.500, white", rmp);
         Assert.Contains("SQUAWK : 2000, white", rmp);

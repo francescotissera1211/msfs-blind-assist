@@ -217,8 +217,8 @@ public class A350NdPageTests
     // The ruling on plan v2-04 Task 5: the airport navigation's scale and zoom read their own texts as 1.2.8's airport view did. On the
     // stand at EDHI at each zoom (2.0.0): the airport, the map's range as its label says it, the names by kind and where they lie.
     [Theory]
-    [InlineData("v2_nd_cpt_arc_anf_0_5", "Map range: 0.5 NM, cyan", "Taxiway I-Blue, grey: 8 o'clock, 35 m")]
-    [InlineData("v2_nd_cpt_arc_anf_1", "Map range: 1 NM, cyan", "Taxiway D North, grey: 4 o'clock, 825 m")]
+    [InlineData("v2_nd_cpt_arc_anf_0_5", "Map range: 0.5 NM, cyan", "Taxiway I-Blue, yellow: 8 o'clock, 35 m")]
+    [InlineData("v2_nd_cpt_arc_anf_1", "Map range: 1 NM, cyan", "Taxiway D North, yellow: 4 o'clock, 825 m")]
     [InlineData("v2_nd_cpt_plan_zoom_airport", "Map range: 0.1 NM, cyan", "Stand 120, cyan: south east, 230 m from the map's center")]
     public void The_airport_view_reads_at_the_stand(string fixture, string range, string name)
     {
@@ -568,7 +568,7 @@ public class A350NdPageTests
     public void The_maps_names_read_where_they_lie_and_can_be_clicked()
     {
         var lines = Lines("v2_nd_cpt_arc_anf_0_5");
-        var k = Line(lines, "Taxiway K, grey: 10 o'clock, 345 m");
+        var k = Line(lines, "Taxiway K, yellow: 10 o'clock, 345 m");
         Assert.Equal("map", k.Kind);
         Assert.InRange(k.ClickX, 215, 240);
         Assert.Contains(lines, l => l.Kind == "text" && l.Spoken == "Runway 05, white: 6 o'clock, 1.2 km, off the screen");
@@ -668,8 +668,8 @@ public class A350NdPageTests
     public void The_runways_end_is_no_taxiway_but_still_an_exit()
     {
         var shown = Lines("v2_nd_box_landing_tab").Select(l => l.Spoken).ToList();
-        Assert.Contains(shown, l => l.StartsWith("Runway end, grey: north, ", StringComparison.Ordinal) && l.Contains("on runway 34L, about ", StringComparison.Ordinal));
-        Assert.Contains("Runway end: END, grey", shown);
+        Assert.Contains(shown, l => l.StartsWith("Runway end, yellow: north, ", StringComparison.Ordinal) && l.Contains("on runway 34L, about ", StringComparison.Ordinal));
+        Assert.Contains("Runway end: END, yellow", shown);
         Assert.DoesNotContain(shown, l => l.StartsWith("Taxiway", StringComparison.Ordinal) && l.Contains("END", StringComparison.Ordinal));
         Assert.Contains(MSFSBlindAssist.Aircraft.A350.A350BtvArming.ExitsOf(Nd("v2_nd_box_landing_tab")).Exits, e => e.Name == A350LandingExits.RunwayEnd);
     }

@@ -572,7 +572,7 @@ public class A350NdWindowStepsTests
         await EnterOn(rig, "Taxiway L6 (BTV exit)");
         Assert.Equal("UNSET BTV EXIT", ListOf(rig).SelectedItem!.ToString());
         await rig.Run("ActivateAsync");
-        Assert.StartsWith("Taxiway L6, grey:", ListOf(rig).SelectedItem!.ToString());
+        Assert.StartsWith("Taxiway L6, yellow:", ListOf(rig).SelectedItem!.ToString());
         Assert.Contains("BTV exit: M10, 2636 M, green", rig.Speech.All);
     }
 
