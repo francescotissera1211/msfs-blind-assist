@@ -1388,7 +1388,20 @@
     var text = name;
     if (k && k[2] === 'state') text += A.hasCls(b, 'active') ? ', on' : ', off';
     else if (k && k[2] === 'selected' && A.hasCls(b, 'active')) text += ' (selected)';
-    button(b, text, 'charts-key:' + name);
+    button(b, text, 'charts-key:' + name, k && k[2] === 'state' ? { announceChange: true, quietPress: true } : { announceChange: true });
+  };
+  // The charts of a list (the airport's, and the PINS box's): a chart's name and its number, apart; the open one selected. The tablet
+  // opens a chart on a click on its description alone (one on the row does nothing, live 2026-12-25); its pin is a key of its own.
+  A.readChartRows = function (box, prefix, button) {
+    for (var r = box ? box.firstElementChild : null; r; r = r.nextElementSibling) {
+      if (!A.shown(r)) continue;
+      var desc = r.querySelector('.charts-chart-item__description'), pin = r.querySelector('.charts-chart-item__pin');
+      var name = A.childText(r, '.charts-chart-item__description-name'), number = A.childText(r, '.charts-chart-item__description-index');
+      var t = name ? name + (number ? ' ' + number : '') : A.shownText(r);
+      if (!t) continue;
+      button(desc || r, t + (A.hasCls(r, 'selected') || A.hasCls(r, 'active') ? ' (selected)' : ''), prefix + t, { announceChange: true });
+      if (pin && A.shown(pin)) button(pin, 'Pin ' + t + ', ' + (A.hasCls(r, 'pinned') ? 'on' : 'off'), prefix + 'pin:' + t, { announceChange: true, quietPress: true });
+    }
   };
   A.readCharts = function (page, heading, line, button, push) {
     var tabs = page.querySelectorAll('.page-charts__header button.tab-btn'), t, i;
@@ -1411,7 +1424,7 @@
       for (i = 0; i < layers.length; i++) {
         if (!A.shown(layers[i])) continue;
         t = A.shownText(layers[i]);
-        if (t) button(layers[i], t + (layers[i] === best ? ' (selected)' : ''), 'charts-layer:' + t);
+        if (t) button(layers[i], t + (layers[i] === best ? ' (selected)' : ''), 'charts-layer:' + t, { announceChange: true });
       }
     }
     var term = page.querySelector('.tab-charts');
@@ -1432,32 +1445,23 @@
     var dep = body.querySelector('.charts-icao-populate .btn-departure'), arr = body.querySelector('.charts-icao-populate .btn-arrival');
     if (dep && A.shown(dep)) button(dep, 'Departure: ' + A.shownText(dep), 'charts:departure');
     if (arr && A.shown(arr)) button(arr, 'Arrival: ' + A.shownText(arr), 'charts:arrival');
-    // The chart list: its filters and each chart's own words (none is in a capture: read from what it shows, unproven live).
+    // The chart list: its filters (PIN: the pinned charts) and its charts.
     var filters = body.querySelectorAll('.charts-sidebar__filters .chart-filter');
     for (i = 0; i < filters.length; i++) {
       if (!A.shown(filters[i])) continue;
       t = A.childText(filters[i], '.chart-filter__label');
-      if (t) button(filters[i], t + (A.hasCls(filters[i], 'active') ? ' (selected)' : ''), 'charts-filter:' + t);
+      if (t) button(filters[i], t + (A.hasCls(filters[i], 'active') ? ' (selected)' : ''), 'charts-filter:' + t, { announceChange: true });
     }
     var lists = body.querySelectorAll('.charts-sidebar__charts-body');
     for (var l = 0; l < lists.length; l++) {
-      if (!A.shown(lists[l])) continue;
-      for (var r = lists[l].firstElementChild; r; r = r.nextElementSibling) {
-        if (!A.shown(r)) continue;
-        t = A.shownText(r);
-        if (t) button(r, t + (A.hasCls(r, 'active') ? ' (selected)' : ''), 'charts-chart:' + t);
-      }
+      if (A.shown(lists[l])) A.readChartRows(lists[l], 'charts-chart:', button);
     }
-    // The box the Pins key opens over the chart (no capture shows it open: its rows are read as the chart list's, unproven live).
+    // The box the Pins key opens over the chart.
     var pins = body.querySelector('.charts-pins-box');
     if (pins && A.shown(pins)) {
       t = A.childText(pins, '.charts-pins-box__header');
       if (t) heading(2, t, 'charts:pins');
-      var pinRows = pins.querySelector('.charts-pins-box__rows');
-      for (var pr = pinRows ? pinRows.firstElementChild : null; pr; pr = pr.nextElementSibling) {
-        t = A.shown(pr) ? A.shownText(pr) : '';
-        if (t) button(pr, t + (A.hasCls(pr, 'active') ? ' (selected)' : ''), 'charts-pin:' + t);
-      }
+      A.readChartRows(pins.querySelector('.charts-pins-box__rows'), 'charts-pin:', button);
     }
   };
 
