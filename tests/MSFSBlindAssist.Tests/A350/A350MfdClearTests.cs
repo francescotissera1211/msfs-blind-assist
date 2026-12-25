@@ -4,7 +4,7 @@ namespace MSFSBlindAssist.Tests.A350;
 
 /// <summary>Plan 25 Task 4: Backspace and Delete in the MFD window as the A380's MFD window has them (`FBWA380MCDUForm.PerformClear`
 /// and its Delete), on the A350's own keys: the window's scratchpad box first, then the FMS message (the KCCU's CLR), then the
-/// selected field (clicked, the word CLR typed, ENTER: the FMS deletes a field for that input, live 2026-10-30).</summary>
+/// selected field (clicked, a BACKSPACE, ESC: live 2026-12-25).</summary>
 public class A350MfdClearTests
 {
     private static readonly MfdLine Field = new("field", "CI: 25, cyan", 300, 200);
@@ -61,6 +61,22 @@ public class A350MfdClearTests
     [InlineData(MfdClearAction.CannotBeCleared, false)]
     [InlineData(MfdClearAction.Nothing, false)]
     public void Only_a_press_needs_the_mfd(MfdClearAction action, bool needs) => Assert.Equal(needs, A350MfdClear.NeedsMfd(action));
+
+    // What is said is what the page shows: V1 kept its 138 (live 2026-12-25), a VOR tuned by hand went back to the FMS's.
+    [Theory]
+    [InlineData("REF IDENT: NABIX, cyan", "REF IDENT: none, cyan", "Cleared")]
+    [InlineData("RADIAL: 180°, cyan", "RADIAL: none°, grey", "Cleared")]
+    [InlineData("AT OR BELOW: FL 200, yellow", "AT OR BELOW: FL none, yellow", "Cleared")]
+    [InlineData("VOR 1 CRS: 123°, cyan", "VOR 1 CRS: empty", "Cleared")]
+    [InlineData("VOR 2 FREQ: 115.70, cyan", "VOR 2 FREQ: 115.20, cyan", "Cleared, VOR 2 FREQ: 115.20")]
+    [InlineData("REF IDENT: NABIX, cyan", null, "Cleared")]
+    [InlineData("REF IDENT: none, cyan", "REF IDENT: none, cyan", "Cleared")]
+    [InlineData("V1: 138 KT, cyan", "V1: 138 KT, cyan", null)]
+    public void A_clear_says_what_the_page_shows(string before, string? now, string? said)
+    {
+        Assert.Equal(said, A350MfdClear.Said(new("field", before, 0, 0), now == null ? null : new("field", now, 0, 0)));
+        Assert.Equal("Not cleared, V1: 138 KT", A350MfdClear.NotCleared(new("field", "V1: 138 KT, cyan", 0, 0)));
+    }
 
     // A dimmed key is no field: the A380 window asks "a field?" before "dimmed?".
     [Fact]

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace MSFSBlindAssist.Aircraft.A350.Display;
 
 /// <summary>What Backspace or Delete does in the MFD window (<see cref="A350MfdClear.Decide"/>).</summary>
@@ -6,7 +8,7 @@ public enum MfdClearAction { ClearScratchpadBox, ClearMessage, ClearField, Clear
 /// <summary>
 /// Backspace and Delete in the MFD window as the A380's MFD window has them (plan 25; `FBWA380MCDUForm.PerformClear` and its
 /// Delete), on the A350's own keys. Backspace empties the window's scratchpad box when it holds text, else removes the FMS
-/// message (the KCCU's CLR, `docs/inibuilds-a350.md`), else clears the selected field (a click, the word CLR typed, ENTER:
+/// message (the KCCU's CLR, `docs/inibuilds-a350.md`), else clears the selected field (a click, a BACKSPACE, ESC:
 /// <see cref="A350MfdInput.ClearAsync"/>), else, with no line, presses the KCCU's CLR. Delete clears the selected field alone. A
 /// line that is no field "cannot be cleared". A grey field is cleared all the same: on the A350 grey is a colour the reader infers,
 /// not the A380's disabled flag, so the FMS says if it refuses (final review; never block).
@@ -26,6 +28,22 @@ public static class A350MfdClear
         string note = line.Spoken[A350MfdPage.NotepadLabel.Length..].Split(',')[0];   // its colour, and an open list's words
         return note == "empty" ? "" : note;
     }
+
+    /// <summary>What a clear says once the page shows it, for the field as it read <paramref name="before"/> and as it reads
+    /// <paramref name="now"/> (null when it is gone with its page): "Cleared", with the FMS's own value where one came back ("Cleared, VOR 2
+    /// FREQ: 115.20"); null while the field reads as before. One that was empty is cleared.</summary>
+    public static string? Said(MfdLine before, MfdLine? now)
+    {
+        if (now == null || IsEmpty(now)) return "Cleared";
+        return Words(now) == Words(before) ? null : $"Cleared, {Words(now)}";
+    }
+
+    /// <summary>What a clear says when the field kept its value (PERF's V1 takes another and is never empty again, live 2026-12-25).</summary>
+    public static string NotCleared(MfdLine field) => $"Not cleared, {Words(field)}";
+
+    private static string Words(MfdLine field) => field.Spoken.Split(',')[0];
+
+    private static bool IsEmpty(MfdLine field) => Regex.IsMatch(Words(field), @": (?:[A-Z]+ )?(?:none|empty|required)\b");
 
     /// <param name="scratchpadBox">The window's scratchpad box (only spaces is empty).</param>
     /// <param name="messageShown">Whether the MFD shows an FMS message in its scratchpad.</param>
