@@ -759,7 +759,7 @@ The A350 has six sections. Within a section the panels stand in the order you wo
 - **Gear Bays:** the main gear door hatch, the left and right main gear doors (open the hatch first, or BA says the door did not move), the nose gear door hatch and door, the nose wheel steering panel and the nose gear interphone panel.
 - **Engine Cowlings and Covers:** each engine's cowling, with a status line for the oil level its sight gauge shows, and the engine and pitot covers.
 - **Refuel:** the refuel panel under the fuselage, in the order you work it.
-  - Open **Refuel panel door** on Ground Services first: the panel's lights show only behind an open door.
+  - Open **Refuel panel door** on Ground Services first: the panel's lights show only behind an open door. At a GSX stand GSX may shut the door again at once; the panel still fills the tanks, only the lights stay off.
   - **Refuel panel mode** counts once it has stood for a second. **Manual refuel** fills each tank whose valve is open (**Left wing**, **Center** and **Right wing refuel valve**). **Auto refuel** fills to the preselected quantity. **XFR** and **Defuel** do nothing in this aircraft.
   - **Preselected quantity increase** and **decrease** are held: press once to hold, press again to let go. The quantity moves 1 tonne a second for the first tonne, then 10 tonnes a second. The quantity starts at zero, and BA says it when you let go: *"Preselected quantity: 58200 kilograms"*. The panel's display stays blank until **Auto refuel** or **Manual refuel** has been chosen once, so before that BA cannot read it: choose **Manual refuel** with the three valves shut, which moves no fuel, then set the quantity.
   - **Refuel shutoff test** is held the same way, and lights every light on the panel.

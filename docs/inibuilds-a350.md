@@ -482,7 +482,9 @@ model turns the switch at that value. Live figures: 2026-12-24, on the ground at
   value: with the door open and the panel powered our capture was one black fill until Auto or Manual had run once (each writes the
   variable 1), and afterwards it drew with the door shut as well (live 2026-12-24 and 25). So the lines say "Cannot be read until Auto
   or Manual refuel has been chosen once".
-- **The door** is shut by GSX when boarding starts, and stays shut whatever is written while GSX holds it (live 2026-12-25).
+- **The door** is shut by GSX when boarding starts, and stays shut whatever is written while GSX holds it: at a GSX stand after
+  deboarding too, with no service running, where each opening is undone within a second. The panel works all the same with it shut:
+  Manual and Auto both fill, and Auto stopped at the preselected 11300 kg to the kilogram (live 2026-12-25, OTHH C6).
 
 **Announcements** are the A380's where the aircraft has the same thing, each behind its own row in the A350 Monitor Manager
 (Output Ctrl+M): switches moved from outside, lights as the cockpit lights them, the FCU windows and baros, IRS aligned, the
@@ -692,7 +694,6 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   their usual displays and draw "AUTOSAVE IN PROGRESS (MAX 15 SECONDS)" alone: every display window says so. The tablet's and the OIS's pause box shows
   its toolbar text without a button. Said as "Sim paused" and "Sim unpaused" (`A350PauseAlerts`).
 - **The crash window**: wired ([A350-35]), but not yet heard in the app: a crash with the app reading it.
-- **The refuel panel**: its rows not yet worked from the app, nor with its door closed; its display in Manual and Auto refuel while fuel flows.
 - **The cabin panel**: its pages not walked on 2.0.0; the printer's titles and its status lights not checked against a
   2.0.0 print.
 - **Tablet**: a failure armed or active.

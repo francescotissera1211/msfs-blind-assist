@@ -239,6 +239,22 @@ public class A350RefuelPanelTests
         Assert.Null(A350RefuelDisplay.PreselectedKilograms(Drawn("v2_refuel_test")));
     }
 
+    // Live 2026-12-25 at OTHH while fuel flowed, the panel's door held shut by GSX. The bar turning behind the mode is not read.
+    [Fact]
+    public void Its_display_reads_while_fuel_flows()
+    {
+        Assert.Equal(new[]
+        {
+            "Left tank: 3360 kg, green", "Center tank: 0 kg, green", "Right tank: 4200 kg, green",
+            "Fuel aboard: 7500 kg, green", "Preselected quantity: 0 kg, green", "MAN REFUEL, green",
+        }, A350RefuelDisplay.Read(Drawn("v2_refuel_flow_manual")));
+        Assert.Equal(new[]
+        {
+            "Left tank: 4160 kg, green", "Center tank: 0 kg, green", "Right tank: 4980 kg, green",
+            "Fuel aboard: 9100 kg, green", "Preselected quantity: 11300 kg, green", "AUTO REFUEL, green",
+        }, A350RefuelDisplay.Read(Drawn("v2_refuel_flow_auto")));
+    }
+
     // The same display before any refueling, its door open and its power on: one black fill. A blank screen with a reason, never "Dark".
     [Fact]
     public void Its_display_is_blank_until_a_refueling_was_started()
