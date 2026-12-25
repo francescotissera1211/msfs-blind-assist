@@ -54,9 +54,13 @@ public static class A350MfdClear
     /// change" is true too of the same value typed in another form. A field gone with its page is no longer this entry's to judge.</summary>
     public static string? NotTaken(MfdLine before, MfdLine? now, string typed) =>
         before.Kind == "field" && now != null && Words(now) == Words(before)
-        && !Words(before).EndsWith(": " + typed, StringComparison.OrdinalIgnoreCase)
-        && !Words(before).Split(' ', ':').Contains(typed, StringComparer.OrdinalIgnoreCase)
+        && Value(before) is var held && !held.Equals(typed, StringComparison.OrdinalIgnoreCase)
+        && !held.Split(' ').Contains(typed, StringComparer.OrdinalIgnoreCase)
             ? $"No change, {Words(before)}" : null;
+
+    /// <summary>What a field holds, without its label ("VOR 2 CRS" is no 2 typed into it).</summary>
+    private static string Value(MfdLine field) => Words(field) is var words && words.IndexOf(": ", StringComparison.Ordinal) is var at and >= 0
+        ? words[(at + 2)..] : words;
 
     private static string Words(MfdLine field) => field.Spoken.Split(',')[0];
 

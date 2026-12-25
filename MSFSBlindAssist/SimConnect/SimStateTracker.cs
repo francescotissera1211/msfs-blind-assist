@@ -68,6 +68,9 @@ public sealed class SimStateTracker
     /// MSFS 2024 raises on its own ([SIM-21]). For the UI thread.</summary>
     public bool Paused => _paused == true || _activePause == true;
 
+    /// <summary>Whether slew is on, by its last delivery. For the UI thread.</summary>
+    public bool Slewing => _slew == true;
+
     /// <summary>Forgets every state: the next delivery of each signal seeds silently. Call per connection.</summary>
     public void Reset()
     {
