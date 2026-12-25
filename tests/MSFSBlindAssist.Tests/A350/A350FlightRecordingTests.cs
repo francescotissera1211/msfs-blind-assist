@@ -35,7 +35,7 @@ public class A350FlightRecordingTests
     [InlineData("v2_unit_center_upper_powerup1_002", "MAILBOX NOT AVAIL", "FWS FWS 1+2 & CPIOM FAULT, amber", "Gross weight: -- KG, cyan")]
     [InlineData("v2_unit_center_upper_ground1_006", "Door 1L: open, amber", "Forward cargo door: open, amber", "MSG 1/2", "PGE 1/3")]
     [InlineData("v2_unit_center_upper_flight1_043", "Door 1L: closed, green; slide armed, white", "DEST EFOB, amber")]
-    [InlineData("v2_unit_center_upper_flight1_044", "Door 1L slide: SLIDE, white", "Door 4R slide: SLIDE, white")]
+    [InlineData("v2_unit_center_upper_flight1_044", "Door 1L: closed, green; slide armed, white", "Door 4R: closed, green; slide armed, white")]
     [InlineData("v2_unit_center_upper_flight1_065", "OVERSPEED, red", "VFE: 195, red", "Landing elevation: 50 FT, green")]
     [InlineData("v2_unit_center_upper_flight1_092", "APU generator voltage: 0 V, amber", "APU bleed valve: closed, green", "FLAP OPEN, green")]
     public void The_warnings_and_the_system_pages_read(string fixture, params string[] lines) => Reads(fixture, lines);
