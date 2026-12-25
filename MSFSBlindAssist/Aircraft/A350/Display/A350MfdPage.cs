@@ -450,6 +450,16 @@ public static class A350MfdPage
                 lines.Add((y0, x0, new MfdLine("button", pair.Y > e.Y ? "Scroll up button" : "Scroll down button", cx, cy)));
                 continue;
             }
+            // The step and scroll keys, read from their icons (live 2026-12-25): ◀◀ and ▶▶ beside what they step through (the stored
+            // waypoints, the FMS part numbers), and ▼▼ left of ▲▲ on one row (WIND's waypoints, the stored routes, AIRWAYS); one under
+            // the other the upper goes up, a single arrow by a row, a double one by a page (SURV's TRAFFIC). An F-PLN's own pair is
+            // left out: the window turns that page itself (Page Up and Page Down).
+            if (e.Class == "BaseTexturedButton" && e.State.HasFlag(MfdElementState.Enabled) && ArrowName(e) is { } arrow
+                && !titleRow.Any(c => c.Text.EndsWith("F-PLN", StringComparison.Ordinal)))
+            {
+                lines.Add((y0, x0, new MfdLine("button", $"{arrow} button{(e.State.HasFlag(MfdElementState.MarksDim) ? ", grey" : "")}", cx, cy)));
+                continue;
+            }
             // On a REQUEST page the delete key stands on the request's title row, right of its title, its icon a stroke (the X).
             // Any other textured key there is not known: "Unnamed key", never a guess.
             if (requestPage && e.Class == "BaseTexturedButton" && e.State.HasFlag(MfdElementState.Enabled))
@@ -641,6 +651,22 @@ public static class A350MfdPage
                 columnNames[rowsOf[r].k] = rowsOf.Count > 1 || firstRow > 1 ? $"{column.Key.Item1} {r + firstRow}" : column.Key.Item1;
         }
 
+        string? ArrowName(Ui key)
+        {
+            const MfdElementState any = MfdElementState.Marked | MfdElementState.MarksStacked | MfdElementState.MarksAcross;
+            if ((key.State & any) == 0) return null;
+            var others = elements.Where(o => o != key && !hidden.Contains(o) && o.Class == key.Class && (o.State & any) != 0
+                && Math.Abs(o.W - key.W) <= 2 && Math.Abs(o.H - key.H) <= 2).ToList();
+            var beside = others.FirstOrDefault(o => Math.Abs(o.Y - key.Y) <= 2 && Math.Abs(o.X - key.X) <= key.W + StepPairGapPixels
+                && (o.State & any) == (key.State & any));
+            if (beside != null && key.State.HasFlag(MfdElementState.MarksAcross)) return key.X < beside.X ? "Previous" : "Next";
+            if (beside != null && key.State.HasFlag(MfdElementState.MarksStacked)) return key.X < beside.X ? "Scroll down" : "Scroll up";
+            var column = others.Where(o => Math.Abs(o.X - key.X) <= 2 && (o.State & any) == (key.State & any)).ToList();
+            if (column.Count != 1 || key.State.HasFlag(MfdElementState.MarksAcross)) return null;
+            string way = key.Y < column[0].Y ? "up" : "down";
+            return key.State.HasFlag(MfdElementState.MarksStacked) ? $"Page {way}" : $"Scroll {way}";
+        }
+
         // Keys of one name in several columns take their column's header (FCU BKUP's SELECTED and MANAGED under SPD, MAG HDG,
         // ALT and V/S; live 2026-10-30).
         // Down one column their row's label tells them apart (POSITION/TIME's MODIFY beside BLOCK TIME and FLIGHT TIME, the PRINTER page's
@@ -791,6 +817,10 @@ public static class A350MfdPage
             // name 34 px over it), in the display's own words (2.0.0, plan v2-03).
             else if (row.Count == 1 && Counter.IsMatch(row[0].Text) && CounterLabel(row[0]) is { } counterLabel)
                 spoken = $"{counterLabel.Text.TrimEnd(':', ' ')}: {spoken}";
+            // (DATA/WAYPOINT's stands under the step keys of its name's box, with no label near: that box's name, live 2026-12-25.)
+            else if (row.Count == 1 && Counter.IsMatch(row[0].Text) && fields.Where(f => f.Label != null && f.Top < row[0].Y && row[0].Y - f.Top <= 100)
+                         .OrderByDescending(f => f.Top).FirstOrDefault() is { Label: { } counted })
+                spoken = $"{counted.Text}: {spoken}";
             lines.Add((row[0].Y - 14, row[0].X, new MfdLine("text", spoken, row[0].X, row[0].Y - 7)));
         }
 
@@ -1107,6 +1137,21 @@ public static class A350MfdPage
     /// <summary>What an open notepad reads as on a page with no box in it (ATC COM's).</summary>
     public const string NotepadNoBox = "Notepad open, no box on this page";
 
+    /// <summary>Whether a line is one of the keys that step or scroll what the page shows ("Next button", "Scroll down button").</summary>
+    public static bool IsStepKey(MfdLine line) => line.Kind == "button"
+        && line.Spoken is "Previous button" or "Next button" or "Scroll up button" or "Scroll down button" or "Page up button" or "Page down button";
+
+    /// <summary>What a step or scroll key brought up: the first row that is new on the page, with which of how many it is where the page
+    /// counts them ("WPT IDENT: TST02, cyan" and "WPT IDENT: 2/2, white"); null while the page is as it was.</summary>
+    public static IReadOnlyList<MfdLine>? SteppedTo(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> after)
+    {
+        var old = before.Select(l => l.Spoken).ToHashSet();
+        var changed = after.Where(l => l.Kind is "text" or "field" && !old.Contains(l.Spoken)).ToList();
+        static bool Counts(MfdLine l) => Counter.IsMatch(l.Spoken.Split(": ")[^1].Split(',')[0]);
+        if (changed.Count == 0) return null;
+        return changed.Where(l => !Counts(l)).Take(1).Concat(changed.Where(Counts).Take(1)).ToList();
+    }
+
     /// <summary>What the open notepad's box reads as before what is in it ("Notepad: empty", "Notepad: GATE A6, cyan").</summary>
     internal const string NotepadLabel = "Notepad: ";
 
@@ -1136,6 +1181,9 @@ public static class A350MfdPage
 
     /// <summary>The most space between the two keys of a scroll pair, one under the other: DEPARTURE REQUEST's stand 4 px apart.</summary>
     private const float ScrollPairGapPixels = 12;
+
+    /// <summary>The gap between the two step keys of one row: 4 to 14 px (DATA/ROUTE's database routes the widest).</summary>
+    private const float StepPairGapPixels = 20;
 
     /// <summary>Where the FMS message shows: the scratchpad box's place on the pages that have one (x 129, y 960, 597 x 39).</summary>
     /// <remarks>Its second line stands at y 1009, under the box.</remarks>
