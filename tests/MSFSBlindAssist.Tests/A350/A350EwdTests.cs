@@ -176,6 +176,44 @@ public class A350EwdTests
         Assert.Equal("YES or NO, white", WarningWindow("v2_ewd_du_fault_question")[3]);
     }
 
+    // HYD G+Y SYS PRESS LO with all four pumps failed (OTHH, 2026-12-25): the procedure is longer than the display, which says so with a
+    // green arrow at its left edge, down under the list, and up beside the title once the wheel has scrolled it.
+    [Theory]
+    [InlineData("v2_sd_hyd_both_failed", false, true)]
+    [InlineData("v2_sd_hyd_wheel_on_line", false, true)]
+    [InlineData("v2_sd_hyd_scrolled", true, true)]
+    [InlineData("v2_sd_prim_reset_answered", false, true)]
+    [InlineData("v2_sd_wheel_apu", false, false)]
+    public void A_procedure_longer_than_the_display_says_where_there_is_more(string fixture, bool above, bool below)
+    {
+        var lines = A350EwdText.Build(Fixture(fixture)).Split('\n').ToList();
+        Assert.Equal((above, below), (Read(fixture).MoreAbove, Read(fixture).MoreBelow));
+        Assert.Equal(above, lines.Contains("More above, green"));
+        Assert.Equal(below, lines[^1] == "More below, green");
+        if (above) Assert.Equal("HYD G+Y SYS PRESS LO, red", lines[lines.IndexOf("More above, green") - 1]);
+    }
+
+    // The wheel's cursor is white where the ECAM's own, on the next action, is cyan: FOR LDG: FLAP LVR 3 stood boxed in white in the cockpit
+    // and no line was selected. The scroll bar at the right edge, a white frame as tall as the list, is no cursor.
+    [Theory]
+    [InlineData("v2_sd_hyd_both_failed", "ENG 1 G PMP: OFF, cyan (selected)")]
+    [InlineData("v2_sd_hyd_wheel_on_line", "FOR LDG: FLAP LVR 3, cyan (selected, to do)")]
+    [InlineData("v2_sd_hyd_scrolled", "CLEAR, cyan (selected, to do)")]
+    public void The_cursor_the_wheel_moved_is_selected_too(string fixture, string row)
+    {
+        var lines = A350EwdText.Build(Fixture(fixture)).Split('\n');
+        Assert.Equal(row, A350EwdText.SelectedRow(lines));
+        Assert.Single(lines, l => l.Contains("(selected", StringComparison.Ordinal));
+    }
+
+    // PRIM 2 reset and answered (OTHH, 2026-12-25): the answer given white, the other grey; it read "YES or, white; NO, grey".
+    [Fact]
+    public void A_question_answered_says_the_answer()
+    {
+        Assert.Contains("Answered YES, white", Warning("v2_sd_prim_reset_answered"));
+        Assert.DoesNotContain(Warning("v2_sd_prim_reset_answered"), l => l.Contains("NO, grey", StringComparison.Ordinal));
+    }
+
     // No 2.0.0 capture shows the cursor on an answer: the cursor's frame of the question capture (its measured height) moved onto the
     // YES and NO line, boxing one answer, says which, as 1.2.8 did.
     [Fact]
@@ -194,19 +232,20 @@ public class A350EwdTests
         Assert.Equal("NO", Assert.Single(A350Ewd.Read(OnAnswer(410)).Warning, l => l.Text == "YES or NO").Choice);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a procedure longer than the display")]
-    public void A_scrolled_procedure_says_there_is_more()
-    {
-    }
-
-    [Fact(Skip = "needs a 2.0.0 capture: the LIMITATIONS block on the warning display")]
+    // The LIMITATIONS block with three PRIMs and three SECs failed and every procedure cleared (OTHH, 2026-12-25): each limitation under
+    // its phase, one phase after the other, then the memos of the right column, whose x is within APPR & LDG's: none of them is taken in.
+    [Fact]
     public void The_limitations_read_each_under_its_phase_then_the_memos()
     {
-    }
-
-    [Fact(Skip = "needs a 2.0.0 capture: the LIMITATIONS block on the warning display")]
-    public void The_limitations_block_takes_only_its_own()
-    {
+        Assert.Equal(new[]
+        {
+            "LIMITATIONS, white",
+            "ALL PHASES: MANEUVER WITH CARE, cyan", "ALL PHASES: SPD BRK: DO NOT USE, cyan", "ALL PHASES: FUEL CONSUMPT INCRSD, cyan",
+            "ALL PHASES: MAX SPEED: 310/.86, cyan",
+            "APPR & LDG: LDG PERF AFFECTED, cyan", "APPR & LDG: GA THR: TOGA ONLY, cyan", "APPR & LDG: AUTO BRK:DO NOT USE, cyan",
+            "APPR & LDG: AVOID LEFT XWIND, cyan",
+            "ADS-B TRAFFIC ON, green", "APU AVAIL, green", "SEAT BELTS, green", "NO SMOKING, green", "NO MOBILE, green", "STS, white",
+        }, Warning("v2_sd_limitations_all_prims_failed"));
     }
 
     [Fact(Skip = "needs a 2.0.0 capture: the FWS boot list at power-up")]

@@ -86,7 +86,7 @@ displays. What the windows and status displays then say (`A350ScreenReading`):
 
 **Display reconfiguration call-out** (`A350UnitChangeCallout`, row "Display reconfiguration call-out"): from two agreeing
 readings of the six units, "Captain's inner screen failed.", "Center lower screen off.", "Engine and warning display now on
-the center lower screen."; failures first, then units off, then moves. Silent on the first reading, for 5 s after a display
+the center lower screen.", "Captain's inner screen working again."; failures first, then units off, then moves. Silent on the first reading, for 5 s after a display
 key pressed through MSFSBA (a failure still speaks; the window renews while a unit starts), and when more than three
 units change at once (power up or down). **Monitor source** (`A350MonitorSource`): while the captain's PFD is on no screen,
 the call-outs and readouts follow the first officer's, said "Call-outs from the first officer's PFD." and back.
@@ -109,7 +109,11 @@ the call-outs and readouts follow the first officer's, said "Call-outs from the 
 
 Read from the captain's or first officer's PFD wherever it is shown (`A350Pfd`). 2.0.0's scales: altitude tape 0.35 px a
 foot, its index at y 393.3; the drum 1.0 px a foot, window center 390.9; speed tape 4.8 px a knot; heading 7.2 px a degree,
-index at x 356.0. Flags read one line each (V/S, TCAS among them). Also read: the take-off trim reminder ("T.O THS FOR: 41.1
+index at x 356.0. Flags read one line each (V/S, TCAS among them); the red RA is said as the radio altimeter's flag, as heard alone
+it is the TCAS's word. With every ADR failed the speed and altitude come from the ISIS, then a backup, and say so ("ISIS SPD", drawn on
+two lines, "BKUP ALT"); with every IR failed the heading scale is the GPS's track ("GPS track: 039, true") and the attitude the ISIS's
+(OTHH, 2026-12-25, `A350FailedSensorTests`). Below zero feet no tape signs its labels: they and the drum grow downward, on the HUD and
+the SFD too (`A350Pfd.Altitude`; until that day both said 40 ft for -260). Also read: the take-off trim reminder ("T.O THS FOR: 41.1
 %, amber", "FMS CG: 26.4 %, magenta"), the LS type ("LS: ILS, …"), the white selected altitude, a linear deviation off its
 scale. The wing symbol's speed brake pointer and ground spoiler arrow are shapes with no text, read by their boxes after the
 flaps (`A350PfdSpeedBrake`): in words against the scale's two marks, half and full, as the pointer's angle gives no percent (at
@@ -232,7 +236,8 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   words; closing the window with it on says so once (`A350RmpWindow.SayStbyRadNavStillOn`), as nothing else shows it. A frequency
   being typed is drawn a digit a text, 40 px apart, and reads as one standby; a tune's read-back never takes it for the standby the
   radio holds (`RmpLine.EntryUnderWay`).
-- **SFD** (the ISIS) reads its tapes and baro; the **SND** is not fitted unless the livery fits it (`INI_OPTION_FO_ISIS`
+- **SFD** (the ISIS) reads its tapes and baro, its flags, black words each on a filled box, in the box's color ("HDG flag, amber"), and
+  its alignment's countdown ("INIT 41 s, red"); the **SND** is not fitted unless the livery fits it (`INI_OPTION_FO_ISIS`
   0; the tablet shows it grayed), and its window, status display and keys say so.
 - **BAT**: the voltages; only position 2 draws a background without figures.
 - **HUD**: fitted with `INI_IS_HUD` (the tablet's Settings, Aircraft tab); stowed (`INI_HUD_LEFT_STATE`) it draws one
@@ -250,7 +255,8 @@ The center upper unit's left display (class `EWD`) draws the engine display, the
 display (class `SD`) draws the warning display and the mailbox.
 
 - **E/WD** (`A350Ewd`, `A350EcamMonitor`): every warning line with its color, procedure steps by color (to do, done), the
-  aircraft's own questions (YES or NO) read as drawn; the three call-out rows (warnings, cautions, memos) and "cleared".
+  aircraft's own questions (YES or NO) read as drawn, an answered one as "Answered YES"; the green arrows of a list longer than its
+  place as "More above" and "More below"; a wheel pressed in the window says the line the ECAM cursor then stands on; the three call-out rows (warnings, cautions, memos) and "cleared".
 - **SD pages** (`A350SdPage`, `A350_SD_PAGE`): per-page tables for ENG, APU, BLEED, COND, CAB PRESS, HYD, ELEC DC, ELEC AC,
   FUEL, WHEEL, F/CTL, DOOR (its cabin vertical speed is drawn in flight only), CRUISE and STATUS; VIDEO reads "picture, not readable".
   C/B (page 15) has no key of its own: the ECP's ALL key steps ENG, DOOR, WHEEL, FUEL, EL/AC, EL/DC, HYD, F/CTL, APU,
@@ -269,7 +275,10 @@ display (class `SD`) draws the warning display and the mailbox.
   its own color.
 - **SD symbols** (`A350SdSymbols`) are read from strokes and fills, each kind only where a pair of 2.0.0 captures proved
   both states: valve (a ring and a bar along or across its flow line), pump (running, standby, off, LO), flow line, marker,
-  contactor, door, a flight control surface, and on WHEEL the arc over the hottest brake's wheel ("Brake 12: hottest,
+  contactor, transformer, battery ring, outlet, door, a flight control surface with which way it is off and how far of its half scale
+  ("up 55 percent", "full down"), the rudder, each wing's seven spoilers, and on WHEEL the gears with their doors ("Nose gear: down, green;
+  doors closed, green", "in transit"), the brake pressure bar (the higher side), the two accumulators' needles (`A350SdGauges.cs`; recorded
+  over a whole flight and at OTHH's gate on 2026-12-24 and 25) and the arc over the hottest brake's wheel ("Brake 12: hottest,
   amber": green, or amber over an amber temperature; a wheel itself is drawn alike hot or cold). Generators have no rule
   yet. Two kinds read groups of boxes instead ([A350-38]): F/CTL's actuators and WHEEL's hydraulic supplies (each box its
   system's letter or "electric", its color, "failed" in an amber frame) and F/CTL's flight control computers (a number or X
@@ -278,6 +287,10 @@ display (class `SD`) draws the warning display and the mailbox.
   On the A350-1000 a bogie's brakes are one line with two supplies, the yellow system's box between the first and second
   rows and the green system's between the second and third ("Left brakes hydraulic supply: Y green, G green"); each is drawn
   by its own system's pressure, so each is said on its own (`A350SymbolPlace.TextsInstead`).
+- **COND's pack numbers** are said in the color the aircraft's own variables give them (`A350CondPacks`), not the draw's. The aircraft
+  holds two objects each for INI_AIR_PACK1_FAULT, INI_AIR_PACK2_FAULT, INI_AIR_BLEED_ENG1, INI_AIR_BLEED_ENG2 and INI_AIR_X_BLEED, one of
+  them never written after the start, and the display component answers from that one: with both packs on and green in the cockpit its
+  draw had them amber (OTHH, 2026-12-25). BLEED draws from values of its own and is right. The repair belongs in the component.
 - **ECP keys** are L:vars the aircraft resets: one write of 1 ([A350-3]). The SD knob's light reads 1 while a page the pilot
   chose is shown.
 
@@ -319,7 +332,8 @@ title.
   - The step and scroll keys have no text: `A350MfdPage.ArrowName` names them by their icon (one mark or two, over or beside one another, dark
     when there is nothing further) and their place, seen in the cockpit on 2026-12-25: ◀◀ ▶▶ "Previous" and "Next"; ▼▼ left of ▲▲ on one row
     "Scroll down" and "Scroll up"; in a column (SURV's TRAFFIC) the doubles are a page, the singles a row. After Enter the window says what
-    came up (`SteppedTo`). An F-PLN's own pair is left out, as Page Down and Page Up turn it.
+    came up (`SteppedTo`). SURV's STATUS & SWITCHING and CONTROLS say "inop" for a function drawn in amber, and which system each group
+    has selected (`A350MfdPage.SurvStatusBox`; the ATA 34 failures of 2026-12-25). An F-PLN's own pair is left out, as Page Down and Page Up turn it.
   - Page Down and Page Up turn an F-PLN by a whole page (`PageFlightPlanAsync`): one step of the KCCU's wheel moves it one row, and
     "Next page" brought one waypoint. Eight steps 150 ms apart moved it eight rows, none lost (live 2026-12-25).
   - A page with one page key a way is turned by that key (`PagingKey`, `PageByKeyAsync`): on D-ATIS/RECEIVED the wheel does nothing,
@@ -631,7 +645,8 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 - **PFD**: about 50 reader tests skipped "needs a 2.0.0 capture" and several sprite-drawn lines; the alpha speeds
   (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
-- **E/WD and SD**: the generator and door symbols.
+- **E/WD and SD**: the generator and door symbols; WHEEL's XX by the gear doors (its gear system failed, `A350SdPage.GearDoors`), known
+  from the page's code alone; the hydraulic reservoirs' level bars, not read.
 - **ND**: the localizer's bar between its center and full scale (one dot a degree, as on the PFD) and beyond 90 degrees; a VOR's
   pointer far from the station; a pointer where the ND shows true north (its words always count from magnetic north); an ADF
   tuned to a real station too far away to receive ("no station" is proven for a frequency where nothing sends).

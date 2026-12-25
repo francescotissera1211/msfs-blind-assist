@@ -278,6 +278,10 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         return unit > 0 ? rowName[..unit] : rowName;
     }
 
+    /// <summary>The colour the cockpit shows a pack in on COND (<see cref="A350.Display.A350CondPacks"/>).</summary>
+    private string? PackColour(int pack) =>
+        _sim is { } sim ? A350.Display.A350CondPacks.Colour(pack, name => Cached(sim, KeyForInput(name))) : null;
+
     /// <summary>The key a streamed variable is read under: the row, light, window or value line that streams it.</summary>
     internal string KeyForInput(string name)
     {
@@ -630,7 +634,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             var capture = Ecam?.LatestCapture;
             string? instead = NoDisplayWords(Pfd?.Latest(A350.Display.A350Screen.EngineWarning))
                 ?? (capture is null ? DisplaysRefused() : null);
-            displayText = A350.Display.A350SdText.Build(capture, value, _statusDisplaySymbols, instead);
+            displayText = A350.Display.A350SdText.Build(capture, value, _statusDisplaySymbols, instead, PackColour);
             return true;
         }
         if (_statusLines.TryGetValue(varKey, out var line))
@@ -833,6 +837,13 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         {
             Register(A350PanelLamps.InputKey(name), name, name, null);
             _lampInputKeys.Add(A350PanelLamps.InputKey(name));   // consumed silently
+        }
+
+        // What COND's packs are coloured by (A350CondPacks), where nothing above streams it, consumed silently.
+        foreach (var name in A350.Display.A350CondPacks.Inputs.Where(v => !_keyByName.ContainsKey(v)))
+        {
+            Register(A350PanelLamps.InputKey(name), name, name, null);
+            _lampInputKeys.Add(A350PanelLamps.InputKey(name));
         }
 
         // What the First Officer reads where nothing above streams it (A350StateEvaluator), consumed silently.
