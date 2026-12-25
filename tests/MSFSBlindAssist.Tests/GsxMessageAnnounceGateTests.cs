@@ -105,4 +105,41 @@ public class GsxMessageAnnounceGateTests
         Assert.True(source.IndexOf("_saidBanner.Said(", StringComparison.Ordinal) >
                     source.IndexOf("first message of the session is recorded, not spoken", StringComparison.Ordinal));
     }
+
+    // Boarding at OMDB, 2026-12-25: 2 %, 6 %, 54 % and 56 % were each said, as a cargo train's line stood between them, while the
+    // typed announcer said "bags 50 percent." of its own ([GSX-26]).
+    [Fact]
+    public void A_progress_figure_that_moved_on_is_silent_with_other_lines_between()
+    {
+        var banner = new GsxSaidBanner();
+        var at = new DateTime(2026, 12, 25, 0, 24, 0, DateTimeKind.Utc);
+        bool Said(string text)
+        {
+            at = at.AddSeconds(15);
+            if (banner.Repeats(text, at)) return false;
+            banner.Said(text, at);
+            return true;
+        }
+        Assert.True(Said("Baggage loading progress 2%"));
+        Assert.True(Said("Baggage loading in progress"));
+        Assert.False(Said("Baggage loading progress 6%"));
+        Assert.True(Said("Cargo train 3 of 4 on its way to the rear cargo door"));
+        Assert.False(Said("Baggage loading progress 54%"));
+        Assert.True(Said("40/286 passengers boarded"));          // another figure: its first one is said
+        Assert.False(Said("Baggage loading progress 54%"));
+        Assert.False(Said("Baggage loading progress 100%"));
+        Assert.True(Said("Baggage loading complete"));
+        Assert.True(Said("Baggage loading progress 4%"));        // lower: another boarding
+        banner.Clear();
+        Assert.True(Said("Baggage loading progress 60%"));       // another GSX session
+    }
+
+    [Fact]
+    public void A_progress_figure_only_recorded_as_the_baseline_silences_nothing()
+    {
+        var banner = new GsxSaidBanner();
+        var at = new DateTime(2026, 12, 25, 0, 24, 0, DateTimeKind.Utc);
+        Assert.False(banner.Repeats("Baggage loading progress 37%", at));   // recorded, never told to Said
+        Assert.False(banner.Repeats("Baggage loading progress 54%", at.AddSeconds(15)));
+    }
 }

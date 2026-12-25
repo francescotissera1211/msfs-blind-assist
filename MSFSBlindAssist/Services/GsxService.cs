@@ -1516,6 +1516,16 @@ internal static class GsxMessageAnnounceGate
     public static bool IsProgressTick(string lastSaid, string current) =>
         ProgressFigure.IsMatch(current) && GsxPhraseGate.IsDigitRunOnlyChange(lastSaid, current);
 
+    /// <summary>A progress figure without its numbers, which names what it counts, and how far it has got; null for any other
+    /// banner.</summary>
+    public static (string Counts, int Figure)? ProgressOf(string text) =>
+        ProgressFigure.Match(text) is { Success: true } m
+        && int.TryParse(Digits.Match(m.Value).Value, NumberStyles.None, CultureInfo.InvariantCulture, out int figure)
+            ? (Digits.Replace(text, "#"), figure) : null;
+
+    private static readonly System.Text.RegularExpressions.Regex Digits =
+        new("[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
     /// <summary>How soon the same banner, back after a blank, is still the one just said and no reminder. GSX showed its
     /// SimBrief error five times in five seconds as a flight loaded, 0.2 to 3.7 s apart (2026-12-24).</summary>
     internal static readonly TimeSpan FlickerWindow = TimeSpan.FromSeconds(5);
@@ -1533,12 +1543,33 @@ internal sealed class GsxSaidBanner
     private string _text = string.Empty;
     private DateTime _saidUtc;
 
-    /// <summary>Whether a banner is only the one last said, back after a blank: a flicker, or a progress figure's next tick.</summary>
-    public bool Repeats(string current, DateTime nowUtc) =>
-        GsxMessageAnnounceGate.IsFlicker(_text, _saidUtc, current, nowUtc) || GsxMessageAnnounceGate.IsProgressTick(_text, current);
+    /// <summary>How far each progress figure said in this session has got, by what it counts. Other lines stand between two of
+    /// them all through a boarding, and each figure was news again after one (OMDB, 2026-12-25).</summary>
+    private readonly Dictionary<string, int> _progress = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a banner is only one already said, back after a blank: a flicker, or a progress figure's next tick. A
+    /// figure lower than it had got is another run and speaks, unless it follows straight on.</summary>
+    public bool Repeats(string current, DateTime nowUtc)
+    {
+        if (GsxMessageAnnounceGate.ProgressOf(current) is { } at && _progress.TryGetValue(at.Counts, out int got)
+            && (at.Figure >= got || GsxMessageAnnounceGate.IsProgressTick(_text, current)))
+        {
+            _progress[at.Counts] = at.Figure;
+            return true;
+        }
+        return GsxMessageAnnounceGate.IsFlicker(_text, _saidUtc, current, nowUtc);
+    }
 
     /// <summary>A banner was handed to speech; never told of one only recorded.</summary>
-    public void Said(string text, DateTime nowUtc) => (_text, _saidUtc) = (text, nowUtc);
+    public void Said(string text, DateTime nowUtc)
+    {
+        (_text, _saidUtc) = (text, nowUtc);
+        if (GsxMessageAnnounceGate.ProgressOf(text) is { } at) _progress[at.Counts] = at.Figure;
+    }
 
-    public void Clear() => (_text, _saidUtc) = (string.Empty, default);
+    public void Clear()
+    {
+        (_text, _saidUtc) = (string.Empty, default);
+        _progress.Clear();
+    }
 }
