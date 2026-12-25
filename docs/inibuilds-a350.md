@@ -277,7 +277,10 @@ display (class `SD`) draws the warning display and the mailbox.
   both states: valve (a ring and a bar along or across its flow line), pump (running, standby, off, LO), flow line, marker,
   contactor, transformer, battery ring, outlet, door, a flight control surface with which way it is off and how far of its half scale
   ("up 55 percent", "full down"), the rudder, each wing's seven spoilers, and on WHEEL the gears with their doors ("Nose gear: down, green;
-  doors closed, green", "in transit"), the brake pressure bar (the higher side), the two accumulators' needles (`A350SdGauges.cs`; recorded
+  doors closed, green", "in transit"), the brake pressure bar (the higher side), the two accumulators' needles; on HYD each
+  reservoir's level ("70 percent, green, in the green range"); on CAB PRESS each outflow valve's part of its quarter turn (shut with
+  DITCHING, "fully open" on the stand, "open 10 percent" in the cruise), the avionics' extract valve and, with the selectors at MAN,
+  the targets (the altitude's a figure, the vertical speed's a mark on the scale alone) (`A350SdGauges.cs`; recorded
   over a whole flight and at OTHH's gate on 2026-12-24 and 25) and the arc over the hottest brake's wheel ("Brake 12: hottest,
   amber": green, or amber over an amber temperature; a wheel itself is drawn alike hot or cold). Generators have no rule
   yet. Two kinds read groups of boxes instead ([A350-38]): F/CTL's actuators and WHEEL's hydraulic supplies (each box its
@@ -646,7 +649,7 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   (their bands show only at a low speed); the Mach target's line in Mach mode (F5).
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
 - **E/WD and SD**: the generator and door symbols; WHEEL's XX by the gear doors (its gear system failed, `A350SdPage.GearDoors`), known
-  from the page's code alone; the hydraulic reservoirs' level bars, not read.
+  from the page's code alone.
 - **ND**: the localizer's bar between its center and full scale (one dot a degree, as on the PFD) and beyond 90 degrees; a VOR's
   pointer far from the station; a pointer where the ND shows true north (its words always count from magnetic north); an ADF
   tuned to a real station too far away to receive ("no station" is proven for a frequency where nothing sends).
