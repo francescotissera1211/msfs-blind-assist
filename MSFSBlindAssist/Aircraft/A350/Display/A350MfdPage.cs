@@ -723,13 +723,15 @@ public static class A350MfdPage
         var inCmsOrder = pageTab == "CMS" && unnamed == 3
             ? Enumerable.Range(0, fields.Count).Where(k => fields[k].Label == null && !columnNames.ContainsKey(k)).Select(k => fields[k].X0).OrderBy(x => x).ToList()
             : null;
+        bool ListBeside(float x0, float y) => popups.Any(p => p.X < x0 && p.X + p.W >= x0 - 60 && y >= p.Y && y <= p.Y + p.H);
         for (int k = 0; k < fields.Count; k++)
         {
             var f = fields[k];
             // With no label and no column, the tab the page is on says what the page's one such box holds (VERT REV's SPD);
-            // with several, a tab name would mislead ("CRZ: ..." on PERF CRZ), and an open list may cover the box's own name (NEW NAVAID's LONG).
+            // with several, a tab name would mislead ("CRZ: ..." on PERF CRZ), and an open list just left of the box
+            // takes the box's own name away (NEW NAVAID's LONG).
             // (A label may be drawn with its colon: NOTIFY TO ATC:. D-ATIS's boxes hold airports and have no label.)
-            string name = f.Label?.Text.TrimEnd(':', ' ') ?? columnNames.GetValueOrDefault(k) ?? (inCmsOrder != null ? new[] { "CMS from", "CMS Mach", "CMS to" }[inCmsOrder.IndexOf(f.X0)] : null) ?? (unnamed == 1 && popups.Count == 0 ? pageTab : null)
+            string name = f.Label?.Text.TrimEnd(':', ' ') ?? columnNames.GetValueOrDefault(k) ?? (inCmsOrder != null ? new[] { "CMS from", "CMS Mach", "CMS to" }[inCmsOrder.IndexOf(f.X0)] : null) ?? (unnamed == 1 && !ListBeside(f.X0, f.Cy) ? pageTab : null)
                 ?? (datis ? "Airport" : "Field");
             if (f.Label?.Text is "H" or "MIN")
             {
@@ -1419,7 +1421,7 @@ public static class A350MfdPage
     public static int? BodyCame(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on)
     {
         static bool Bare(IReadOnlyList<MfdLine> lines) => lines.SkipWhile(l => l.Kind != "title").Skip(1)
-            .All(l => l.Kind == "scratchpad" || l.Kind == "button" && l.Spoken.StartsWith("CLEAR INFO", StringComparison.Ordinal));
+            .All(l => l.Kind is "scratchpad" or "message" || l.Kind == "button" && l.Spoken.StartsWith("CLEAR INFO", StringComparison.Ordinal));
         return on is int i && PageTitle(before) is { } title && SameTitle(title, PageTitle(now)) && i == (FirstBelowTitle(before) ?? 0)
             && Bare(before) && !Bare(now) ? FirstBelowTitle(now) : null;
     }
@@ -1490,20 +1492,25 @@ public static class A350MfdPage
         return came.Count >= rows ? came[0].i : null;
     }
 
+    private static readonly Regex Clock = new(@"\d\d:\d\d:\d\d", RegexOptions.Compiled);
+
     /// <summary>Where the MFD window moves when a key the pilot pressed has gone and other rows have come in its place under the same title
     /// (DATA/AIRPORT, live 2026-12-25: a runway's key opens its page, RWY LIST the runways again, and the pilot was left on whatever stood at
-    /// that row's number, the scratchpad): the page's first line that is not as it was, or <paramref name="from"/>, the key those rows were left by, when it is back.
+    /// that row's number, the scratchpad): the page's first line that did not stand there (a clock that only ran on did), or
+    /// <paramref name="from"/>, the key those rows were left by, when it is back.
     /// Null for any other change.</summary>
     public static int? KeysRows(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, MfdLine? pressed, MfdLine? from)
     {
         if (pressed is not { Kind: "button" } || on is not int i || i < 0 || i >= before.Count || before[i] != pressed
             || Page(before) != Page(now) || now.Any(l => l.Kind == "menuitem" || l.Popup || l.Spoken == pressed.Spoken)
             || FlightPlanRows(now).Count > 0) return null;   // (a plan's rows move by themselves as its revision goes in)
+        // Back where the rows were left, however few there are (CANCEL over an empty list of stored waypoints).
+        if (from != null && now.ToList().IndexOf(from) is >= 0 and var back) return back;
         // A key drawn where the pressed one stood is that key with other words, unless a whole form came with it (NEW WPT's STORE).
         if (FormThatCame(before, now, now.Any(l => l.ClickX == pressed.ClickX && l.ClickY == pressed.ClickY) ? 3 : 2) == null) return null;
         int first = FirstBelowTitle(now) ?? 0;
-        while (first < now.Count && before.Contains(now[first])) first++;
-        return from == null ? first : now.Select((l, n) => (l, n)).Where(p => p.l == from).Select(p => (int?)p.n).FirstOrDefault() ?? first;
+        while (first < now.Count && before.Any(l => A350LinePlace.Same(l, now[first]) && Clock.Replace(l.Spoken, "") == Clock.Replace(now[first].Spoken, ""))) first++;
+        return first;
     }
 
     /// <summary>Where the MFD window moves when the form a key's list opens is drawn a reading after that list went (DEPARTURE, live

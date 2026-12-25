@@ -354,7 +354,7 @@ public sealed class A350NdWindow : Form
             if (sameSide && _answersUntil > Environment.TickCount64)
                 foreach (string message in A350NdPage.NewMessages(before, _lines)) _announcer.Announce(message);
             if (sameSide && A350NdPage.MapLoaded(before, _lines) is { } airport) _announcer.Announce(airport);
-            if (TabOf(_lines) is { } tab && tab != TabOf(before))
+            if ((sameSide || before.Count == 0) && TabOf(_lines) is { } tab && tab != TabOf(before))
             {
                 _announcer.Announce(tab);
                 int at = _lines.ToList().FindIndex(l => l.Spoken == tab);
@@ -848,7 +848,7 @@ public sealed class A350NdWindow : Form
                 _exitLeft = null;
                 for (int waited = 0; waited <= A350BtvArming.EntryShownMs && !Gone; waited += A350BtvArming.ReadEveryMs)
                 {
-                    _exitLeft = (await FindAsync(side, A350BtvArming.IsExitField, 0))?.Spoken;
+                    _exitLeft = (await FindAsync(side, A350BtvArming.IsExitField, 0))?.Spoken ?? _exitLeft;   // (a reading without the box takes nothing back)
                     if (_exitLeft != null && !A350BtvArming.HoldsExit(_exitLeft)) break;
                     await Wait(A350BtvArming.ReadEveryMs);
                 }
@@ -1035,7 +1035,8 @@ public sealed class A350NdWindow : Form
         if (NoMenuCame(mine)) _announcer.Announce(NoMenuThere);
     }
 
-    /// <summary>A typed entry the ND did not take, its box as before (0 for BTV EXIT AT, 2026-12-25): the ND has no line for a refusal.</summary>
+    /// <summary>After a typed entry, a box that still reads as before without holding what was typed (0 for BTV EXIT AT, 2026-12-25): the
+    /// ND has no line for a refusal. "No change" is true too of a name for what the box holds already (CMB, with VCBI in it).</summary>
     private async Task SayNotTakenAsync(MfdLine field, string typed)
     {
         int mine = _actionGeneration;
@@ -1043,12 +1044,12 @@ public sealed class A350NdWindow : Form
         {
             if (IsDisposed || Gone || mine != _actionGeneration) return;
             var now = _lines.FirstOrDefault(l => l.Kind == "field" && l.ClickX == field.ClickX && l.ClickY == field.ClickY);
-            if (now?.Spoken != field.Spoken || field.Spoken.Contains(typed, StringComparison.OrdinalIgnoreCase)) return;
+            if (now?.Spoken != field.Spoken || field.Spoken.Split(new[] { ' ', ',', ':' }).Contains(typed, StringComparer.OrdinalIgnoreCase)) return;
             if (read == 3) break;
             await Wait(600);
             await RefreshAsync(true);
         }
-        _announcer.Announce("Not taken, " + A350MfdWording.Speak("field", field.Spoken));
+        _announcer.Announce("No change, " + A350MfdWording.Speak("field", field.Spoken));
     }
 
     // After a press on the map, the last one of the window: no menu is on it.

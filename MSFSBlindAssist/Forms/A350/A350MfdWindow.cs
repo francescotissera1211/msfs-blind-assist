@@ -373,6 +373,7 @@ public sealed class A350MfdWindow : Form
             var before = _lines;
             // The pilot's own line, named before the list changes under it.
             int? on = _list.SelectedIndex >= 0 && _list.SelectedIndex < _listed.Count ? before.ToList().IndexOf(_listed[_list.SelectedIndex]) : null;
+            if (_linesSide != side) (_rowsLeftBy, _pressed) = (null, null);   // the other MFD's rows are not what a key brought
             (_lines, _listed, var shown) = PageLines(cap, _isDark(side), _linesSide == side ? before : null, _noDisplay(side), _where(side), _crash(),
                 cap == null ? _refused() : null);
             _linesSide = side;
