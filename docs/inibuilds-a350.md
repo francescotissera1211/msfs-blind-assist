@@ -432,6 +432,9 @@ The control map is generated from three behavior files on 2.0.0 (`A350_Interior`
 controls and 449 lamps; against 1.2.8, 53 controls added, 13 removed, 42 changed. What changed in kind:
 
 - the display power keys are momentary, named by unit; the ADR and IR keys are momentary, their state from their lamps;
+- each FIRE button only goes out: its press writes 1 to `INI_FIRE_{ENG_1,ENG_2,APU}_FIRE_PB` and nothing in the cockpit writes 0
+  again. While the APU's is out, START does nothing (live 2026-12-25). Its label reads its light and ", released"
+  (`A350ButtonStates.OverLamps`), as the cockpit shows the button standing out;
 - the ND mode and range knobs are encoders, stepped (above);
 - each baro unit selector is 1 hPa, 0 inHg (its tooltip's words are reversed and overridden); the sides are linked;
 - the speed brake lever is the app's own lever, written with `INI.SPOILERS_SET` key events;
