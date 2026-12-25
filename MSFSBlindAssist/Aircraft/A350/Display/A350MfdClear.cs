@@ -49,6 +49,15 @@ public static class A350MfdClear
     /// <summary>What a clear says when the field kept its value (PERF's V1 takes another and is never empty again, live 2026-12-25).</summary>
     public static string NotCleared(MfdLine field) => $"Not cleared, {Words(field)}";
 
+    /// <summary>What an entry says when its field reads as it did <paramref name="before"/> and holds nothing of what was typed, else null: the
+    /// echo of the typing alone sounded the same for a value the FMS had dropped (ZFWCG 30.1, still "required", live 2026-12-25). "No
+    /// change" is true too of the same value typed in another form. A field gone with its page is no longer this entry's to judge.</summary>
+    public static string? NotTaken(MfdLine before, MfdLine? now, string typed) =>
+        before.Kind == "field" && now != null && Words(now) == Words(before)
+        && !Words(before).EndsWith(": " + typed, StringComparison.OrdinalIgnoreCase)
+        && !Words(before).Split(' ', ':').Contains(typed, StringComparer.OrdinalIgnoreCase)
+            ? $"No change, {Words(before)}" : null;
+
     private static string Words(MfdLine field) => field.Spoken.Split(',')[0];
 
     private static bool IsEmpty(MfdLine field) => Regex.IsMatch(Words(field), @": (?:[A-Z]+ )?(?:none|empty|required)\b");
