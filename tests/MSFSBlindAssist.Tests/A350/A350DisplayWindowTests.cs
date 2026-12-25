@@ -192,6 +192,30 @@ public class A350DisplayWindowTests
         Assert.DoesNotContain(form.Controls.OfType<ComboBox>(), c => c.AccessibleName == "Side");
     }
 
+    // The E/WD's wheels move the ECAM cursor while the pilot stands on the key, not in the list: the line it comes to is said, once.
+    [Fact]
+    public async Task A_wheel_says_the_line_the_cursor_comes_to()
+    {
+        var feed = new Feed();
+        feed.Show(0, "PUMP ENG 1, cyan (to do)", "PUMP ENG 2, cyan (to do)");
+        var said = new List<string>();
+        using var form = new A350EwdWindow(feed.ToFeed(), new Rows(), said.Add) { Pause = (_, _) => Task.CompletedTask };
+        form.StartLive();
+        async Task Press(params string[] lines)
+        {
+            feed.Fresh = Draw("EFIS");
+            feed.Lines[feed.Fresh] = lines;
+            await form.AfterPressAsync();
+        }
+        await Press("PUMP ENG 1, cyan (selected, to do)", "PUMP ENG 2, cyan (to do)");
+        await Press("PUMP ENG 1, cyan (selected, to do)", "PUMP ENG 2, cyan (to do)");   // a key that left the cursor where it was
+        Assert.Equal(new[] { "PUMP ENG 1, cyan (selected, to do)" }, said);
+        await Press("PUMP ENG 1, cyan (to do)", "PUMP ENG 2, cyan (selected, to do)");
+        await Press("PUMP ENG 1, cyan (to do)", "PUMP ENG 2, cyan (to do)");             // the cursor gone: nothing
+        Assert.Equal(2, said.Count);
+        Assert.Equal("PUMP ENG 2, cyan (selected, to do)", said[1]);
+    }
+
     [Fact]
     public async Task A_press_is_read_from_a_fresh_draw_and_the_older_latest_never_replaces_it()
     {

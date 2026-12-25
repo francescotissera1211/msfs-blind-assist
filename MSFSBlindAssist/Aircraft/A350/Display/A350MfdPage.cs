@@ -125,6 +125,11 @@ public static class A350MfdPage
     /// <summary>The screen's elements with their places.</summary>
     private static List<Ui> Placed(MfdScreen screen) => screen.Elements.Select((e, i) => new Ui(e, i)).ToList();
 
+    /// <summary>What SURV's inoperative functions end with, the headings among them (white in health, their values green), and the page's body.</summary>
+    private const string Inop = " inop";
+    private static readonly HashSet<string> SurvHeadings = new(StringComparer.Ordinal) { "WXR", "ELEVN/TILT", "TAWS", "XPDR", "SQWK", "TCAS" };
+    private const float SurvBodyTop = 165, SurvBodyBottom = 900;
+
     /// <summary>Where a leg's own note (LEG RNP, its ditto) starts, right of the airway's column (live 2.0.0).</summary>
     private const float LegNoteX = 235;
 
@@ -183,6 +188,17 @@ public static class A350MfdPage
                 string? above = notes.Where(n => n.Y < c.Y && n.Text.StartsWith("LEG RNP", StringComparison.Ordinal)).MaxBy(n => n.Y)?.Text;
                 cells[cells.IndexOf(c)] = c with { Text = above ?? "LEG RNP as above" };   // its value scrolled off the page
             }
+        }
+        // SURV draws the name of a function that does not work in amber: failed (live 2026-12-25: every surveillance system failed on the tablet,
+        // then system 1's alone) or out of use with its system (ADS-B RPTG with the transponder in standby). "inop", the aircraft's own word
+        // (INOP SYS), after it, for the MFD is said without its colours. A selector's own heading says it on its options.
+        if (cells.Any(c => c.Text == "SURV" && c.Y < 60))
+        {
+            var selectors = screen.Elements.Where(b => b.W > 0 && screen.Elements.Any(i => i.Class == b.Class + "Item")).ToList();
+            for (int k = 0; k < cells.Count; k++)
+                if (cells[k] is { Colour: "amber", Y: > SurvBodyTop and < SurvBodyBottom } c
+                    && !selectors.Any(b => c.X >= b.X && c.X <= b.X + b.W && c.Y >= b.Y - 50 && c.Y < b.Y))
+                    cells[k] = c with { Text = c.Text + Inop, Colour = SurvHeadings.Contains(c.Text) ? "white" : "green" };
         }
         // The green dot speed's label is no text but a drawn green circle (PERF T.O, live): the screen's text made from a shape,
         // a cell before every element (place -1), never hidden by a pop-up.
@@ -396,7 +412,8 @@ public static class A350MfdPage
                 string name = header.Count == 0 ? value : $"{string.Join(" ", header.Select(c => c.Text))}: {value}";
                 // A box's options read together, in order (top before left would interleave the boxes).
                 float top = box?.Y ?? y0, left = (box == null ? x0 : box.X) + (y0 - top) / 1000f;
-                lines.Add((top, left, new MfdLine("option", inside.All(c => c.Colour == "grey") ? name : $"{name}, selected, {colour}", cx, cy)));
+                string state = header.Any(c => c.Colour == "amber") ? "," + Inop : "";
+                lines.Add((top, left, new MfdLine("option", (inside.All(c => c.Colour == "grey") ? name : $"{name}, selected, {colour}") + state, cx, cy)));
                 continue;
             }
             if (e.Class == "UIRectangleCheckbox")
@@ -587,8 +604,15 @@ public static class A350MfdPage
                         && c.X >= menuRow.Min(o => o.X) - 40 && c.X <= menuRow.Max(o => o.X + o.W))
                     .OrderByDescending(c => c.Y).FirstOrDefault() is { } menuHeading)
                 menuLabel = menuHeading.Text.TrimEnd(':') + ": ";
+            // SURV STATUS & SWITCHING's SYS 1 and SYS 2, twice on the page: each with the functions written between its pair of boxes, and
+            // "selected" while its frame is green.
+            string systemOf = e.Class != "SurvStatusBox" ? "" : string.Join(" and ", cells.Where(c => !inControls.Contains(c) && c.Colour == "white"
+                    && c.Y > y0 && c.Y < y0 + e.H && elements.Any(o => o.Class == e.Class && Math.Abs(o.Y - e.Y) <= 2 && o.X + o.W < c.X)
+                    && elements.Any(o => o.Class == e.Class && Math.Abs(o.Y - e.Y) <= 2 && o.X > c.X))
+                .OrderBy(c => c.Y).Select(c => c.Text.Replace(Inop, ""))) + " ";
             var (kind, spoken) = e.Class switch
             {
+                "SurvStatusBox" => ("button", $"{systemOf}{value} button" + (e.State.HasFlag(MfdElementState.Selected) ? ", selected" : "")),
                 "MainHeaderDropdownMenu" => ("menu", $"{menuLabel}{value} menu, {colour}"),
                 // PERF draws the current flight phase's tab green: "active" after it (the owner, 2026-12-20, check 34), PERF's alone.
                 "WidgetSwitcherTab" => ("tab", (OnTab() ? $"{value} tab, selected" : $"{value} tab") + (perfPage && colour == "green" ? ", active" : "")),

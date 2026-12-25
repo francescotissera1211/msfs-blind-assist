@@ -736,7 +736,7 @@ public class A350MfdPageTests
         Assert.Single(lines, l => l == "CANCEL button");
         Assert.Single(lines, l => l == "CONFIRM * button");
         Assert.DoesNotContain(lines, l => l.Contains("ADS-B TRAFFIC") || l.Contains("DEFAULT SETTINGS CONFIRM") || l.StartsWith("DEFAULT SETTINGS", StringComparison.Ordinal));
-        Assert.Contains("ADS-B RPTG: ON, selected, white", lines);   // the transponder's, outside it
+        Assert.Contains("ADS-B RPTG: ON, selected, white, inop", lines);   // the transponder's, outside it, its name amber
         Assert.Contains("TA/RA check box, checked, unavailable", lines);
         Assert.Contains("SQWK: 2000, cyan", lines);
     }

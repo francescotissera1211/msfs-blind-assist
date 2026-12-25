@@ -240,7 +240,8 @@ public static class A350SdPage
             var lefts = new List<IReadOnlyList<DrawnCell>>();
             var rights = new List<IReadOnlyList<DrawnCell>>();
             int k = r + 1;
-            for (; k < rows.Count && !Heading(rows[k]) && Aligned(rows[k]); k++)
+            // The prompt's x (375) is within a column's reach (395): it closed the APPR & LDG list as one more system (OTHH, 2026-12-25).
+            for (; k < rows.Count && !Heading(rows[k]) && !rows[k].Any(c => c.Text == NextStatusPagePrompt) && Aligned(rows[k]); k++)
             {
                 lefts.Add(Under(left.Text, rows[k].Where(c => c.X < split)));
                 rights.Add(Under(right.Text, rows[k].Where(c => c.X >= split)));
@@ -614,6 +615,14 @@ public static class A350SdPage
             .Concat(rows.SelectMany((y, row) => new[] { 82f, 179f, 357f, 454f }
                 .Select((x, i) => new SdValue($"Tire {row * 4 + i + 1} pressure", x, y, "PSI", Reach: 4)))).ToArray();
 
+    /// <summary>An amber XX by each gear's doors, drawn for them while the gear's own control system gives no positions (the aircraft's own
+    /// page's places, never recorded; the two at the left right-aligned at 309 and 162).</summary>
+    private static SdValue[] GearDoors => new[]
+    {
+        new SdValue("Nose gear left door", 225, 428, Expect: "XX"), new SdValue("Nose gear right door", 281, 428, Width: 28, Expect: "XX"),
+        new SdValue("Left main gear door", 134, 532, Width: 28, Expect: "XX"), new SdValue("Right main gear door", 379, 532, Expect: "XX"),
+    };
+
     /// <summary>WHEEL as the A350-1000 draws it (v2_sd_wheel_1000_*, the owner's aircraft at KDEN on 2026-12-20 and the same page
     /// at pressure): three rows of four brakes 110 px apart, each brake's number white under its temperature, with
     /// MORE each tire's pressure 50 px under it; the nose wheels, the PSI between the bogies and the gauges where the A350-900 has them
@@ -622,8 +631,8 @@ public static class A350SdPage
     private static readonly SdTable Wheel1000 = new(
         new[]
         {
-            Brakes(637, 1).Concat(Brakes(747, 5)).Concat(Brakes(858, 9)).ToArray(),
-            Brakes(637, 1).Concat(Brakes(747, 5)).Concat(Brakes(858, 9)).Concat(Tires(687, 797, 908)).ToArray(),
+            Brakes(637, 1).Concat(Brakes(747, 5)).Concat(Brakes(858, 9)).Concat(GearDoors).ToArray(),
+            Brakes(637, 1).Concat(Brakes(747, 5)).Concat(Brakes(858, 9)).Concat(Tires(687, 797, 908)).Concat(GearDoors).ToArray(),
         },
         Labels(("1", 58, 659), ("2", 208, 659), ("3", 333, 659), ("4", 483, 659), ("5", 58, 770), ("6", 208, 770), ("7", 333, 770),
             ("8", 483, 770), ("9", 58, 880), ("10", 208, 880), ("11", 333, 880), ("12", 483, 880)),
@@ -662,6 +671,9 @@ public static class A350SdPage
             Name("Engine 1", 84, 478), Name("Engine 2", 593, 478),
             new SdValue("Engine 1 yellow pump", 183, 458, Caption: "LO"), new SdValue("Engine 2 yellow pump", 689, 458, Caption: "LO"),
             new SdValue("Engine 1 green pump", 87, 627, Caption: "LO"), new SdValue("Engine 2 green pump", 594, 627, Caption: "LO"),
+            // An amber XX in a fire valve's ring (engine 2's yellow one in v2_sd_hyd_switched): the valve's state not known to the aircraft.
+            new SdValue("Engine 1 yellow fire valve", 199, 520, Expect: "XX"), new SdValue("Engine 2 yellow fire valve", 705, 520, Expect: "XX"),
+            new SdValue("Engine 1 green fire valve", 103, 688, Expect: "XX"), new SdValue("Engine 2 green fire valve", 610, 688, Expect: "XX"),
         }),
         // ELEC DC: each battery's and TR's name drawn over its values (read as drawn, as 1.2.8 read it), a voltage under it and a current
         // under that. A battery switched off draws "OFF" at its name's x between the two rows (measured for BAT 1; the others at theirs).
@@ -670,11 +682,13 @@ public static class A350SdPage
         {
             new[] { new SdValue("BAT 2", 700, 391, IsName: true, Expect: "BAT 2") },
             Row(424, null, ("BAT 1 voltage", 129), ("BAT EMER 1 voltage", 303), ("BAT EMER 2 voltage", 535), ("BAT 2 voltage", 708)),
+            // The static inverter's name, drawn in two lines while it runs on the batteries (v2_sd_eldc_batteries).
+            new[] { new SdValue("STAT INV", 336, 502, IsName: true, Expect: "STAT") },
             Row(438, null, ("BAT 1", 121), ("BAT EMER 1", 295), ("BAT EMER 2", 527), ("BAT 2", 700)),
             Row(457, null, ("BAT 1 current", 129), ("BAT EMER 1 current", 303), ("BAT EMER 2 current", 535), ("BAT 2 current", 708)),
             Row(810, null, ("TR 1 voltage", 120), ("TR EMER 1 voltage", 303), ("TR EMER 2 voltage", 535), ("TR 2 voltage", 718)),
             Row(843, null, ("TR 1 current", 120), ("TR EMER 1 current", 303), ("TR EMER 2 current", 535), ("TR 2 current", 718)),
-        }.SelectMany(r => r).ToArray()),
+        }.SelectMany(r => r).ToArray(), Labels(("INV", 336, 522))),
         // ELEC AC: each bus's two bars either side of its name (Bus: named by the bus as drawn and the bar's figure, the name folded);
         // each generator's load and voltage under its GEN; the APU generator's load, voltage and frequency in the middle. A generator
         // switched off draws "OFF" between its rows (measured for GEN 1A, 24 px right of its GEN; the others at theirs).
@@ -704,13 +718,13 @@ public static class A350SdPage
             new SdValue("Engine 1 bleed pressure", 203, 678, "PSI"), new SdValue("Engine 2 bleed pressure", 612, 678, "PSI"),
             new SdValue("Engine 1 bleed temperature", 203, 717, "°C"), new SdValue("Engine 2 bleed temperature", 612, 717, "°C"),
             Name("Engine 1", 173, 828), Name("Engine 2", 582, 828),
-        }, Labels(("PACK", 377, 407), ("CTL", 507, 430))),
+        }, Labels(("PACK", 377, 407), ("CTL", 507, 430), ("RAM", 734, 472), ("AIR", 734, 496))),
         // COND: the cabin as one range ("20 TO 20") or, with both hot air valves shut (the switched capture; the packs off at the stand,
         // _cond_stand), as seven zones each with its own temperature, numbered from the front (the nose is left); one valve open still
         // draws the range (_eng1_only, _eng2_only). The forward hold's value is right of its CRG, the bulk's under BULK; the aft hold's
         // CRG has none.
         [6] = new SdTable(new[] { CondValues(new SdValue("Cabin temperature", 380, 445, "°C", 120)), CondValues(CabinZones()) },
-            Labels(("CKPT", 87, 420), ("AVNCS", 48, 520), ("CRG", 180, 536), ("BULK", 645, 536), ("PACK", 366, 914)),
+            Labels(("CKPT", 87, 420), ("AVNCS", 48, 520), ("CRG", 180, 536), ("BULK", 645, 536), ("PACK", 366, 914), ("RAM AIR", 560, 915)),
             Array.Empty<A350Rect>()),
         // CAB PRESS: three gauges, their values under them and their scale numerals white around them; the modes over CAB ALT and CAB V/S.
         [7] = Table(new[]
@@ -753,7 +767,8 @@ public static class A350SdPage
         // The computers' numbers, the actuators' letters and their groups' labels (PRIM, SEC, SLATS, FLAPS, INNER, OUTER) are said by
         // the page's symbols (A350SdSymbols, rule A350-38) and left out here; a group not read keeps its texts, read as drawn. (Until
         // 2026-12-19 slat system 1's number, top right, was named "Slats" here as if it were the slats' position.)
-        [10] = Table(new[] { new SdValue("Rudder trim", 518, 354), new SdValue("Pitch trim", 479, 606, Width: 9) },
+        [10] = Table(new[] { new SdValue("Rudder trim", 518, 354), new SdValue("Pitch trim", 479, 606, Width: 9),
+            new SdValue("Pitch trim", 420, 606, IsName: false, Expect: "XX") },
             Labels(("RUDDER", 324, 345), ("TRIM", 337, 363), ("d", 518, 354), ("PITCH", 428, 540), ("TRIM", 435, 562), ("d", 476, 606))),
         // DOOR: the doors and slides, the other doors' X with their names drawn beside them (amber with no door data); the oxygen and
         // rain repellent column right of the aircraft, read after it.
@@ -779,7 +794,11 @@ public static class A350SdPage
         // Its second layout, read only under the tires' PSI (WheelLayout): with MORE each tire's pressure, the nose wheels' under the
         // nose gear and each main wheel's 50 px under its brake's temperature (v2_sd_wheel_more, _engines_more). The supplies' letters
         // and the pairs of brakes' accumulator names are said by the page's symbols (A350SdSymbols, rule A350-38).
-        [12] = new SdTable(new[] { Brakes(666, 1).Concat(Brakes(809, 5)).ToArray(), Brakes(666, 1).Concat(Brakes(809, 5)).Concat(Tires(716, 859)).ToArray() },
+        [12] = new SdTable(new[]
+            {
+                Brakes(666, 1).Concat(Brakes(809, 5)).Concat(GearDoors).ToArray(),
+                Brakes(666, 1).Concat(Brakes(809, 5)).Concat(Tires(716, 859)).Concat(GearDoors).ToArray(),
+            },
             Labels(("1", 58, 689), ("2", 208, 689), ("3", 333, 689), ("4", 483, 689), ("5", 58, 832), ("6", 208, 832), ("7", 333, 832),
                 ("8", 483, 832)),
             new[] { new A350Rect(500, 340, 760, 870) }),
@@ -821,6 +840,9 @@ public static class A350SdPage
         // An amber "H" (hot air 1 off, the switched capture) over the cockpit's value and over the forward hold's, read with the name
         // of the temperature under it, the letter as drawn.
         new SdValue("Cockpit", 113, 393), new SdValue("Forward cargo", 290, 520),
+        // SMOKE in red under the place it is in, the avionics bay's two sides each by its letter (v2_sd_cond_smoke_avionics, _smoke_cargo).
+        new SdValue("Avionics bay", 61, 596), new SdValue("Forward cargo", 240, 596), new SdValue("Aft and bulk cargo", 606, 596),
+        new SdValue("Avionics bay left", 69, 572, IsName: true, Expect: "L"), new SdValue("Avionics bay right", 97, 572, IsName: true, Expect: "R"),
     }.Concat(cabin).ToArray();
 
     /// <summary>COND's seven cabin zones, front to aft (hot air 1 off, the switched capture; the numbering is the coordinator's ruling,

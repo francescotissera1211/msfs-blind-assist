@@ -934,6 +934,8 @@ public sealed class A350NdWindow : Form
         await RefreshAsync(true);
     }
 
+    internal const string NoAirportMapHere = "Blank: the airport map is not drawn on this screen. The map is, from 10 NM.";
+
     private static string? TabOf(IReadOnlyList<MfdLine> lines) =>
         lines.FirstOrDefault(l => l.Kind == "tab" && l.Spoken.EndsWith(", selected", StringComparison.Ordinal))?.Spoken;
 
@@ -954,6 +956,9 @@ public sealed class A350NdWindow : Form
         if (cap == null)
             return (Array.Empty<MfdLine>(), A350DisplayRows.Headed(crash, new[] { said ?? refused ?? Aircraft.IniBuildsA350Definition.NotAvailableYet }));
         var lines = A350NdPage.WithClose(A350NdPage.Read(cap, mode, range, trackSelected, beams));
+        if (lines.All(l => l.Spoken == A350NdPage.AircraftSymbol)) lines = Array.Empty<MfdLine>();   // where a click would land, on a screen that draws nothing
+        // Away from home the aircraft draws no airport map: at a zoom range the ND's half stays black (captain's outer screen, OTHH 2026-12-25).
+        if (said != null && lines.Count == 0) lines = new[] { new MfdLine("text", NoAirportMapHere, -1, -1) };
         if (said != null) lines = new[] { new MfdLine("text", said, -1, -1) }.Concat(lines).ToList();
         return A350DisplayRows.Headed(crash, lines, lines.Count == 0 ? new[] { "The ND shows nothing." } : lines.Select(l => l.Spoken).ToList());
     }
