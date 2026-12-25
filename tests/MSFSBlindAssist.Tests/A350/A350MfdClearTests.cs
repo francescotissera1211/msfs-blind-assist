@@ -19,6 +19,18 @@ public class A350MfdClearTests
     public void A_note_longer_than_the_notepad_is_said_as_it_is_kept(string field, string typed, string said) =>
         Assert.Equal(said, A350MfdClear.EntrySaid(new MfdLine("field", field, 100, 100), typed));
 
+    // ZFWCG 30.1 went out and was said, and the box stayed "required" (live 2026-12-25).
+    [Theory]
+    [InlineData("ZFWCG: required %", "ZFWCG: required %", "30.1", "No change, ZFWCG: required %")]
+    [InlineData("ZFWCG: required %", "ZFWCG: 30.1 %", "30.1", null)]
+    [InlineData("TAXI: 0.6 T", "TAXI: 0.6 T", "0.6", null)]             // the same value again: it holds it
+    [InlineData("TAXI: 10 T", "TAXI: 10 T", "1", "No change, TAXI: 10 T")]
+    [InlineData("VOR 1 IDENT: min", "VOR 1 IDENT: min", "MIN", null)]
+    [InlineData("TAXI: 0.6 T", null, "0.7", null)]                      // gone with its page
+    public void An_entry_its_field_did_not_take_is_said(string before, string? now, string typed, string? said) =>
+        Assert.Equal(said, A350MfdClear.NotTaken(new MfdLine("field", before, 100, 100),
+            now == null ? null : new MfdLine("field", now, 100, 100), typed));
+
     public static TheoryData<string, bool, MfdLine?, bool, MfdClearAction, string?> Table => new()
     {
         // Backspace: the box's text first, whatever else.
