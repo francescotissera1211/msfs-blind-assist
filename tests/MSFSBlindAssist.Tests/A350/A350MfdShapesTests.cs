@@ -275,7 +275,8 @@ public class A350MfdShapesTests
     public void ToScreen_adds_no_bar_while_the_notepad_is_closed()
     {
         Assert.Empty(OfClass(Screen("v2_mfd_insert_next_wpt"), A350MfdShapes.NotepadBar));
-        Assert.All(A350MfdFixtures.All().Where(f => f != "v2_mfd_dark"), f => Assert.Empty(OfClass(Screen(f), A350MfdShapes.NotepadBar)));
+        Assert.All(A350MfdFixtures.All().Where(f => f != "v2_mfd_dark" && !f.StartsWith("v2_mfd_notepad_", StringComparison.Ordinal)),
+            f => Assert.Empty(OfClass(Screen(f), A350MfdShapes.NotepadBar)));
     }
 
     // Row 8: a black text drawn on a filled box carries the box's color as its Background, its own color staying black: TMPY on

@@ -775,11 +775,13 @@ public static class A350MfdPage
                     && Math.Abs(c.X - counter.X) <= CounterLabelOverPixels).OrderByDescending(c => c.Y).FirstOrDefault();
 
         var ordered = InRows(lines);
+        // (The notepad's saved notes are its box's, whatever key the top of their list comes to. They stand flush with it, as wide: five of
+        // them at most, but as high up as if all were drawn, so eleven notes left 227 px between the list and the box, live 2026-12-25.)
+        var notesBox = notepadBox != null && menuItems.Count > 0 && menuItems.Max(m => m.Y + m.H) <= notepadBox.Y + TouchPx
+            && menuItems.All(m => Math.Abs(m.X - notepadBox.X) <= 2 && Math.Abs(m.W - notepadBox.W) <= TouchPx) ? notepadBox : null;
         if (menuItems.Count > 0)
             ordered = WithMenuAfterItsButton(ordered, menuItems,
-                // (The notepad's saved notes hang from its box, whatever key the top of their list comes to.)
-                notepadBox != null && Math.Abs(menuItems.Max(m => m.Y + m.H) - notepadBox.Y) <= TouchPx ? new[] { notepadBox }
-                    : elements.Where(e => !hidden.Contains(e) && !Containers.Contains(e.Class)));
+                elements.Where(e => !hidden.Contains(e) && !Containers.Contains(e.Class)), notesBox);
         if (revisionItems.Count > 0)
             ordered = WithRevisionMenuAfterTitle(ordered, revisionItems);
         if (revisionPopup != null)
@@ -1080,7 +1082,7 @@ public static class A350MfdPage
     public const string NotepadNoBox = "Notepad open, no box on this page";
 
     /// <summary>What the open notepad's box reads as before what is in it ("Notepad: empty", "Notepad: GATE A6, cyan").</summary>
-    private const string NotepadLabel = "Notepad: ";
+    internal const string NotepadLabel = "Notepad: ";
 
     /// <summary>Whether a read page shows the notepad open (KCCU NOTEPAD): its box's line, or on a page with no box
     /// <see cref="NotepadNoBox"/>; null for no lines (a dark screen, no draw), which say nothing of it. What the MFD window says
@@ -1406,7 +1408,8 @@ public static class A350MfdPage
     /// <summary>An open drop-down's items read right after the control it hangs from, which says the menu is open; a
     /// sighted pilot sees the list hanging off it. That control is the one whose edge the list touches (a field's list
     /// too, and a list opening upward); a list touching none keeps its place and names no owner.</summary>
-    private static List<MfdLine> WithMenuAfterItsButton(List<MfdLine> lines, List<Ui> items, IEnumerable<Ui> controls)
+    /// <param name="known">The control the list is known to be of, when it need not touch it.</param>
+    private static List<MfdLine> WithMenuAfterItsButton(List<MfdLine> lines, List<Ui> items, IEnumerable<Ui> controls, Ui? known = null)
     {
         float x0 = items.Min(e => e.X), x1 = items.Max(e => e.X + e.W);
         float top = items.Min(e => e.Y), bottom = items.Max(e => e.Y + e.H);
@@ -1419,7 +1422,8 @@ public static class A350MfdPage
         bool Across(Ui e) => e.X < x1 && e.X + e.W > x0;
         // The control it hangs under first, then one it opens up from: a list under its key may reach down to the next key's top (D-ATIS's
         // UPDATE OR PRINT list to the >>> key, which took "menu open": plan 22, 2026-11-02).
-        var owner = others.Where(e => Across(e) && Math.Abs(e.Y + e.H - top) <= TouchPx).Select(LineOf).FirstOrDefault(l => l != null)
+        var owner = known != null ? LineOf(known)
+            : others.Where(e => Across(e) && Math.Abs(e.Y + e.H - top) <= TouchPx).Select(LineOf).FirstOrDefault(l => l != null)
             ?? others.Where(e => Across(e) && Math.Abs(e.Y - bottom) <= TouchPx).Select(LineOf).FirstOrDefault(l => l != null)
             // else the control beside it, its top level with the list's: ATC COM REQUEST's lists hang left of their keys (plan 09,
             // 2026-11-03: VERTICAL's at x 384-586, the key from 590), and read interleaved with the other keys without an owner

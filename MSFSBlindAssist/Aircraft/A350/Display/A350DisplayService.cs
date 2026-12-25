@@ -484,10 +484,10 @@ public sealed class A350DisplayService : IDisposable
     }
 
     /// <summary>One draw as the service takes it, the one place the component's draws come in: a good one that holds a piece of the
-    /// aircraft's memory for a text is torn too, whatever it says of itself [A350-58].</summary>
+    /// aircraft's memory for a text is torn too, whatever it says of itself, and shapes off their place are put back [A350-58].</summary>
     private static A350DrawCapture Draw(IA350DisplayEngine engine, string gauge, int index)
     {
-        var cap = engine.Draw(gauge, index);
+        var cap = A350ShapesPlace.Corrected(engine.Draw(gauge, index));
         return A350TornText.In(cap) ? cap with { Torn = true } : cap;
     }
 

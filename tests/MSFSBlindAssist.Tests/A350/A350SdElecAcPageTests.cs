@@ -146,14 +146,18 @@ public class A350SdElecAcPageTests
         Assert.Empty(unread.Seen);
     }
 
-    // v2_sd_elac_eng1_only records the page's shapes 840 px right of their place (its texts are where every other capture has them): no
-    // symbol stands at a place of the table, so it says none, never a wrong one; its texts read as usual.
+    // v2_sd_elac_eng1_only's shapes were recorded 841 px right of their place: put back (A350ShapesPlace, [A350-58]), its symbols read as in
+    // every other capture.
     [Fact]
-    public void A_capture_whose_shapes_are_misplaced_says_no_symbol()
+    public void A_capture_whose_shapes_were_moved_reads_its_symbols()
     {
         var p = Ac("elac_eng1_only");
-        Assert.DoesNotContain(p, l => l.Contains(" indicator: ", StringComparison.Ordinal) || l.Contains("supplying", StringComparison.Ordinal)
-            || l.StartsWith("TR 2 feed", StringComparison.Ordinal));
+        foreach (var line in new[]
+        {
+            "GEN 1A: supplying, green", "GEN 1B: supplying, green", "GEN 2B: not supplying, white", "GEN 2A: not supplying, white",
+            "EXT 2: not supplying, white", "AC 2 B bus indicator: green", "AC 2 A bus indicator: green",
+        })
+            Assert.Contains(line, p);
         Assert.Contains("GEN 1A, white", p);
         Assert.Contains("Generator 1A load: 61 %, green", p);
         Assert.Contains("GEN, white; 2B, amber", p);

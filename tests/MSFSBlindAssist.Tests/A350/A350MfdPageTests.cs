@@ -221,35 +221,33 @@ public class A350MfdPageTests
         Assert.True(othh < lines.LastIndexOf("UPDATE OR PRINT button") && lines.LastIndexOf(">>> button") < oedf, string.Join(" | ", lines));
     }
 
-    // The notepad, live 2026-10-30 (KCCU NOTEPAD, Alt+N in the window): open, a light bar named NOTE PAD is painted across the
-    // scratchpad's row, over CLEAR INFO and the FMS message, with its own box, a key for the saved notes and a key that closes it.
-    [Fact(Skip = NeedsCapture + "the notepad open on an FMS page, HELLO WORLD typed in it")]
+    // The notepad (KCCU NOTEPAD, Alt+N in the window; live 2026-10-30, recorded on 2.0.0 on 2026-12-25): open, a light bar named NOTE PAD
+    // is painted across the scratchpad's row, over CLEAR INFO and the FMS message, with its own box, a key for the saved notes and a key
+    // that closes it.
+    [Fact]
     public void An_open_notepad_reads_as_its_field_and_its_keys_and_hides_what_it_covers()
     {
         var lines = PageLines("v2_mfd_notepad_open");
         var spoken = lines.Select(l => l.Spoken).ToList();
-        var note = lines.Single(l => l.Spoken == "Notepad: HELLO WORLD, cyan");
+        var note = lines.Single(l => l.Spoken.StartsWith("Notepad: GATE B2", StringComparison.Ordinal));
         Assert.Equal("field", note.Kind);
-        Assert.Equal(414, note.ClickX);
-        Assert.Equal(979.5f, note.ClickY);
-        Assert.Equal(712, lines.Single(l => l.Spoken == "Saved notes button").ClickX);
-        Assert.Equal(759, lines.Single(l => l.Spoken == "Close notepad button").ClickX);
+        AssertNear(414, note.ClickX, 10);
+        AssertNear(979.5f, note.ClickY, 1);
+        Assert.Equal(new[] { "Saved notes button", "Close notepad button" }, spoken.TakeLast(2));
         Assert.DoesNotContain(spoken, l => l.Contains("CLEAR", StringComparison.Ordinal) || l.Contains("NOTE", StringComparison.Ordinal)
             || l.StartsWith("Scratchpad", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, l => l.Kind == "scratchpad");
     }
 
-    [Fact(Skip = NeedsCapture + "the notepad open with its saved notes list open (two notes saved)")]
+    [Fact]
     public void The_saved_notes_read_after_the_notepad_oldest_first_each_one_a_key()
     {
         var lines = PageLines("v2_mfd_notepad_list");
         var spoken = lines.Select(l => l.Spoken).ToList();
-        int note = spoken.IndexOf("Notepad: HELLO WORLD, cyan, menu open");
+        int note = spoken.FindIndex(l => l.StartsWith("Notepad: QNH 1021", StringComparison.Ordinal) && l.EndsWith(", menu open", StringComparison.Ordinal));
         Assert.True(note >= 0, string.Join(" | ", spoken));
-        Assert.Equal("GATE A6 button", spoken[note + 1]);
-        Assert.Equal("HELLO WORLD button", spoken[note + 2]);
-        Assert.Equal("menuitem", lines[note + 2].Kind);
-        Assert.Equal(931, lines[note + 2].ClickY);
+        Assert.Equal(new[] { "STAND B1QNH 1021 button", "CLR button", "GATE button", "QNH 1021 button" }, spoken.Skip(note + 1).Take(4));
+        Assert.All(lines.Skip(note + 1).Take(4), l => Assert.Equal("menuitem", l.Kind));
     }
 
     [Fact(Skip = NeedsCapture + "the notepad open with a long note being typed")]
@@ -351,17 +349,18 @@ public class A350MfdPageTests
         Assert.DoesNotContain(spoken, l => l.StartsWith("Field", StringComparison.Ordinal));
     }
 
-    // On the F-PLN the list reaches over the destination and INIT keys, whose rectangles hold the start of its rows: an item's text is
-    // the item's, and the keys keep their names (live 2026-10-30: "GATE A6 OMDB HELLO WORLD button" pressed the destination).
-    [Fact(Skip = NeedsCapture + "ACTIVE/F-PLN with the notepad's saved notes list open over the destination bar")]
-    public void A_list_over_a_key_keeps_its_own_text()
+    // On the F-PLN the list lies over the plan's rows, and with eleven notes well above its box: the aircraft draws five of them, as high up
+    // as if it drew all (live 2026-12-25). They read together after the box, the keys and rows beside them as they were.
+    [Fact]
+    public void A_long_list_of_notes_over_the_flight_plan_reads_together_after_its_box()
     {
-        var lines = PageLines("v2_mfd_notepad_list_fpln");
-        var spoken = lines.Select(l => l.Spoken).ToList();
+        var spoken = Spoken("v2_mfd_notepad_list_fpln");
+        int note = spoken.FindIndex(l => l.StartsWith("Notepad: FL 220", StringComparison.Ordinal) && l.EndsWith(", menu open", StringComparison.Ordinal));
+        Assert.True(note >= 0, string.Join(" | ", spoken));
+        Assert.Equal(new[] { "STAND B1QNH 1021 button", "CLR button", "GATE button", "QNH 1021 button", "GATE A6 button", "Saved notes button",
+            "Close notepad button" }, spoken.Skip(note + 1));
         Assert.Contains("INIT button", spoken);
-        var items = lines.Where(l => l.Kind == "menuitem" && l.ClickX == 416).Select(l => l.Spoken).ToList();
-        Assert.Equal(new[] { "GATE A6 button", "HELLO WORLD button", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123- button", "STAND 6 PUSH 1440 button" }, items);
-        Assert.Equal(823, lines.Single(l => l.Spoken == "GATE A6 button").ClickY);
+        Assert.Contains("F-PLN INFO button", spoken);
     }
 
     // ATC COM's pages have no scratchpad box: the open notepad's bar and empty box still cover CLEAR INFO and the message (live 2026-10-30).
@@ -440,7 +439,8 @@ public class A350MfdPageTests
     [Fact]
     public void No_page_with_the_notepad_closed_reads_as_open()
     {
-        Assert.All(A350MfdFixtures.All().Where(f => f != "v2_mfd_dark"), f => Assert.Equal(false, A350MfdPage.NotepadOpen(A350MfdFixtures.Lines(f))));
+        Assert.All(A350MfdFixtures.All().Where(f => f != "v2_mfd_dark" && !f.StartsWith("v2_mfd_notepad_", StringComparison.Ordinal)),
+            f => Assert.Equal(false, A350MfdPage.NotepadOpen(A350MfdFixtures.Lines(f))));
     }
 
     [Fact]
