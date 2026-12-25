@@ -286,7 +286,7 @@ public partial class IniBuildsA350Definition
         // The EFIS legends with each key's state as its panel row reads it from its variables: the FCU draws them alike lit or not.
         FcuDisplayKey => A350GroundDisplays.ReadFcu(capture, key => TryDescribeControlState("A350_" + key, out var state) ? state : null),
         // The selected mark as the ND window reads it: "Selected track" while the FCU is in TRK/FPA (TrackSelected, the one source).
-        NdCaptainKey or NdFirstOfficerKey => A350NdPage.Panel(capture, TrackSelected(_sim)),
+        NdCaptainKey or NdFirstOfficerKey => A350NdPage.Panel(capture, TrackSelected(_sim), NdBeams(_sim)),
         _ => d.Read(capture),
     };
 
@@ -296,6 +296,9 @@ public partial class IniBuildsA350Definition
     /// the definition caches it: the one source for every reading of the ND's selected mark (its window, its Displays panels, its
     /// hotkey), so the same mark never reads two ways. Unread, or with no sim, it is HDG/VS: "Selected heading".</summary>
     internal bool TrackSelected(SimConnectManager? sim) => sim is not null && CachedInput(sim, TrackFpaState) is >= 0.5;
+
+    /// <summary>Where the ND's bars and bearing pointers stand now, for every reading of the ND; null with no sim.</summary>
+    internal A350NdBeams? NdBeams(SimConnectManager? sim) => sim is null ? null : A350NdBeams.From(key => Cached(sim, key));
 
     /// <summary>A display as its status display reads it: its name, then the aircraft's crash window's sentence while it shows
     /// (<see cref="CrashSentence"/>), then for a screen where it is when that is not its home ("On the

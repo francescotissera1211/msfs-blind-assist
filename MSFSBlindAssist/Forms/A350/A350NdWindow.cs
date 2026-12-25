@@ -37,6 +37,7 @@ public sealed class A350NdWindow : Form
     private readonly Func<int, string?>? _said;
     private readonly Func<string?>? _crash, _refused;
     private readonly Func<bool>? _trackSelected, _aircraftGone;
+    private readonly Func<A350NdBeams?>? _beams;
     private readonly DisplayListBox _list;
     private readonly TextBox _scratchpad, _btvStatus;
     private readonly ComboBox _side, _mode, _range, _exits, _runways;
@@ -81,14 +82,16 @@ public sealed class A350NdWindow : Form
     /// <param name="aircraftRunways">The runways of the flight plan's arrival airport as the aircraft itself has them, read
     /// afresh, or null when it holds none: the Landing runway box's list (<see cref="FillRunwaysAsync"/>).</param>
     /// <param name="aircraftGone">Whether another aircraft has taken this one's place: a run of the window's then presses nothing more.</param>
+    /// <param name="beams">Where the ND's bars and bearing pointers stand (<see cref="A350NdBeams"/>), asked at each read.</param>
     public A350NdWindow(Func<int, A350DrawCapture?> latest, Func<int, Task<A350DrawCapture?>> drawNow, Func<int, bool> isDark,
         A350NdInput input, ScreenReaderAnnouncer announcer, Action<int, bool, double> setKnob, Func<int, bool, double?> knob,
         Action? pressAutobrake = null, IA350WindowRows? rows = null, Func<Task<A350LandingExits?>>? aircraftExits = null,
         Func<int, A350DrawCapture?>? pfdLatest = null, Func<int, Task<A350DrawCapture?>>? pfdNow = null, Func<int, string?>? said = null,
         Func<string?>? crash = null, Func<string?>? refused = null, Func<bool>? trackSelected = null,
-        Func<Task<A350ArrivalRunways?>>? aircraftRunways = null, Func<bool>? aircraftGone = null)
+        Func<Task<A350ArrivalRunways?>>? aircraftRunways = null, Func<bool>? aircraftGone = null, Func<A350NdBeams?>? beams = null)
     {
         _aircraftGone = aircraftGone;
+        _beams = beams;
         _aircraftRunways = aircraftRunways;
         _trackSelected = trackSelected;
         _crash = crash;
@@ -339,7 +342,7 @@ public sealed class A350NdWindow : Form
             bool sameSide = _linesSide == side;   // what the other side's ND holds is no news on this one
             int on = _list.SelectedIndex;   // the pilot's own line, before the list changes under it
             (_lines, var shown) = PageLines(cap, _isDark(side), (int?)_knob(side, true), (int?)_knob(side, false), _said?.Invoke(side),
-                _crash?.Invoke(), cap == null ? _refused?.Invoke() : null, _trackSelected?.Invoke() == true);
+                _crash?.Invoke(), cap == null ? _refused?.Invoke() : null, _trackSelected?.Invoke() == true, _beams?.Invoke());
             _linesSide = side;
             _list.SetLines(shown);
             if (cap != null && BtvStatus(cap, _pfdLatest?.Invoke(side)) is var status && _btvStatus.Text != status) _btvStatus.Text = status;
@@ -470,7 +473,7 @@ public sealed class A350NdWindow : Form
         if (cap is not { Ok: true }) cap = freshOnly ? null : _latest(side);
         // With the FCU's TRK/FPA as the list reads it (RefreshAsync), so the window's two reads of one draw give the same lines.
         return (cap, cap == null ? Array.Empty<MfdLine>()
-            : A350NdPage.Read(cap, KnobNow(side, true), KnobNow(side, false), _trackSelected?.Invoke() == true));
+            : A350NdPage.Read(cap, KnobNow(side, true), KnobNow(side, false), _trackSelected?.Invoke() == true, _beams?.Invoke()));
     }
 
     /// <summary>How long a look that does not wait still tries when its draws fail: a failed draw says nothing of what the ND shows.</summary>
@@ -939,16 +942,18 @@ public sealed class A350NdWindow : Form
     /// home ("On the {unit} screen."), is the first line; with nothing drawn it says why (its unit starting, no unit showing it).
     /// <paramref name="crash"/>, the aircraft's crash window's sentence while it shows, comes before all of it ([A350-35]). With no capture
     /// and nothing said, <paramref name="refused"/>, the display reader's refusal while it refuses the A350, stands in place of "not
-    /// available yet" (final review I1). <paramref name="trackSelected"/>: the FCU in TRK/FPA, the selected mark read "Selected track".</summary>
+    /// available yet" (final review I1). <paramref name="trackSelected"/>: the FCU in TRK/FPA, the selected mark read "Selected track";
+    /// <paramref name="beams"/>: where the bars and bearing pointers stand.</summary>
     internal static (IReadOnlyList<MfdLine> Lines, IReadOnlyList<string> Shown) PageLines(A350DrawCapture? cap, bool dark,
-        int? mode = null, int? range = null, string? said = null, string? crash = null, string? refused = null, bool trackSelected = false)
+        int? mode = null, int? range = null, string? said = null, string? crash = null, string? refused = null, bool trackSelected = false,
+        A350NdBeams? beams = null)
     {
         // Nothing to click: the sentence heads what the list shows alone.
         if (dark)
             return (Array.Empty<MfdLine>(), A350DisplayRows.Headed(crash, new[] { Aircraft.IniBuildsA350Definition.DarkScreen }));
         if (cap == null)
             return (Array.Empty<MfdLine>(), A350DisplayRows.Headed(crash, new[] { said ?? refused ?? Aircraft.IniBuildsA350Definition.NotAvailableYet }));
-        var lines = A350NdPage.WithClose(A350NdPage.Read(cap, mode, range, trackSelected));
+        var lines = A350NdPage.WithClose(A350NdPage.Read(cap, mode, range, trackSelected, beams));
         if (said != null) lines = new[] { new MfdLine("text", said, -1, -1) }.Concat(lines).ToList();
         return A350DisplayRows.Headed(crash, lines, lines.Count == 0 ? new[] { "The ND shows nothing." } : lines.Select(l => l.Spoken).ToList());
     }

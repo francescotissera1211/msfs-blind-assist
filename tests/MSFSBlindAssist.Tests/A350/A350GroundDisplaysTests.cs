@@ -300,13 +300,14 @@ public class A350GroundDisplaysTests
     }
 
     // The approach to OTHH (2026-12-24): MORA stands over the vertical display's top edge with its figure 51 px under it, and the scale goes
-    // below sea level. It read "MORA, magenta; PASID, green", "2 5, magenta" and "-1000, white".
+    // below sea level. It read "MORA, magenta; PASID, green", "2 5, magenta" and "-1000, white". PASID, the display's point beyond its plot,
+    // is cut away: not on the screen.
     [Fact]
     public void A_safe_altitude_over_the_vertical_displays_top_reads_with_its_figure()
     {
         var nd = A350GroundDisplays.ReadNd(NdOf("v2_nd_mora_over_top"));
         Assert.Contains("MORA: 2500 feet, magenta", nd);
-        Assert.Contains("PASID, green", nd);
+        Assert.DoesNotContain(nd, l => l.Contains("PASID", StringComparison.Ordinal));
         Assert.Contains("Vertical display altitudes: 2000 1000 0 -1000, white", nd);
         Assert.DoesNotContain(nd, l => l.StartsWith("MORA,", StringComparison.Ordinal) || l is "2 5, magenta" or "-1000, white");
     }
