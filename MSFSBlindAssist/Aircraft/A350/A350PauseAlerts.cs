@@ -15,15 +15,22 @@ public sealed class A350PauseAlerts
     private const string Resume = "The simulation has been paused. Resume with RESUME FLIGHT on the OIS.";
 
     /// <summary>How long the clock must stand: a flight's load pauses for up to 1.2 s several times over (2026-12-25).</summary>
-    public static readonly TimeSpan HeldFor = TimeSpan.FromSeconds(2.5);
+    public static readonly TimeSpan HeldFor = TimeSpan.FromSeconds(4);
 
     private bool _said;
     private double? _heldAt;   // the sim's clock at which an unexplained pause was first seen, seconds
     private long _heldSince;   // the wall clock then, ms
     private bool _heldSaid;
 
+    /// <summary>Forgets a pause: a new connection's first read must not end the last one's aloud.</summary>
+    public void Reset()
+    {
+        _said = _heldSaid = false;
+        _heldAt = null;
+    }
+
     /// <summary>What to say for one read, else null: the pause, the sim's clock (SIMULATION TIME, seconds; null when not known), whether
-    /// the pilot paused or no flight runs (nothing of such a pause is said here), and the wall clock (ms).</summary>
+    /// the pilot paused or slews or no flight runs (nothing of such a pause is said here), and the wall clock (ms).</summary>
     public string? Observe(Display.A350SimPause pause, double? simSeconds = null, bool notOurs = false, long wallMs = 0)
     {
         if (_heldSaid && (notOurs || simSeconds != _heldAt))
