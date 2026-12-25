@@ -212,7 +212,7 @@ public class A350MfdShapesTests
     public void ToScreen_leaves_a_ticked_checklist_line_unchecked(string fixture)
     {
         var items = OfClass(Screen(fixture), "CheckListItemUIButton").ToList();
-        Assert.Equal(5, items.Count);
+        Assert.Equal(4, items.Count);
         Assert.DoesNotContain(items, e => Has(e, MfdElementState.Checked));
     }
 

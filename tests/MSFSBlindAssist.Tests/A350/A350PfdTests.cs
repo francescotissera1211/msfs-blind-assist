@@ -46,16 +46,17 @@ public class A350PfdTests
     // scale, the speed target (x 153, y 174: the managed V2 in magenta; a selected speed in cyan) and under it V1 in cyan
     // (x 129, y 207). The message line under the heading scale reads as one line, its red two-line OUT OF / RANGE beside
     // the white T.O THS (the trim not yet set to PERF's THS).
-    [Fact(Skip = "needs a 2.0.0 capture: on the stand ready for takeoff, V1 142, VR 143 and V2 148 set on PERF T.O, the trim not yet at PERF's THS (Speed target, V1, T.O THS OUT OF RANGE)")]
+    // 2.0.0 on the stand at OMDB (2026-12-24): V2 148 and V1 138 set, the speed brake out, the trim's own message white.
+    [Fact]
     public void The_takeoff_speeds_and_the_trim_message_read_as_the_pfd_shows_them()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_takeoff_ready"), 0);
+        var lines = A350Pfd.Read(Own("v2_pfd_spoilers_half"));
         Assert.Contains("Speed target: 148, magenta", lines);
-        Assert.Contains("V1: 142, cyan", lines);
-        Assert.Contains("T.O THS, white; OUT OF RANGE, red", lines);
+        Assert.Contains("V1: 138, cyan", lines);
+        Assert.Contains("T.O THS FOR: 41.1 %, white", lines);
         Assert.Contains("Speed: 30 knots or less", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("Selected speed", StringComparison.Ordinal));
-        Assert.DoesNotContain(lines, l => l.StartsWith("OUT OF", StringComparison.Ordinal) || l.StartsWith("RANGE", StringComparison.Ordinal));
+        Assert.Single(lines, l => l.Contains("THS", StringComparison.Ordinal) || l.Contains("41.1", StringComparison.Ordinal));
     }
 
     // Out of the tape's range the selected altitude is drawn twice: the readout at the tape's top or bottom edge (x 688; y
@@ -74,15 +75,15 @@ public class A350PfdTests
 
     // At the hold with the SID's 5000 ft constraint ahead (live 2026-10-28: "FMA approach: 5000, magenta"), the tape's
     // symbol is the constraint the vertical mode will level at, magenta, while the readout keeps the FCU's altitude.
-    [Fact(Skip = "needs a 2.0.0 capture: at the hold with the SID's 5000 ft constraint, the altitude tape's symbol magenta beside the FCU's altitude readout")]
+    // 2.0.0 on the take-off roll at OMDB with 4000 selected: the symbol, clipped far above the tape, drawn as a constraint of 5000.
+    // 2.0.0 on the take-off roll at OMDB with 4000 selected (the readout above the tape): the symbol drawn on the tape as a constraint of 5000.
+    [Fact]
     public void A_magenta_altitude_symbol_reads_as_the_constraint()
     {
-        var cap = Fixture("v2_pfd_cpt_takeoff_ready");
-        var magenta = new A350Rgba(1, 0, 1, 1);
-        var texts = cap.Texts.Select(t => t.Text == "40000" && t.LocalY < 60 ? t with { Text = "5000", Colour = magenta } : t).ToList();
-        var lines = PfdOf(cap with { Texts = texts }, 0);
+        var cap = Moved(Own("v2_unit_inner_left_flight1_038"), "4000", -996.46f, 300, "5000", new A350Rgba(1, 0, 1, 1));
+        var lines = A350Pfd.Read(cap with { Texts = cap.Texts.Select(t => t.Text == "5000" ? t with { Clipped = false } : t).ToList() });
         Assert.Contains("Altitude constraint: 5000, magenta", lines);
-        Assert.Contains("Selected altitude: 40000, cyan", lines);
+        Assert.Contains("Selected altitude: 4000, cyan", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("FMA approach", StringComparison.Ordinal));
     }
 
@@ -98,15 +99,15 @@ public class A350PfdTests
                 ? t with { Text = newText ?? t.Text, Y = toY, LocalY = t.LocalY + toY - fromY, Colour = colour ?? t.Colour } : t).ToList(),
         };
 
-    [Theory(Skip = "needs a 2.0.0 capture: a constraint (magenta) symbol on the altitude tape beyond its clip, with the FCU's altitude out of range, on the stand")]
+    [Theory]
     [InlineData(70f)]
     [InlineData(110f)]
     [InlineData(150f)]
     public void A_hidden_constraint_above_the_tape_reads_as_the_constraint(float y)
     {
-        var lines = PfdOf(Moved(Fixture("v2_pfd_cpt_takeoff_ready"), "40000", 38, y, "5000", new A350Rgba(1, 0, 1, 1)), 0);
+        var lines = A350Pfd.Read(Moved(Own("v2_unit_inner_left_flight1_038"), "4000", -996.46f, y, "5000", new A350Rgba(1, 0, 1, 1)));
         Assert.Contains("Altitude constraint: 5000, magenta", lines);
-        Assert.Contains("Selected altitude: 40000, cyan", lines);
+        Assert.Contains("Selected altitude: 4000, cyan", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("FMA approach", StringComparison.Ordinal));
     }
 
@@ -124,18 +125,21 @@ public class A350PfdTests
     // Climbing through FL235 in STD with FL400 selected (live 2026-10-28): the tape's own selected altitude symbol is
     // still drawn out of range, held at the screen's top ("400" at x 646, y 38: the capture as taken) inside the FMA's
     // top row, where it read as the FMA's fourth column ("FMA approach: 400, cyan"); moved, it never does either.
-    [Theory(Skip = "needs a 2.0.0 capture: climbing through FL226 in STD with FL400 selected (AP1, FD, A/THR engaged), the tape symbol held at the screen's top")]
+    // 2.0.0 climbing through 15250 ft in STD with FL160 selected: the symbol at y 128, clipped.
+    [Theory]
     [InlineData(38f)]
     [InlineData(60f)]
     [InlineData(90f)]
-    [InlineData(120f)]
+    [InlineData(128.1f)]
     [InlineData(160f)]
     public void A_hidden_selected_flight_level_above_the_tape_is_no_fma_column(float y)
     {
-        var lines = PfdOf(Moved(Fixture("v2_pfd_cpt_climb_std_fl400"), "400", 38, y), 0);
-        Assert.Equal("Selected altitude: FL 400, cyan", Assert.Single(lines, l => l.Contains("400")));
+        var cap = Own("v2_pfd_cpt_doh_climb_fl160");
+        Assert.Contains(cap.Texts, t => t.Text == "160" && t.Clipped && Math.Abs(t.Y - 128.1f) < 1);
+        var lines = A350Pfd.Read(Moved(cap, "160", 128.1f, y));
+        Assert.Equal("Selected altitude: FL 160, cyan", Assert.Single(lines, l => l.Contains("160")));
         Assert.DoesNotContain(lines, l => l.StartsWith("FMA approach", StringComparison.Ordinal));
-        Assert.Equal("FMA engagement: AP1; 1 FD 2; A/THR, white", lines.Single(l => l.StartsWith("FMA engagement", StringComparison.Ordinal)));
+        Assert.Equal("FMA engagement: 1 FD 2; A/THR, white", lines.Single(l => l.StartsWith("FMA engagement", StringComparison.Ordinal)));
     }
 
     // 2.0.0 in flight (Task 4b): descending through 4200 ft with 2000 selected, QNH 995, the tape's symbol at y 1131 (x 676, clipped).
@@ -151,16 +155,16 @@ public class A350PfdTests
         Assert.Contains("QNH: 995, cyan", lines);
     }
 
-    // In STD the baro shows no text, so the symbol passing it read as a baro of its own.
-    [Theory(Skip = "needs a 2.0.0 capture: climbing in STD with FL400 selected below the tape, the baro box showing STD")]
+    // In STD the baro showed no text on 1.2.8, so the symbol passing it read as a baro of its own. 2.0.0 writes "STD" (cyan, x 626,
+    // y 658): in the FL220 cruise with 3500 selected for the descent, the readout "FL" and "35" under the tape, its symbol clipped far below.
+    [Theory]
     [InlineData(657f)]
     [InlineData(690f)]
     public void A_hidden_selected_flight_level_below_the_tape_is_no_baro(float y)
     {
-        var cap = Moved(Moved(Moved(Fixture("v2_pfd_cpt_climb_std_fl400"), "400", 38, y), "FL", 172, 615), "400", 172, 615);
-        var lines = PfdOf(cap, 0);
-        Assert.Equal("Selected altitude: FL 400, cyan", Assert.Single(lines, l => l.Contains("400")));
-        Assert.DoesNotContain(lines, l => l.StartsWith("Baro", StringComparison.Ordinal));
+        var lines = A350Pfd.Read(Moved(Own("v2_pfd_cpt_doh_cruise_std"), "35", 6864.9f, y));
+        Assert.Equal("Selected altitude: FL 35, cyan", Assert.Single(lines, l => l.Contains("35, cyan")));
+        Assert.Equal("Baro: STD, cyan", Assert.Single(lines, l => l.StartsWith("Baro", StringComparison.Ordinal)));
     }
 
     // A three-digit symbol in the heading scale's band (a flight level in STD) read as the off-scale selected heading, and
@@ -183,34 +187,36 @@ public class A350PfdTests
 
     // Review 2026-10-29: in STD the baro box holds no text but a sprite (PFDA350Elements.png at 954, 545, 66 x 36: "STD"
     // in cyan, boxed in yellow), so the PFD read no baro at all, where QNH reads "QNH: 1013, cyan".
-    [Fact(Skip = "needs a 2.0.0 capture: the captain's baro set to STD (its box) and again to QNH in the same flight")]
+    // 2.0.0 writes it as a text with no box around it (the flight OMDB to OTHH: the cruise, then QNH 1020 in the descent).
+    [Fact]
     public void Std_reads_as_the_baro()
     {
-        Assert.Contains("Baro: STD, cyan in a yellow box", PfdOf(Fixture("v2_pfd_cpt_climb_bi614"), 0));
-        var qnh = PfdOf(Fixture("v2_pfd_cpt_level6000"), 0);
-        Assert.Contains("QNH: 1013, cyan", qnh);
+        Assert.Contains("Baro: STD, cyan", A350Pfd.Read(Own("v2_pfd_cpt_doh_cruise_std")));
+        var qnh = A350Pfd.Read(Own("v2_unit_inner_left_flight1_170"));
+        Assert.Contains("QNH: 1020, cyan", qnh);
         Assert.DoesNotContain(qnh, l => l.Contains("STD", StringComparison.Ordinal));
     }
 
     // Under the speed tape in the climb (live 2026-10-28, ".681" green at x 50, y 657 in STD at FL226): the Mach number,
     // which read bare.
-    [Fact(Skip = "needs a 2.0.0 capture: in the climb through FL226 in STD, the Mach number drawn under the speed tape")]
+    [Fact]
     public void The_mach_number_under_the_speed_tape_reads_by_name()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_climb_std_fl400"), 0);
-        Assert.Contains("Mach: 0.681, green", lines);
-        Assert.DoesNotContain(".681, green", lines);
+        var lines = A350Pfd.Read(Own("v2_pfd_cpt_doh_cruise_std"));
+        Assert.Contains("Mach: 0.729, green", lines);
+        Assert.DoesNotContain(".729, green", lines);
     }
 
     // The FMA's fourth column holds the approach capability (APPR1, LAND3 SINGLE) and, on its third row, the minimum the
     // pilot set on PERF APPR: "RADIO" white and its height cyan (the downwind at OMDB, RADIO 50). It read as part of the
     // capability ("FMA approach: APPR1, white; RADIO, white; 50, cyan").
-    [Fact(Skip = "needs a 2.0.0 capture: on the downwind with APPR1 on the FMA and a RADIO 50 minimum set on PERF APPR")]
+    // 2.0.0 before the ILS 34L at OTHH: APPR1 and a BARO minimum of 229.
+    [Fact]
     public void The_minimum_reads_apart_from_the_approach_capability()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_ls_downwind_omdb"), 0);
+        var lines = A350Pfd.Read(Own("v2_pfd_cpt_doh_downwind_ls"));
         Assert.Contains("FMA approach: APPR1, white", lines);
-        Assert.Contains("Minimum: RADIO 50, cyan", lines);
+        Assert.Contains("Minimum: BARO 229, cyan", lines);
     }
 
     // Live 2026-10-28 the PFD said "Selected speed: 305, cyan" with the speed managed. The selected heading off the
@@ -426,17 +432,12 @@ public class A350PfdTests
         }
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: on the approach in configuration 1 with the S speed symbol drawn on the speed tape")]
+    // 2.0.0 at 184 kt before the ILS 34L at OTHH: S on the tape, F not.
+    [Fact]
     public void S_reads_off_its_own_sprite()
     {
-        // Not yet seen drawn (configuration 1): the atlas holds it under F, its dash at the same height in its box.
-        var approach = Fixture("v2_pfd_cpt_ils_above");
-        var lines = PfdOf(approach with
-        {
-            Shapes = approach.Shapes!.Select(s => s.Image > 1 && Math.Abs(s.X0 - s.PatternX - 887) < 1.5f
-                && Math.Abs(s.Y0 - s.PatternY - 724) < 1.5f ? s with { PatternY = s.PatternY - 33 } : s).ToList(),
-        }, 0);
-        Assert.Contains("S speed: 137, green", lines);
+        var lines = A350Pfd.Read(Own("v2_pfd_cpt_doh_downwind_ls"));
+        Assert.Contains("S speed: 163, green", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("F speed", StringComparison.Ordinal));
     }
 
@@ -470,60 +471,64 @@ public class A350PfdTests
     // indicated on the lower left of the PFD", manual p. 120), and the course pointer, off the heading scale,
     // is a magenta number at the scale's left end. None of it is a speed: the speed tape's loop once took the
     // frequency's "10", the course and the cyan "nm".
-    [Fact(Skip = "needs a 2.0.0 capture: on the downwind to the ILS 12L with LS on and LOC not armed, heading about 300 (the LS block, the course off the heading scale, the speed target managed 210)")]
+    // 2.0.0 on heading 250 to the ILS 34L at OTHH (111.90, course 336): the ident's row holds the frequency too.
+    [Fact]
     public void The_ls_block_and_an_off_scale_course_read_as_themselves()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_ls_downwind_omdb"), 0);
-        Assert.Contains("LS: IDBL 110.10, 3.0 NM, magenta", lines);
-        Assert.Contains("LS course: 119, magenta", lines);
-        // The magenta course is no speed target; the managed target here is the triangle's, 210.
-        Assert.DoesNotContain(lines, l => (l.StartsWith("Speed target") || l.StartsWith("Selected speed")) && l.Contains("119"));
-        Assert.Contains("Speed target: 210, magenta", lines);
+        var lines = A350Pfd.Read(Own("v2_pfd_cpt_doh_downwind_ls"));
+        Assert.Contains("LS: ILS, 111.90, 18.1 NM, magenta", lines);
+        Assert.Equal("LS course: 336, magenta", Assert.Single(lines, l => l.Contains("336")));
+        // The magenta course is no speed target; the speed here is the pilot's, 190.
+        Assert.DoesNotContain(lines, l => l.StartsWith("Speed target", StringComparison.Ordinal));
+        Assert.Equal("Selected speed: 190, cyan", Assert.Single(lines, l => l.StartsWith("Selected speed", StringComparison.Ordinal)));
     }
 
     // Before its ident decodes the block shows the frequency and DME alone: still the LS block.
-    [Fact(Skip = "needs a 2.0.0 capture: on the downwind to the ILS 12L with LS on, the LS block showing its frequency and DME")]
+    [Fact]
     public void The_ls_block_reads_before_its_ident_is_drawn()
     {
-        var cap = Fixture("v2_pfd_cpt_ls_downwind_omdb");
-        var lines = PfdOf(cap with { Texts = cap.Texts.Where(t => t.Text != "IDBL").ToList() }, 0);
-        Assert.Contains("LS: 110.10, 3.0 NM, magenta", lines);
-        Assert.DoesNotContain(lines, l => l.StartsWith("110."));
+        var cap = Own("v2_pfd_cpt_doh_downwind_ls");
+        Assert.Single(cap.Texts, t => t.Text == "111.90");   // the ident's row, y 689
+        var lines = A350Pfd.Read(cap with { Texts = cap.Texts.Where(t => t.Text != "111.90").ToList() });
+        Assert.Contains("LS: ILS, 111.90, 18.1 NM, magenta", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("111."));
     }
 
     // Live on the arrival to OMDB (2026-10-30): far out the ident's row holds the frequency too, "LS: 110.10 110.10, 9.6 NM".
-    [Fact(Skip = "needs a 2.0.0 capture: on the arrival to the ILS 12L 9.6 NM out with LS on, the frequency drawn in the ident's row")]
+    [Fact]
     public void A_frequency_in_the_idents_row_reads_once()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_ls_rose_ils2"), 0);
-        Assert.Contains("LS: 110.10, 9.6 NM, magenta", lines);
+        var cap = Own("v2_pfd_cpt_doh_downwind_ls");
+        Assert.Contains(cap.Texts, t => t.Text == "111.90" && t.Y == 689);
+        Assert.Contains(cap.Texts, t => t.Text == "111." && t.Y == 717);
+        Assert.Equal("LS: ILS, 111.90, 18.1 NM, magenta", Assert.Single(A350Pfd.Read(cap), l => l.Contains("111")));
     }
 
     // Review 2026-10-28 (minor 9): the block's rows were taken in order, the ident by being all letters, so an ident with
     // digits (an FLS or GLS one) shifted every row: "LS: R22, 110.10 NM". Each row has its own line: ident at y 689,
     // frequency at 717, DME at 745.
-    [Fact(Skip = "needs a 2.0.0 capture: on the downwind to the ILS 12L with LS on, the LS block with its ident, frequency and DME")]
+    [Fact]
     public void An_ident_with_digits_keeps_the_ls_blocks_rows_in_place()
     {
-        var cap = Fixture("v2_pfd_cpt_ls_downwind_omdb");
-        var lines = PfdOf(cap with { Texts = cap.Texts.Select(t => t.Text == "IDBL" ? t with { Text = "R22" } : t).ToList() }, 0);
-        Assert.Contains("LS: R22 110.10, 3.0 NM, magenta", lines);
+        var cap = Own("v2_pfd_cpt_doh_downwind_ls");
+        var lines = A350Pfd.Read(cap with { Texts = cap.Texts.Select(t => t.Text == "111.90" ? t with { Text = "R22" } : t).ToList() });
+        Assert.Contains("LS: ILS, R22 111.90, 18.1 NM, magenta", lines);
     }
 
     // Review 2026-10-29 (minors 4 and 5): a magenta text in the LS block's area but on none of its three lines, and a cyan
     // number in the PFD's lower right outside the held selected-altitude symbol's place, were taken and never read.
-    [Fact(Skip = "needs a 2.0.0 capture: on the downwind to the ILS 12L with LS on and 4000 selected (the LS block and a selected altitude to keep beside the added texts)")]
+    [Fact]
     public void No_text_near_the_ls_block_or_the_altitude_tape_is_dropped_silently()
     {
-        var cap = Fixture("v2_pfd_cpt_ls_downwind_omdb");
+        var cap = Own("v2_pfd_cpt_doh_downwind_ls");
         var texts = cap.Texts.ToList();
         texts.Add(new DrawnText("XYZ", 37, 703, 37, 703, 1, new A350Rgba(1, 0.467f, 0.914f, 1)));
         texts.Add(new DrawnText("25", 690, 760, 690, 760, 1, new A350Rgba(0, 1, 1, 1)));
-        var lines = PfdOf(cap with { Texts = texts }, 0);
+        var lines = A350Pfd.Read(cap with { Texts = texts });
         Assert.Contains(lines, l => l.Contains("XYZ", StringComparison.Ordinal));
         Assert.Contains("25, cyan", lines);
-        Assert.Contains("LS: IDBL 110.10, 3.0 NM, magenta", lines);
-        Assert.Contains("Selected altitude: 4000, cyan", lines);
+        Assert.Contains("LS: ILS, 111.90, 18.1 NM, magenta", lines);
+        Assert.Contains("Selected altitude: 3000, cyan", lines);
     }
 
     [Fact]
@@ -561,14 +566,16 @@ public class A350PfdTests
         Assert.DoesNotContain("330, cyan", lines);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: on the ILS approach with LOC engaged (no selected heading bug), the track diamond, flaps 3 drawn at the bottom")]
+    // 2.0.0 established on the localizer of 34L at OTHH, the flaps on their way to 2 (cyan). The track diamond: the test above.
+    [Fact]
     public void In_loc_there_is_no_selected_heading_and_the_flaps_read_their_configuration()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_ils_below"), 0);
-        Assert.DoesNotContain(lines, l => l.StartsWith("Selected heading"));
-        Assert.Contains("Track: 037, green", lines);
-        Assert.Contains("Flaps: 3, cyan", lines);
-        Assert.DoesNotContain(lines, l => l is "S, white" or "F, white" or "3, cyan");
+        var lines = A350Pfd.Read(Own("v2_pfd_cpt_doh_loc_flaps_2"));
+        Assert.Contains("FMA lateral: LOC, green", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Selected heading", StringComparison.Ordinal));
+        Assert.Contains("Flaps: 2, cyan", lines);
+        Assert.Contains("F speed: 147, green", lines);
+        Assert.DoesNotContain(lines, l => l is "S, white" or "F, white" or "2, cyan");
     }
 
     // Live near 2200 ft the altitude tape's "015" label passed through the baro's area and read as
@@ -611,23 +618,22 @@ public class A350PfdTests
     // METRIC ALT on (live 2026-10-30 at VCBI, the field 81 ft): the selected altitude in meters above the altitude tape ("30M",
     // cyan; "1520M" with the FCU at 5000 ft) and the altitude in meters in the box under it ("20", green), read by name, where
     // they read "30M, cyan" and "20, green" as left over.
-    [Fact(Skip = "needs a 2.0.0 capture: on the stand with METRIC ALT on and 100 ft selected (the meters boxes above and under the altitude tape)")]
+    // 2.0.0 in the FL220 cruise: "6710M" above the tape, "6710" in the box under it.
+    [Fact]
     public void Metric_altitude_boxes_are_read_by_name()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_metric_alt"), 0);
-        Assert.Contains("Selected altitude: 100, cyan", lines);
-        Assert.Contains("Selected altitude in meters: 30, cyan", lines);
-        Assert.Contains("Altitude: 81 feet, green", lines);
-        Assert.Contains("Altitude in meters: 20, green", lines);
-        Assert.DoesNotContain(lines, l => l.Contains("30M") || l == "20, green");
-        Assert.True(lines.ToList().IndexOf("Selected altitude in meters: 30, cyan") == lines.ToList().IndexOf("Selected altitude: 100, cyan") + 1);
-        Assert.True(lines.ToList().IndexOf("Altitude in meters: 20, green") == lines.ToList().IndexOf("Altitude: 81 feet, green") + 1);
+        var lines = A350Pfd.Read(Own("v2_pfd_metric_alt")).ToList();
+        int selected = lines.IndexOf("Selected altitude: 220, cyan"), altitude = lines.IndexOf("Altitude: 21999 feet, green");
+        Assert.True(selected >= 0 && altitude >= 0);
+        Assert.Equal("Selected altitude in meters: 6710, cyan", lines[selected + 1]);
+        Assert.Equal("Altitude in meters: 6710, green", lines[altitude + 1]);
+        Assert.DoesNotContain(lines, l => l.Contains("6710M") || l == "6710, green");
     }
 
     // Plan 07 Task 5, on 1.2.8 (live 2026-11-02, descending through 4,900 ft to 2,500 on the approach): METRIC ALT on, the PFD said
     // "Selected altitude in metres: 760" and "Altitude in metres" (meters since plan v2-04 Task F5) beside the feet; pressed off, no metric line at all. The captures
     // are the standalone draw's (no speed tape: its sim asks answer with defaults), which the altitude side does not need.
-    [Fact(Skip = "needs a 2.0.0 capture: descending through 4900 ft to 2500 on the approach with METRIC ALT on (the meters boxes)")]
+    [Fact(Skip = "needs a 2.0.0 capture: a climb or a descent with METRIC ALT on, the selected altitude and the altitude in meters apart (the FL220 cruise's are both 6710)")]
     public void Metric_altitude_reads_on_1_2_8_with_metric_alt_on()
     {
         var lines = PfdOf(Fixture("v2_pfd_cpt_metric_on"), 0);
@@ -637,11 +643,11 @@ public class A350PfdTests
 
     // Plan 07 Task 1, live 2026-11-02 on 1.2.8: the OIS's time compression
     // at 2X in the FL200 cruise and its pause at the top of descent each read as the PFD draws them, in red.
-    [Theory(Skip = "needs a 2.0.0 capture: in the FL200 cruise at sim rate 2X, and paused at the top of descent (the PFD's red SIM RATE and SIM PAUSED lines)")]
-    [InlineData("v2_pfd_cpt_cruise_sim_rate", "SIM RATE: 2X, red")]
-    [InlineData("v2_pfd_cpt_sim_paused", "SIM PAUSED, red")]
+    [Theory]
+    [InlineData("v2_pfd_cpt_cruise_sim_rate", "SIM RATE: 2X, red", Skip = "needs a 2.0.0 capture: flying at sim rate 2X (the PFD's red SIM RATE line)")]
+    [InlineData("v2_pfd_cpt_doh_paused", "SIM PAUSED, red")]
     public void The_sim_rate_and_pause_lines_read_as_drawn(string fixture, string line) =>
-        Assert.Contains(line, PfdOf(Fixture(fixture), 0));
+        Assert.Contains(line, A350Pfd.Read(Own(fixture)));
 
     // Clean at FL100, green dot 172: at 212 kt (40 kt below) the tape draws it inside its window and it reads; at 221 kt (49 kt below)
     // it is drawn past the tape's foot (y 610) and stays unread, as the sighted pilot does not see it. The green "=" at atlas 1001,723 is
@@ -669,13 +675,13 @@ public class A350PfdTests
     // Review 2026-10-30: the tape's altitude symbol held at the screen's top is clipped too, but a magenta one is the
     // constraint the vertical mode levels at, which no readout shows (the 2026-10-28 hold at the SID's 5000): read as it
     // was before the clip was tracked. The clip-tracked capture with its held symbol as that constraint.
-    [Fact(Skip = "needs a 2.0.0 capture: landed after an autoland (LAND3 DUAL on the FMA) with the held selected altitude beyond the tape's clip")]
+    [Fact(Skip = "needs a 2.0.0 capture: a constraint (magenta) ahead beyond the altitude tape; 2.0.0 draws a symbol out of range off the screen (y -643 here), where none is read")]
     public void A_held_constraint_beyond_the_clip_still_reads()
     {
-        var cap = A350Fixtures.Capture("v2_pfd_cpt_omdb_landed_clipped.json");
+        var cap = Own("v2_unit_inner_right_flight1_187");
+        Assert.Single(cap.Texts, t => t.Clipped && t.Text == "3000");
         var magenta = new A350Rgba(1, 0, 1, 1);
-        cap = cap with { Texts = cap.Texts.Select(t => t.Clipped && t.Text == "3000" ? t with { Text = "5000", Colour = magenta } : t).ToList() };
-        var lines = PfdOf(cap, 0);
+        var lines = A350Pfd.Read(cap with { Texts = cap.Texts.Select(t => t.Clipped && t.Text == "3000" ? t with { Text = "5000", Colour = magenta } : t).ToList() });
         Assert.Contains("Altitude constraint: 5000, magenta", lines);
         Assert.Contains("FMA approach: LAND3; DUAL, white", lines);
     }
@@ -684,17 +690,18 @@ public class A350PfdTests
     // the tape's labels ("010" at y 50) and the selected altitude held at the screen's top ("3000", white, y 38) are drawn
     // beyond the clip, in the FMA strip over its fourth column. On final the column was re-read four times in 15 s as the
     // labels scrolled ("LAND3; DUAL; 3000", "LAND3 3000; DUAL"...). A text drawn outside the clip is not on the screen.
-    [Fact(Skip = "needs a 2.0.0 capture: landed after an autoland (LAND3 DUAL on the FMA, 3000 selected, the APs off) with the tape's labels and the held altitude beyond the clip")]
+    // 2.0.0 in the flare at OTHH: the symbol at y -643, white, and the speed tape's "080" at its foot, both clipped.
+    [Fact]
     public void Texts_drawn_outside_the_clip_are_not_read()
     {
-        var cap = A350Fixtures.Capture("v2_pfd_cpt_omdb_landed_clipped.json");
+        var cap = Own("v2_unit_inner_right_flight1_187");
         Assert.Contains(cap.Texts, t => t.Clipped && t.Text == "3000");
-        var lines = PfdOf(cap, 0);
+        Assert.Contains(cap.Texts, t => t.Clipped && t.Text == "080");
+        var lines = A350Pfd.Read(cap);
         Assert.Contains("FMA approach: LAND3; DUAL, white", lines);
-        // The selected altitude's readout above the tape (x 688, y 172) is on the screen: white here, after the autoland.
-        Assert.Contains("Selected altitude: 3000, white", lines);
-        Assert.Single(lines, l => l.Contains("3000"));
-        Assert.DoesNotContain(lines, l => l.Contains("010"));
+        // The selected altitude's readout above the tape (x 688, y 172) is on the screen: white here, with LAND.
+        Assert.Equal("Selected altitude: 3000, white", Assert.Single(lines, l => l.Contains("3000")));
+        Assert.DoesNotContain(lines, l => l.Contains("080"));
     }
 
     // Alternate law (1.2.8, 2026-11-03, the OIS's STABILIZER FAULT on the stand): the protections' green marks become amber
@@ -742,31 +749,31 @@ public class A350PfdTests
         Assert.DoesNotContain(A350Pfd.Read(released), l => l.StartsWith("Parking brake", StringComparison.Ordinal));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: on the stand with the engines running and the speed brake half out beside the flaps indication")]
+    // 2.0.0 on the stand at OMDB, the lever at half, says how far.
+    [Fact]
     public void The_speed_brake_reads_from_its_sprite()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_speed_brake_half"), 0).ToList();
-        Assert.Contains("Speed brake: extended", lines);
-        Assert.True(lines.IndexOf("Speed brake: extended") == lines.FindIndex(l => l.StartsWith("Flaps", StringComparison.Ordinal)) + 1);
-        Assert.DoesNotContain(PfdOf(Fixture("v2_pfd_cpt_ground"), 0), l => l.StartsWith("Speed brake", StringComparison.Ordinal));
+        var lines = A350Pfd.Read(Own("v2_pfd_spoilers_half")).ToList();
+        Assert.Contains("Speed brake: half, green", lines);
+        Assert.Equal("Parking brake: on", lines[lines.IndexOf("Speed brake: half, green") + 1]);   // the lower PFD, no flaps out
+        Assert.DoesNotContain(A350Pfd.Read(Own("v2_pfd_cpt_ground")), l => l.StartsWith("Speed brake", StringComparison.Ordinal));
     }
 
     // Live 2026-11-16 (OMDB to OTHH): the PFD read "Speed brake: extended" on the runway with the ground spoilers only armed. The
     // spoiler symbol (atlas 653,80) is drawn for both; a green bar under it tells them apart: armed, a fixed bar below the symbol
     // (y 920 to 928.5); extended, a bar whose top rises into it with the deflection (quarter 908, half 905, full 902, on the stand;
     // half 897 with the engines running). Neither armed nor out, neither is drawn.
-    [Theory(Skip = "needs a 2.0.0 capture: on the runway with the ground spoilers armed, and with the speed brake a quarter, half and fully out (the spoiler symbol and its bar)")]
-    [InlineData("v2_pfd_cpt_spoilers_armed", "Ground spoilers: armed")]
-    [InlineData("v2_pfd_cpt_speedbrake_quarter", "Speed brake: extended")]
-    [InlineData("v2_pfd_cpt_speedbrake_full", "Speed brake: extended")]
-    [InlineData("v2_pfd_cpt_speedbrake_half_cruise", "Speed brake: extended")]
-    [InlineData("v2_pfd_cpt_speed_brake_half", "Speed brake: extended")]
+    [Theory]
+    [InlineData("v2_nd_navaid_min", "Ground spoilers: armed, cyan")]
+    [InlineData("v2_pfd_cpt_flight2_ready_for_takeoff", "Ground spoilers: armed, cyan")]
+    [InlineData("v2_pfd_spoilers_half", "Speed brake: half, green")]
+    [InlineData("v2_pfd_spoilers_full", "Speed brake: full, green")]
+    [InlineData("v2_unit_inner_left_flight1_202", "Ground spoilers: extended, green")]
     public void Armed_ground_spoilers_read_apart_from_an_extended_speed_brake(string fixture, string expected)
     {
-        var lines = PfdOf(Fixture(fixture), 0);
-        Assert.Contains(expected, lines);
-        Assert.Single(lines, l => l.StartsWith("Speed brake", StringComparison.Ordinal) || l.StartsWith("Ground spoilers", StringComparison.Ordinal));
-        Assert.DoesNotContain(PfdOf(Fixture("v2_pfd_cpt_spoilers_none"), 0),
+        Assert.Equal(expected, Assert.Single(A350Pfd.Read(Own(fixture)),
+            l => l.StartsWith("Speed brake", StringComparison.Ordinal) || l.StartsWith("Ground spoilers", StringComparison.Ordinal)));
+        Assert.DoesNotContain(A350Pfd.Read(Own("v2_pfd_cpt_ground")),
             l => l.StartsWith("Speed brake", StringComparison.Ordinal) || l.StartsWith("Ground spoilers", StringComparison.Ordinal));
     }
 
