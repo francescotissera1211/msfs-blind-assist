@@ -821,6 +821,13 @@ public sealed class A350MfdWindow : Form
         if (IsDisposed) return;
         if (cap is not { Ok: true } || A350MfdShapes.ListOfCapture(cap) is not { } list)
         {
+            if (cap is { Ok: true } && RowsOf(A350MfdShapes.ReadCapture(cap)) is { Count: > 1 } rows)
+            {
+                if (!BeginRun()) return;
+                try { await PageFlightPlanAsync(side, rows, down); }
+                finally { EndRun(); }
+                return;
+            }
             if (PressKey(down ? "SCROLL_DOWN" : "SCROLL_UP", side)) _announcer.Announce(down ? "Next page" : "Previous page");
             return;
         }
@@ -832,6 +839,54 @@ public sealed class A350MfdWindow : Form
         if (!BeginRun()) return;
         try { await PageListAsync(side, list, down, presses); }
         finally { EndRun(); }
+    }
+
+    /// <summary>The pace of the wheel's steps on an F-PLN, and how long the display has to show them: eight steps 150 ms apart moved it
+    /// eight rows (live 2026-12-25).</summary>
+    private const int WheelPaceMs = 150, FlightPlanMovedWithinMs = 2100;
+
+    private static IReadOnlyList<string> RowsOf(IReadOnlyList<MfdLine> lines) =>
+        A350MfdPage.FlightPlanRows(lines).Select(i => lines[i].Spoken).ToList();
+
+    /// <summary>An F-PLN paged as a list is: the wheel moves it a row a step, which said "Next page" and brought one more waypoint. The
+    /// last row shown becomes the first, and the selection goes to the first new one; going up, to the top row. At an end the plan
+    /// stands still (its wheel does nothing there): "End of list", "Top of list".</summary>
+    private async Task PageFlightPlanAsync(int side, IReadOnlyList<string> rows, bool down)
+    {
+        IReadOnlyList<string>? now = null;
+        // Room left under the last row: all of the plan's end is on the page.
+        if (!down || rows.Count >= A350MfdPage.FlightPlanRowsShown)
+        {
+            for (int i = 0; i < A350MfdPage.FlightPlanRowsShown - 1; i++)
+            {
+                _input.Press(side, down ? "SCROLL_DOWN" : "SCROLL_UP");
+                await Wait(WheelPaceMs);
+                if (IsDisposed) return;
+            }
+            IReadOnlyList<string>? last = null;
+            for (int waited = 0; now == null && waited <= FlightPlanMovedWithinMs; waited += ListReadPaceMs)
+            {
+                await Wait(ListReadPaceMs);
+                if (IsDisposed) return;
+                if (await _drawNow(side) is not { Ok: true } cap) continue;
+                var read = RowsOf(A350MfdShapes.ReadCapture(cap));
+                if (read.Count > 0 && !read.SequenceEqual(rows) && last != null && read.SequenceEqual(last)) now = read;
+                last = read;
+            }
+        }
+        if (IsDisposed) return;
+        if (now == null)
+        {
+            _announcer.AnnounceImmediate(down ? "End of list" : "Top of list");
+            return;
+        }
+        _announcer.Announce(down ? "Next page" : "Previous page");
+        await RefreshAsync(true);
+        if (IsDisposed) return;
+        var places = A350MfdPage.FlightPlanRows(_lines);
+        int first = down ? A350MfdPage.RowsKept(rows, now) : 0;
+        if (places.Count > 0 && ListedIndex(_lines, places[Math.Min(first, places.Count - 1)]) is int row && row < _list.Items.Count)
+            _list.SelectedIndex = row;
     }
 
     /// <summary>The keys that page the list, then the window's list once the draw shows it moved; no key more once the window is closed.</summary>
