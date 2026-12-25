@@ -715,7 +715,7 @@ public sealed class A350MfdWindow : Form
         var cap = await _drawNow(side);
         if (IsDisposed) return false;
         if (cap is not { Ok: true }) return Said(ListUnreadSaid);
-        if (A350MfdShapes.ListOfCapture(cap) is not { } list || list.Total <= list.Visible)
+        if (A350MfdShapes.ListOfCapture(cap, entry.ClickX) is not { } list || list.Total <= list.Visible)
             return Went(await _input.ActAsync(side, entry.ClickX, entry.ClickY, null));
         string name = A350MfdListSearch.Name(entry);
         if (A350MfdListSearch.Row(A350MfdShapes.ReadCapture(cap), name) is not int row) return Said(EntryGoneSaid);
