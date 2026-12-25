@@ -41,11 +41,11 @@ public class A350MfdPageTests
     }
 
     // Live 2026-10-30: the box around DIRECT TO's own read as a field named after the heading beside it, "OPTIONS: empty".
-    [Fact(Skip = NeedsCapture + "ACTIVE/F-PLN/DIRECT TO in a temporary revision, a waypoint picked (its OPTIONS heading beside the box)")]
+    [Fact]
     public void A_list_box_holding_its_text_box_is_no_second_field()
     {
         var spoken = Spoken("v2_mfd_dir_tmpy");
-        Assert.Contains("DIRECT TO: DB408, yellow", spoken);
+        Assert.Contains("DIRECT TO: MOBUL, yellow", spoken);
         Assert.DoesNotContain(spoken, s => s.StartsWith("OPTIONS:", StringComparison.Ordinal));
         Assert.Contains("OPTIONS, white", spoken);
     }
@@ -227,22 +227,39 @@ public class A350MfdPageTests
     }
 
     // A real D-ATIS (Hoppie, VCBI, live 2026-10-30): the airport's box keeps its name, the time beside it is a line of its own.
-    [Fact(Skip = NeedsCapture + "ATC COM D-ATIS/LIST with a received ATIS (its time beside the airport box, the UPDATE OR PRINT key)")]
+    [Fact]
     public void A_received_atis_says_its_time_apart_from_its_airport()
     {
         var spoken = Spoken("v2_mfd_atc_datis_received_list");
-        Assert.Contains("Airport: VCBI, cyan", spoken);
-        Assert.Contains(spoken, l => l.StartsWith("- 1416Z", StringComparison.Ordinal));
+        Assert.Contains("Airport: OMDB, cyan", spoken);
+        Assert.Contains("- 0217Z, white", spoken);
         Assert.Contains("UPDATE OR PRINT button", spoken);
     }
 
     // The RECEIVED page draws over the list's boxes, which stay in the draw with no frame: its text is the message's, no box's.
-    [Fact(Skip = NeedsCapture + "ATC COM D-ATIS's RECEIVED page showing an ATIS message")]
+    [Fact]
     public void A_box_with_no_frame_holds_no_text()
     {
         var lines = PageLines("v2_mfd_atc_datis_received");
-        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken.StartsWith("1700. TEMP 28, DP 26. QNH", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Kind == "text" && l.Spoken == "WIND 090 AT 4. CAVOK. TEMP 16,, white");
         Assert.DoesNotContain(lines, l => l.Kind == "field");
+    }
+
+    // New York's ATIS on two pages (live 2026-12-25): the page keys stood between the first lines of the text, and the count read as "PGE"
+    // and a key "1/2 button", which pressed does nothing.
+    [Theory]
+    [InlineData("v2_mfd_atc_datis_two_pages", "KJFK JOHN F KENNEDY INTL, white", "ASSESSMENT IS ONGOING. ADVS ON, white", "PGE 1/2, white")]
+    [InlineData("v2_mfd_atc_datis_received", "OMDB DUBAI INTL ARPT, INFO, white", "PAPA., white", "PGE 1/1, white")]
+    public void A_received_atis_reads_whole_then_its_count_and_its_page_keys(string fixture, string first, string last, string count)
+    {
+        var lines = PageLines(fixture);
+        var spoken = lines.Select(l => l.Spoken).ToList();
+        int from = spoken.IndexOf(first), to = spoken.IndexOf(last);
+        Assert.Equal(spoken.IndexOf("PREVIOUS tab") + 1, from);
+        Assert.All(lines.Skip(from).Take(to - from + 1), l => Assert.Equal("text", l.Kind));
+        Assert.Equal(new[] { count, "Page up button", "Page down button", "RETURN TO LIST button" }, spoken.Skip(to + 1).Take(4));
+        Assert.Equal("Page down button", A350MfdPage.PagingKey(lines, down: true)?.Spoken);
+        Assert.Equal("Page up button", A350MfdPage.PagingKey(lines, down: false)?.Spoken);
     }
 
     [Fact]
@@ -597,7 +614,7 @@ public class A350MfdPageTests
 
     // A checklist (live, C/L MENU > COCKPIT PREPARATION): an item's dot leader reads as a colon, as on the E/WD,
     // and the line to fill ("____") as blank; cyan is still to do.
-    [Fact(Skip = NeedsCapture + "a checklist open (C/L MENU > COCKPIT PREPARATION), nothing ticked")]
+    [Fact]
     public void A_checklist_item_reads_without_its_dot_leader()
     {
         var lines = Page("v2_mfd_cl_cockpit_prep");
@@ -646,15 +663,15 @@ public class A350MfdPageTests
         Assert.DoesNotContain(PageLines("v2_mfd_cl_menu"), l => l.Spoken.Contains("completed", StringComparison.Ordinal));
     }
 
-    // AFTER START with every item ticked (live 2026-10-28): a ticked item is drawn "ANTI ICE : SET", its leader
-    // replaced by a spaced colon; it reads as the unticked one does, "ANTI ICE: SET".
-    [Fact(Skip = NeedsCapture + "a checklist line ticked (AFTER START with its lines ticked), plan 09")]
+    // AFTER START with every item ticked (live 2026-10-28): a ticked item is drawn "PITCH TRIM : T.O", its leader
+    // replaced by a spaced colon; it reads as the unticked one does, "PITCH TRIM: T.O".
+    [Fact]
     public void A_ticked_checklist_item_reads_its_colon_unspaced()
     {
         var lines = Page("v2_mfd_cl_after_start_ticked");
-        Assert.Contains("ANTI ICE: SET check box, checked", lines);
-        Assert.Contains("FLIGHT CONTROLS: CHECKED check box, checked", lines);
-        Assert.Contains("GROUND CLEARANCE: RECEIVED check box, checked", lines);
+        Assert.Contains("ANTI ICE: blank check box, checked", lines);
+        Assert.Contains("PITCH TRIM: T.O check box, checked", lines);
+        Assert.Contains("RUDDER TRIM: NEUTRAL check box, checked", lines);
         Assert.DoesNotContain(lines, l => l.Contains(" : "));
     }
 
@@ -1047,13 +1064,13 @@ public class A350MfdPageTests
 
     // DEPARTURE's RWY LENGTH CRS and its EOSID FREQ/CHAN SID TRANS: a grey unit after its value (the font's "d" a degree sign); by
     // order when the counts match (LENGTH's value ends nearer CRS than LENGTH).
-    [Fact(Skip = NeedsCapture + "ACTIVE/F-PLN/DEPARTURE with no runway picked")]
+    [Fact]
     public void A_departures_headings_read_each_value_with_its_heading()
     {
-        var departure = Page("v2_mfd_departure_empty");
-        Assert.Contains("RWY none, LENGTH none M, CRS none°, green", departure);
-        Assert.Contains("EOSID NONE, FREQ/CHAN none, SID none, TRANS none, green", departure);
-        Assert.Contains("FROM: VCBI, green", departure);
+        var departure = Page("v2_mfd_departure");
+        Assert.Contains("RWY 30R, LENGTH 4350 M, CRS 303°, green", departure);
+        Assert.Contains("EOSID NONE, FREQ/CHAN 110.90, SID NABI3F, TRANS NONE, green", departure);
+        Assert.Contains("FROM: OMDB ILS IDBR, green", departure);
     }
 
     // A temporary revision (2.0.0's HOLD at IDEKO): the A350 draws temporary data yellow; a text's colour survives the row reading
@@ -1611,15 +1628,27 @@ public class A350MfdPageTests
         Assert.DoesNotContain(lines, l => l.Contains("EFOB T (cyan)", StringComparison.Ordinal));
     }
 
-    // SEC 1's DEPARTURE with nothing selected yet (live 2026-10-28): its tables' empty values are white like their
-    // headings (dashes, EOSID's NONE), so no row paired and "RWY LENGTH CRS" read apart from "none none ... d".
-    [Fact(Skip = NeedsCapture + "SEC 1's DEPARTURE page with nothing selected")]
+    // SEC 1's DEPARTURE and ARRIVAL with nothing selected yet (live 2026-10-28 and 2026-12-25): their tables' empty values are white
+    // like their headings (dashes, EOSID's NONE), so no row paired and "RWY LENGTH CRS" read apart from "none none ... d".
+    [Fact]
     public void A_table_of_empty_white_values_pairs_with_its_headings()
     {
         var lines = Page("v2_mfd_sec1_departure_empty");
-        Assert.Contains("RWY none, LENGTH none, CRS none, white", lines);
+        Assert.Contains("RWY none, LENGTH none M, CRS none°, white", lines);
         Assert.Contains("EOSID NONE, FREQ/CHAN none, SID none, TRANS none, white", lines);
         Assert.DoesNotContain("RWY LENGTH CRS, white", lines);
+        var arrival = Page("v2_mfd_sec1_arrival_empty");
+        Assert.Contains("LS none, RWY none, LENGTH none M, CRS none°, white", arrival);
+        Assert.Contains("APPR none, FREQ/CHAN none, VIA none, STAR none, TRANS none, white", arrival);
+    }
+
+    [Fact]
+    public void An_arrival_reads_its_runway_and_procedures_under_their_headings()
+    {
+        var lines = Page("v2_mfd_arrival");
+        Assert.Contains("TO: OTHH, green", lines);
+        Assert.Contains("LS HJJ, RWY 34L, LENGTH 4250 M, CRS 335°, green", lines);
+        Assert.Contains("APPR ILS34L, FREQ/CHAN 111.90, VIA NONE, STAR TOSN2V, TRANS NONE, green", lines);
     }
 
     // A row of labels with empty values (PERF's OPT and REC MAX dashes) is no row of headings: EO MAX under it is its own row,
@@ -1813,33 +1842,24 @@ public class A350MfdPageTests
 
     // The ATIS's last line, "INITIAL CTC YOU HAVE INFO .......", became the label of the airport boxes under it ("INITIAL CTC YOU
     // HAVE INFO 1: VRMM") and was not read: it reads whole.
-    [Fact(Skip = NeedsCapture + "ATC COM D-ATIS/LIST with a received ATIS over an airport box (its last line above the next box)")]
+    [Fact]
     public void Datis_atis_reads_whole_above_the_next_airport_box()
     {
         var lines = Spoken("v2_mfd_atc_datis_received_list");
-        Assert.DoesNotContain(lines, l => l.StartsWith("INITIAL CTC YOU HAVE INFO 1", StringComparison.Ordinal));
-        Assert.Contains(lines, l => l.StartsWith("INITIAL CTC YOU HAVE INFO", StringComparison.Ordinal) && !l.Contains(':'));
+        Assert.DoesNotContain(lines, l => l.StartsWith("CTC YOU HAVE INFO 1", StringComparison.Ordinal));
+        Assert.Contains("CTC YOU HAVE INFO, white", lines);
+        Assert.Contains("INCREASED BIRD ACTIVITY. ADVS ON I, white", lines);
     }
 
     // Plan 22: with UPDATE OR PRINT's list open, "menu open" went to the >>> key under the list, whose top it touches, not to the key it
     // hangs from (four items under UPDATE OR PRINT, 37 px apart, to the >>> key's top).
-    [Fact(Skip = NeedsCapture + "ATC COM D-ATIS/LIST with a received ATIS (its UPDATE OR PRINT key over the >>> key)")]
+    [Fact]
     public void An_open_list_names_the_key_it_hangs_from_not_the_one_under_it()
     {
-        var cap = Load("v2_mfd_atc_datis_received_list");
-        var key = cap.Elements.First(e => e.Class == "DualTextButton" && Math.Abs(e.Y - 147) < 1);
-        var white = cap.Texts.First(t => t.ColourName == "white" && t.Text.StartsWith("INFO", StringComparison.Ordinal));
-        var texts = cap.Texts.ToList();
-        var elements = cap.Elements.ToList();
-        string[] items = { "UPDATE", "AUTO UPDATE", "PRINT", "AUTO PRINT" };
-        for (int i = 0; i < items.Length; i++)
-        {
-            float y = key.Y + key.RectH + 37 * i;
-            elements.Add(key with { Class = "DropdownButtonUI", Y = y, RectY = y, RectH = 37, TextStart = texts.Count, Ptr = key.Ptr + 1000 + i });
-            texts.Add(white with { Text = items[i], X = key.X + 20, Y = y + 26, LocalX = key.X + 20, LocalY = y + 26 });
-        }
-        var lines = Read(cap with { Texts = texts, Elements = elements }).Select(l => l.Spoken).ToList();
-        Assert.Contains(lines, l => l.StartsWith("UPDATE OR PRINT", StringComparison.Ordinal) && l.EndsWith(", menu open", StringComparison.Ordinal));
+        var lines = Spoken("v2_mfd_atc_datis_print_menu");
+        int key = lines.IndexOf("UPDATE OR PRINT button, menu open");
+        Assert.True(key >= 0);
+        Assert.Equal(new[] { "UPDATE button", "AUTO UPDATE button, grey", "PRINT button", "AUTO PRINT button" }, lines.Skip(key + 1).Take(4));
         Assert.DoesNotContain(">>> button, menu open", lines);
     }
 

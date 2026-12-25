@@ -312,6 +312,10 @@ title.
     came up (`SteppedTo`). An F-PLN's own pair is left out, as Page Down and Page Up turn it.
   - Page Down and Page Up turn an F-PLN by a whole page (`PageFlightPlanAsync`): one step of the KCCU's wheel moves it one row, and
     "Next page" brought one waypoint. Eight steps 150 ms apart moved it eight rows, none lost (live 2026-12-25).
+  - A page with one page key a way is turned by that key (`PagingKey`, `PageByKeyAsync`): on D-ATIS/RECEIVED the wheel does nothing,
+    and "Next page" was said over New York's unmoved page 1 of 2. At an end the aircraft leaves the page as it is ("End of list").
+    That page's "PGE" and "1/2" are one text over a key with no words, which does nothing: it is not listed.
+  - A display reading that failed is made once more before a press is refused (`A350DisplayClicker.ReadForPressAsync`).
   - A key whose words other keys of the page share (D-ATIS's three SEND REQUEST) is followed by its place, not its words
     (`A350MfdPage.OneOfSeveral`): OTHH's ATIS in, the selection stood on OEDF's SEND REQUEST (live 2026-12-25). A form a key's
     list opens (CLEARANCE, DEPARTURE) is drawn a reading after the list goes: the selection still moves to its first line
