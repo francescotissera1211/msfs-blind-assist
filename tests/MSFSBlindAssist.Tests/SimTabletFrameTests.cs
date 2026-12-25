@@ -130,4 +130,38 @@ public class SimTabletFrameTests
         Assert.False(failed.Installed);
         Assert.True(failed.Reply.Failed);                  // an error reply stays one: forgotten at once
     }
+
+    // The debugger names a frame only to a connection made after it (measured 2026-12-25): GSX and Navigraph Charts, opened for the
+    // first time with the window already connected, read "still loading" for good.
+    [Fact]
+    public void AnUnreadFrame_RenewsTheConnection_AtGrowingPauses()
+    {
+        var renewal = new CoherentPmdgEfbClient.FrameRenewal();
+        var at = new List<long>();
+        for (long ms = 0; ms <= 200_000; ms += 100)
+            if (renewal.Due(true, ms)) at.Add(ms);
+        Assert.Equal(new long[] { 1_200, 3_600, 8_400, 18_000, 37_200, 75_600, 135_600, 195_600 }, at);
+    }
+
+    [Fact]
+    public void AFrameReadAgain_StartsThePausesOver()
+    {
+        var renewal = new CoherentPmdgEfbClient.FrameRenewal();
+        Assert.False(renewal.Due(true, 0));
+        Assert.True(renewal.Due(true, 5_000));
+        Assert.False(renewal.Due(false, 6_000));   // read
+        Assert.False(renewal.Due(true, 60_000));   // another app's frame: its own first pause
+        Assert.False(renewal.Due(true, 61_100));
+        Assert.True(renewal.Due(true, 61_200));
+    }
+
+    [Fact]
+    public void OnlyAFrameThePilotCanSee_IsWorthANewConnection()
+    {
+        static CoherentPmdgEfbClient.ScrapeElement Marker(string size) => new() { kind = "frame", text = size, value = "http://127.0.0.1:8744" };
+        var read = new Dictionary<int, (int ContextId, List<CoherentPmdgEfbClient.ScrapeElement> Elements)?> { [1] = (7, new()), [2] = null };
+        Assert.True(CoherentPmdgEfbClient.FrameUnread(new[] { Marker("468x636"), Marker("468x636") }, read));
+        Assert.False(CoherentPmdgEfbClient.FrameUnread(new[] { Marker("468x636"), Marker("0x0") }, read));
+        Assert.False(CoherentPmdgEfbClient.FrameUnread(new[] { Marker("468x636") }, read));
+    }
 }

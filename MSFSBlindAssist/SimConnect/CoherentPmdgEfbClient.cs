@@ -462,6 +462,7 @@ namespace MSFSBlindAssist.SimConnect
             _ = Task.Run(async () =>
             {
                 string answer = "";
+                if (_renewing is { } renewing) await Task.WhenAny(renewing.Task, Task.Delay(RenewWaitMs));
                 try { answer = await EvalAsync(expr, _cts?.Token ?? CancellationToken.None, sendOnlyIf, contextId); }
                 catch { /* a dropped command self-heals on the next poll */ }
                 TakeCommandAnswer(command, answer);
@@ -608,7 +609,9 @@ namespace MSFSBlindAssist.SimConnect
             {
                 try
                 {
-                    if (!await EnsureConnected(ct))
+                    bool connected = await EnsureConnected(ct);
+                    Interlocked.Exchange(ref _renewing, null)?.TrySetResult();
+                    if (!connected)
                     {
                         await WaitBeforeRetry(ct);
                         continue;
@@ -1078,7 +1081,65 @@ namespace MSFSBlindAssist.SimConnect
                     frames[i + 1] = await ReadFrameBySizeAsync(markers[i].text ?? "", used, tried, ct);
             var merged = SpliceFrames(mainElements, frames, out var slots);
             _frameSlots = slots;
+            if (_frameRenewal.Due(FrameUnread(markers, frames), Environment.TickCount64) && _pending.IsEmpty) await RenewConnectionAsync();
             return merged;
+        }
+
+        /// <summary>A frame on screen (never a hidden app's, 0 by 0) that no context could be read for.</summary>
+        internal static bool FrameUnread(IReadOnlyList<ScrapeElement> markers, IReadOnlyDictionary<int, (int ContextId, List<ScrapeElement> Elements)?> frames)
+        {
+            for (int i = 0; i < markers.Count; i++)
+                if (IsPartOfPage(markers[i].text) && (!frames.TryGetValue(i + 1, out var frame) || frame == null)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// When a frame that stays unread is worth a new connection (STAB-14). The debugger names the frames there are when
+        /// Runtime.enable comes and never one made later, nor on a second enable (measured 2026-12-25), so an app opened for the first
+        /// time read "still loading" until the window was opened again. The pauses double, up to a minute: an app whose page really
+        /// does not load costs next to nothing.
+        /// </summary>
+        internal sealed class FrameRenewal
+        {
+            internal const long FirstPauseMs = 1_200, LongestPauseMs = 60_000;
+            private long? _since;
+            private long _pause = FirstPauseMs;
+
+            internal bool Due(bool unread, long nowMs)
+            {
+                if (!unread) { _since = null; _pause = FirstPauseMs; return false; }
+                _since ??= nowMs;
+                if (nowMs - _since < _pause) return false;
+                _since = nowMs;
+                _pause = Math.Min(_pause * 2, LongestPauseMs);
+                return true;
+            }
+        }
+
+        private readonly FrameRenewal _frameRenewal = new();
+        // Set while the connection is renewed: a press made meanwhile waits for it, it is never lost (EnqueueCommand).
+        private volatile TaskCompletionSource? _renewing;
+        private const int RenewWaitMs = 3000;
+
+        // Lets the socket go with its close sent first, or the page stays taken for tens of seconds (CloseThenDrop); the loop's next round
+        // connects again and reads every frame's context anew.
+        private async Task RenewConnectionAsync()
+        {
+            if (Interlocked.Exchange(ref _ws, null) is not { } ws) return;
+            _renewing ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _agentInstalled = false;
+            Log.Debug("SimConnect", $"CoherentPmdgEfbClient ({_titleNeedle}): a frame stays unread, connecting anew");
+            try
+            {
+                using var limit = new CancellationTokenSource(CloseLimitMs);
+                if (ws.State == WebSocketState.Open) await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, limit.Token);
+            }
+            catch { /* the sim is gone, or did not take it in time */ }
+            finally
+            {
+                try { ws.Abort(); } catch { }
+                ReleasePage();
+            }
         }
 
         /// <summary>Raises the push for one full element list, only when it differs from the last one pushed.</summary>
@@ -1513,11 +1574,7 @@ namespace MSFSBlindAssist.SimConnect
                     do
                     {
                         res = await ws.ReceiveAsync(new ArraySegment<byte>(buf), CancellationToken.None);
-                        if (res.MessageType == WebSocketMessageType.Close)
-                        {
-                            _connected = false; _agentInstalled = false;
-                            return;
-                        }
+                        if (res.MessageType == WebSocketMessageType.Close) return;
                         ms.Write(buf, 0, res.Count);
                     } while (!res.EndOfMessage);
 
@@ -1531,12 +1588,15 @@ namespace MSFSBlindAssist.SimConnect
             }
             finally
             {
-                _connected = false; _agentInstalled = false;
                 // No answer can come on a closed socket: fail its waiting evals now (the reader's
                 // install among them), not at their 5 s timeout. Only while it is still the client's
-                // socket, so an old socket's late end never fails the evals of the one after it.
+                // socket, so an old socket's late end never fails the evals of the one after it, nor
+                // calls that one lost.
                 if (ReferenceEquals(_ws, ws))
+                {
+                    _connected = false; _agentInstalled = false;
                     foreach (var kv in _pending) kv.Value.TrySetCanceled();
+                }
             }
         }
 
