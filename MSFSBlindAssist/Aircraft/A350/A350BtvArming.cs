@@ -245,6 +245,16 @@ public static class A350BtvArming
     /// <summary>The LANDING tab's BTV EXIT AT field among the function panel's lines.</summary>
     public static bool IsExitField(MfdLine line) => line.Kind == "field" && line.Spoken.StartsWith(ExitFieldLabel, StringComparison.Ordinal);
 
+    /// <summary>Whether the BTV EXIT AT field still holds an exit, from its line; not known without one.</summary>
+    public static bool HoldsExit(string? field) => FieldValue(field) is { } value && Whole.IsMatch(value);
+
+    /// <summary>What Clear BTV says at its end: the autobrake, and the exit when the ND keeps it (<paramref name="field"/>: the BTV EXIT AT
+    /// field after CLR and ENTER). On the ground it does: CLR, BACKSPACE, a 0 and A/BRK all left it there (OTHH from the stand at OMDB,
+    /// 2026-12-25), and only the map's own SET and UNSET BTV EXIT take it off. With BTV armed A/BRK, pressed after, wipes it.</summary>
+    public static string ClearedSentence(string? autobrake, string? field, bool wasArmed, int mode, int range) =>
+        (autobrake == Btv ? "BTV still armed." : "BTV off.")
+        + (!HoldsExit(field) || wasArmed && autobrake != Btv ? "" : $" The ND keeps the exit, {FieldValue(field)}.") + Back(mode, range);
+
     /// <summary>What the BTV EXIT AT field shows of a typed distance.</summary>
     public enum ExitEntry
     {

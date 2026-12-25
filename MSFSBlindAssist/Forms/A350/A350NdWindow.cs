@@ -44,6 +44,9 @@ public sealed class A350NdWindow : Form
     private A350BtvArming.ExitsRead? _exitsRead;
     /// <summary>What the ND's exit row showed beside the distance in the Arm exit run going on (<see cref="A350BtvArming.ReadExitRow"/>).</summary>
     private string? _exitRowShows;
+
+    /// <summary>The BTV EXIT AT field's line after Clear BTV's keys (<see cref="A350BtvArming.ClearedSentence"/>).</summary>
+    private string? _exitLeft;
     private bool _arming;
     private IntPtr _previousWindow;
     private readonly A350FreshDraws _draws = new(() => Environment.TickCount64, (long)A350PfdMonitor.MaxAge.TotalMilliseconds);
@@ -689,7 +692,7 @@ public sealed class A350NdWindow : Form
             return;
         }
         string? now = Autobrake(after);
-        _announcer.AnnounceImmediate((now == "BTV" ? "BTV still armed." : "BTV off.") + A350BtvArming.Back(mode, range));
+        _announcer.AnnounceImmediate(A350BtvArming.ClearedSentence(now, _exitLeft, brake == "BTV", mode, range));
     }
 
     /// <summary>Ends a run the window's closing stopped: the ND put back and the pilot told, who hears nothing else of it. With the
@@ -841,7 +844,15 @@ public sealed class A350NdWindow : Form
                 bool cleared = await _input.PressInTurnAsync(side, new[] { "CLR", "ENTER" });
                 if (Gone) return null;
                 await _input.ReleaseEntryAsync(side);   // the box keeps the focus after ENTER, as after an entry [A350-18]
-                return cleared ? null : A350MfdInput.KeysNotTakenSaid;
+                if (!cleared) return A350MfdInput.KeysNotTakenSaid;
+                _exitLeft = null;
+                for (int waited = 0; waited <= A350BtvArming.EntryShownMs && !Gone; waited += A350BtvArming.ReadEveryMs)
+                {
+                    _exitLeft = (await FindAsync(side, A350BtvArming.IsExitField, 0))?.Spoken;
+                    if (_exitLeft != null && !A350BtvArming.HoldsExit(_exitLeft)) break;
+                    await Wait(A350BtvArming.ReadEveryMs);
+                }
+                return null;
             case A350BtvArming.CloseFunctions:
                 if (await FindAsync(side, l => l.Kind == "tab", 0) != null && await FindAsync(side, l => l.Spoken == "Functions button", 1000) is { } open)
                     await ClickAsync(side, open);
@@ -1007,6 +1018,7 @@ public sealed class A350NdWindow : Form
         int mine = _actionGeneration + 1;
         _answersUntil = Environment.TickCount64 + AnswerMs;
         await AfterActionAsync();
+        if (types) await SayNotTakenAsync(line, typed);
         if (line.Kind != "map") return;
         // With a menu open, the aircraft may only close it on a click elsewhere: Enter on a name asks for that name's menu.
         if (overMenu && NoMenuCame(mine))
@@ -1021,6 +1033,22 @@ public sealed class A350NdWindow : Form
         await Wait(900);
         await RefreshAsync(true);
         if (NoMenuCame(mine)) _announcer.Announce(NoMenuThere);
+    }
+
+    /// <summary>A typed entry the ND did not take, its box as before (0 for BTV EXIT AT, 2026-12-25): the ND has no line for a refusal.</summary>
+    private async Task SayNotTakenAsync(MfdLine field, string typed)
+    {
+        int mine = _actionGeneration;
+        for (int read = 0; ; read++)
+        {
+            if (IsDisposed || Gone || mine != _actionGeneration) return;
+            var now = _lines.FirstOrDefault(l => l.Kind == "field" && l.ClickX == field.ClickX && l.ClickY == field.ClickY);
+            if (now?.Spoken != field.Spoken || field.Spoken.Contains(typed, StringComparison.OrdinalIgnoreCase)) return;
+            if (read == 3) break;
+            await Wait(600);
+            await RefreshAsync(true);
+        }
+        _announcer.Announce("Not taken, " + A350MfdWording.Speak("field", field.Spoken));
     }
 
     // After a press on the map, the last one of the window: no menu is on it.
