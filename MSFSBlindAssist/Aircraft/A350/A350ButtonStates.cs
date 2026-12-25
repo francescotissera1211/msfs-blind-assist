@@ -74,6 +74,15 @@ internal static class A350ButtonStates
     private static A350ButtonState Navaid(string side, int n) => new(new[] { $"INI_{side}_VOR{n}_ACTIVE", $"INI_{side}_ADF{n}_ACTIVE" },
         v => v[0] >= 0.5 ? "VOR" : v[1] >= 0.5 ? "ADF" : "Off");
 
+    // A press lets a FIRE button out, and no other press takes it back. While it stands out the APU does not start and the agents
+    // are armed, and no light of its own says so (live 2026-12-25: the APU's button left out after a fire, its light off, START
+    // doing nothing). The cockpit shows it standing out: the button's animation reads this variable.
+    private static A350ButtonState Fire(string id) =>
+        new(new[] { $"INI_FIRE_{id}_FIRE_PB" }, v => FireState(v[0] >= 0.5, v[1] >= 0.5), $"FIRE_{id}_LIGHT");
+
+    /// <summary>A FIRE button's state: its light, and that it stands out once pressed ("On", "Off, released").</summary>
+    public static string FireState(bool released, bool light) => (light ? "On" : "Off") + (released ? ", released" : "");
+
     /// <summary>Buttons whose light says less than the state they switch, or lights at other times (the ADIRS keys' OFF light is
     /// dark while the mode selector is OFF): their label reads the state, not the light.</summary>
     public static readonly IReadOnlyDictionary<string, A350ButtonState> OverLamps = new Dictionary<string, A350ButtonState>(StringComparer.Ordinal)
@@ -84,6 +93,7 @@ internal static class A350ButtonStates
         ["A350_IRS_ADR_3"] = Adirs("INI_ADR3_BUTTON", "IRS_ADR_3_SEQ1_LIGHT"),
         ["A350_IRS_IR_1"] = Adirs("INI_IR1_STATE", "IRS_IR_1_SEQ1_LIGHT"), ["A350_IRS_IR_2"] = Adirs("INI_IR2_STATE", "IRS_IR_2_SEQ1_LIGHT"),
         ["A350_IRS_IR_3"] = Adirs("INI_IR3_STATE", "IRS_IR_3_SEQ1_LIGHT"),
+        ["A350_FIRE_ENG_1"] = Fire("ENG_1"), ["A350_FIRE_ENG_2"] = Fire("ENG_2"), ["A350_FIRE_APU"] = Fire("APU"),
     };
 
     /// <summary>
