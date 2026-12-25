@@ -241,9 +241,12 @@ public sealed class A350DisplayService : IDisposable
     private bool EnsureAttached()
     {
         if (_engine == null) return false;
-        if (_engine.Attached) return true;
         var now = DateTime.UtcNow;
-        if (!_status.MayLocate(now)) return false;
+        if (_engine.Attached)
+        {
+            if (!LookAgainForMissing()) return true;
+        }
+        else if (!_status.MayLocate(now)) return false;
         var failure = _engine.Attach();
         if (failure == null && _engine.AircraftChanged)
         {
@@ -259,6 +262,37 @@ public sealed class A350DisplayService : IDisposable
             Say(_status.Report(why, A350Flight(), now));
         }
         return failure == null;
+    }
+
+    // The component finds the A350's displays once, as it finds the A350, and keeps what there was. A flight load builds them one after
+    // another: found a second too early (live 2026-12-26), one display unit of six was all it knew, and no screen read again until
+    // MSFSBA was restarted. So while a unit or a gauge is missing in a flight, the A350 is looked for again (about 0.3 s a look).
+    private static readonly TimeSpan FirstLookAgain = TimeSpan.FromSeconds(3), LastLookAgain = TimeSpan.FromSeconds(30);
+    private static readonly int UnitCount = Enum.GetValues<A350Unit>().Length;
+
+    // The worker thread's own.
+    private bool _unitMissing;
+    private readonly HashSet<(string, int)> _gaugesMissing = new();
+    private DateTime? _nextLook;     // null: the next request looks
+    private TimeSpan _lookAgain = FirstLookAgain;
+
+    /// <summary>Whether a request looks for the A350 once more although it is there: some of its displays are missing, in a flight, and the
+    /// last look for them was long enough ago (each wait twice the one before, up to <see cref="LastLookAgain"/>).</summary>
+    private bool LookAgainForMissing()
+    {
+        if (!_unitMissing && _gaugesMissing.Count == 0)
+        {
+            _nextLook = null;
+            _lookAgain = FirstLookAgain;
+            return false;
+        }
+        var now = Clock();
+        if (now < _nextLook || !A350Flight()) return false;
+        Log.Info("A350Display", "some displays are missing (" + (_unitMissing ? "display units" : string.Join(", ", _gaugesMissing.Select(g => $"{g.Item1}#{g.Item2}")))
+            + "): looking for the A350 again");
+        _nextLook = now + _lookAgain;
+        _lookAgain = _lookAgain * 2 < LastLookAgain ? _lookAgain * 2 : LastLookAgain;
+        return true;
     }
 
     /// <summary>Speaks a status sentence, never once the service is disposed: a preparation or a draw queued before it ends
@@ -567,6 +601,7 @@ public sealed class A350DisplayService : IDisposable
                 Diagnostics.Warn($"{UnitClass}: {ex.Message}{(attempt == 0 ? ", retried" : "")}" + (ex.Detail == null ? "" : Environment.NewLine + ex.Detail));
             return null;
         }
+        _unitMissing = facts.Count < UnitCount;
         if (UnitsRead is { } handlers)
             foreach (var handler in handlers.GetInvocationList().Cast<Action<IReadOnlyList<A350UnitFacts>, DateTime>>())
             {
@@ -769,6 +804,9 @@ public sealed class A350DisplayService : IDisposable
     /// display's each error at most once a minute (<see cref="A350ReaderStats.LogFailure"/>).</summary>
     private void NoteDraw(string gauge, int index, A350DrawCapture cap, bool retrying)
     {
+        // Failed and not torn: the component knows no such gauge, or not yet (LookAgainForMissing).
+        if (gauge != UnitClass && !cap.Ok && !cap.Torn) _gaugesMissing.Add((gauge, index));
+        else _gaugesMissing.Remove((gauge, index));
         _stats.Drew(gauge, index, cap.Milliseconds, cap.Ok, cap.Texts.Count(t => t.Text.Any(char.IsControl)));
         if (!cap.Ok && _stats.LogFailure(gauge, index, cap.Error!, DateTime.UtcNow))
             Diagnostics.Warn($"{gauge}#{index}: {cap.Error}{(retrying ? ", retried" : "")}" + (cap.Detail == null ? "" : Environment.NewLine + cap.Detail));
