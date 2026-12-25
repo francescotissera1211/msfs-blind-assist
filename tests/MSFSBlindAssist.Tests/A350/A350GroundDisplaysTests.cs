@@ -18,11 +18,13 @@ public class A350GroundDisplaysTests
     [Theory]
     [InlineData("v2_nd_chrono_running", "Chrono: 21 seconds, green")]
     [InlineData("v2_nd_chrono_1h30", "Chrono: 1 hour 30 minutes, green")]
+    [InlineData("v2_nd_plan_zoom2_chrono", "Chrono: 3 minutes 9 seconds, green")]   // no panel under the map: 207 px lower
     public void The_nd_says_its_chronometer_in_words(string fixture, string line)
     {
         var nd = A350GroundDisplays.ReadNd(NdOf(fixture));
         Assert.Contains(line, nd);
-        Assert.DoesNotContain(nd, l => l.StartsWith("00 ", StringComparison.Ordinal) || l.StartsWith("01", StringComparison.Ordinal) || l.StartsWith("H,", StringComparison.Ordinal));
+        Assert.DoesNotContain(nd, l => l.StartsWith("00 ", StringComparison.Ordinal) || l.StartsWith("01", StringComparison.Ordinal) || l.StartsWith("H,", StringComparison.Ordinal)
+            || fixture == "v2_nd_plan_zoom2_chrono" && l.StartsWith("Vertical display", StringComparison.Ordinal));
     }
 
     // OTHH's map from the stand at OMDB, 2026-12-25: no vertical display is drawn, and the ND's own message boxes stand where its caption would.

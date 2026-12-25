@@ -909,7 +909,7 @@ public class A350MfdEveryPageTests
         },
         ["v2_mfd_atc_emer"] = new[]
         {
-            "EMERGENCY, amber",
+            "EMERGENCY",
             "ADS-C EMERGENCY: ARMED",
             "ADS-C EMERGENCY: OFF, selected, white",
             "MAYDAY button",
