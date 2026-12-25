@@ -14,7 +14,7 @@ public static class A350MfdShapes
     public static IReadOnlyList<MfdLine> ReadCapture(A350DrawCapture own) => A350MfdPage.Read(ToScreen(own));
 
     /// <summary>An MFD's own capture's open list (<see cref="A350MfdPage.ListOf"/>), or null with none open.</summary>
-    public static MfdList? ListOfCapture(A350DrawCapture own) => A350MfdPage.ListOf(ToScreen(own));
+    public static MfdList? ListOfCapture(A350DrawCapture own, float? at = null) => A350MfdPage.ListOf(ToScreen(own), at);
 
     /// <summary>An MFD's own capture (one display's, in its own coordinates) as its screen model. <paramref name="side"/> only
     /// labels the screen (<see cref="MfdScreen.Side"/>, which composition does not read): it moves nothing.</summary>
@@ -32,9 +32,10 @@ public static class A350MfdShapes
         // ATC CLEARANCE list): its scrollbar's thumb, right of the rows, is as long against them as the rows are against the list, and
         // as far down as the list is scrolled (OMDB 12R's ten SIDs under nine rows, live 2026-11-03). A thumb is narrow (ThumbMaxWidth)
         // and is no element's own fill: a key drawn flush right of the rows (2.0.0's "WHEN CAN WE EXPECT", 179 px wide beside the
-        // CLEARANCE list) is not one. Every drop-down row carries the list's place, copies and zero-size ones too.
-        var rows = ListRows(elements);
-        if (rows.Count > 0)
+        // CLEARANCE list) is not one. Every drop-down row carries the list's place, copies and zero-size ones too (with two lists open,
+        // each its own).
+        var lists = A350MfdPage.Lists(elements);
+        foreach (var rows in lists)
         {
             var r = rows.Select(i => raw[i]).ToList();
             float x0 = r.Min(e => e.X), x1 = r.Max(e => e.X + e.RectW), top = r.Min(e => e.Y), bottom = r.Max(e => e.Y + e.RectH);
@@ -50,7 +51,7 @@ public static class A350MfdShapes
                 first = (int)Math.Round((thumb.Y0 - top) / (bottom - top) * total);
             }
             for (int i = 0; i < elements.Count; i++)
-                if (elements[i].Class == ListRow)
+                if (elements[i].Class == ListRow && (lists.Count == 1 || A350MfdPage.SameList(elements[i], elements[rows[0]])))
                     elements[i] = elements[i] with { Scroll = first, Total = total };
             // The KCCU's cyan box marks the row DOWN and UP move (on 1.2.8 none on a list just opened; on 2.0.0 a frame menu opens
             // with its first row boxed): its first copy is Highlighted.
