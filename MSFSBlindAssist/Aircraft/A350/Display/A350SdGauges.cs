@@ -34,6 +34,64 @@ public static partial class A350SdSymbols
     private static (string, string, string?) Outlet(A350SymbolPlace place, IReadOnlyList<DrawnShape> shapes) =>
         Leaf(shapes, (place.X, place.Y), place.Boxes![0]) is { } leaf ? (leaf.Closed ? "closed" : "open", leaf.Colour, null) : Unknown("no leaf at its joint");
 
+    private static (string Said, IReadOnlyList<A350Rect> Covers, string? Unread) LabelledOutlet(A350SymbolPlace place, IReadOnlyList<DrawnShape> shapes,
+        IReadOnlyList<DrawnText> texts)
+    {
+        var (state, colour, why) = Outlet(place, shapes);
+        return why != null ? ("", Array.Empty<A350Rect>(), why) : ($"{state}, {colour}", LabelsSaid(place, texts, amberSaid: false).ToList(), null);
+    }
+
+    // Outflow valve, CAB PRESS's two: a leaf of 40 px about a joint, flat to the left while shut (v2_sd_press_ditching), upright fully
+    // open (_apu, on the stand), between them while it holds the cabin (_air: nearly shut). The page draws its scale and no figure: the
+    // part of its quarter turn is said, to 5 percent.
+    private static (string Said, IReadOnlyList<A350Rect> Covers, string? Unread) Outflow(A350SymbolPlace place, IReadOnlyList<DrawnShape> shapes)
+    {
+        const float Length = 40, Stroke = 4;
+        var none = Array.Empty<A350Rect>();
+        var joint = shapes.FirstOrDefault(s => IsJoint(s, place.X, place.Y));
+        if (joint == null) return ("", none, null);
+        var leaves = shapes.Where(s => s.Kind == "stroke" && ColourOf(s) == ColourOf(joint) && !IsRing(s, 0, JointMax)
+            && Math.Abs(s.X1 - place.X) <= 6 && Math.Abs(s.Y1 - place.Y) <= 6)
+            .Select(s => (X: Math.Max(0, A350ShapeReader.Width(s) - Stroke), Y: Math.Max(0, A350ShapeReader.Height(s) - Stroke)))
+            .Where(l => Math.Abs(MathF.Sqrt(l.X * l.X + l.Y * l.Y) - Length) <= 5).ToList();
+        if (leaves.Count != 1) return ("", none, leaves.Count == 0 ? "no leaf at its joint" : "two leaves");
+        string part = Part(MathF.Atan2(leaves[0].Y, leaves[0].X) * 2 / MathF.PI, "closed");
+        return ($"{(part == "closed" ? part : part == "full" ? "fully open" : "open " + part)}, {ColourOf(joint)}", none, null);
+    }
+
+    // Reservoir, HYD's: a glass 28 by 142 px with its level a fill from the foot, beside it the green normal range and the amber low one.
+    // It has no figure: the part of the glass is said, to 5 percent, and the range the level stands beside.
+    private static (string Said, IReadOnlyList<A350Rect> Covers, string? Unread) Reservoir(A350SymbolPlace place, IReadOnlyList<DrawnShape> shapes,
+        IReadOnlyList<DrawnText> texts)
+    {
+        const float Width = 28, Height = 142, Edge = 1;
+        var none = Array.Empty<A350Rect>();
+        var glass = shapes.FirstOrDefault(s => s.Kind == "stroke" && ColourOf(s) == "white" && Near(s, place)
+            && Math.Abs(A350ShapeReader.Width(s) - Width) <= 2 && Math.Abs(A350ShapeReader.Height(s) - Height) <= 2);
+        if (glass == null) return ("", none, null);
+        var fills = shapes.Where(s => s.Kind == "fill" && s.Y1 <= glass.Y1 + Edge && s.Y0 >= glass.Y0 - Edge).ToList();
+        var levels = fills.Where(s => Math.Abs(s.X0 - glass.X0) <= 3 && Math.Abs(s.X1 - glass.X1) <= 3 && Math.Abs(s.Y1 - glass.Y1) <= 3).ToList();
+        if (levels.Count != 1) return ("", none, levels.Count == 0 ? "no level in its glass" : "two levels");
+        string part = Part((levels[0].Y1 - levels[0].Y0) / (Height - 2 * Edge), "empty");
+        string range = fills.FirstOrDefault(s => s.X0 > glass.X1 - 5 && s.X0 < glass.X1 && s.X1 > glass.X1 && s.Y0 <= levels[0].Y0 && levels[0].Y0 <= s.Y1) is { } beside
+            ? $", in the {ColourOf(beside)} range" : "";
+        return ($"{part}, {ColourOf(levels[0])}{range}", LabelsSaid(place, texts, amberSaid: false).ToList(), null);
+    }
+
+    // The cabin's vertical speed target, CAB PRESS's in MAN: a cyan ring on the scale's rim, 95 px about the place, 0 to its left and 44.8
+    // degrees a thousand feet a minute, held at 2000 beyond the scale (measured at eight targets, OTHH 2026-12-25). It has no figure.
+    private static (string Said, IReadOnlyList<A350Rect> Covers, string? Unread) SpeedTarget(A350SymbolPlace place, IReadOnlyList<DrawnShape> shapes)
+    {
+        const float Rim = 95, AtZero = 1.8f, DegreesPerThousand = 44.8f;
+        var none = Array.Empty<A350Rect>();
+        var rings = shapes.Where(s => ColourOf(s) == "cyan" && IsRing(s, JointMin, JointMax)).Select(s => A350ShapeReader.Centre(s))
+            .Select(c => (X: place.X - c.X, Y: place.Y - c.Y)).Where(c => Math.Abs(MathF.Sqrt(c.X * c.X + c.Y * c.Y) - Rim) <= 4).ToList();
+        if (rings.Count != 1) return ("", none, rings.Count == 0 ? null : "two marks on its scale");
+        int target = (int)Math.Round((MathF.Atan2(rings[0].Y, rings[0].X) * 180 / MathF.PI - AtZero) / DegreesPerThousand * 20) * 50;
+        string figure = target >= 2000 ? "2000 FT/MIN or more" : target <= -2000 ? "-2000 FT/MIN or less" : FormattableString.Invariant($"{target} FT/MIN");
+        return ($"{figure}, cyan", none, null);
+    }
+
     // Gear, WHEEL's: a triangle of three struts while the gear is down, nothing while it is not; its doors each a leaf from its joint
     // (v2_sd_wheel_gear_down, _gear_up, _gear_moving: the doors open and no triangle). The aircraft draws the triangle red or amber for a
     // gear not locked down or up (its own page's two faults, never recorded): "not locked", with the colour as drawn.
