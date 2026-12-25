@@ -122,7 +122,8 @@ public static class A350GroundDisplays
     /// <param name="skip">Texts another reader has taken (the ND's controls, <see cref="A350NdPage"/>).</param>
     /// <param name="trackSelected">The FCU in TRK/FPA (L:INI_TRACK_FPA_STATE, which the draw cannot show): the selected mark reads
     /// "Selected track" (<see cref="A350NdMap.SelectedHeadingLine"/>).</param>
-    public static IReadOnlyList<string> ReadNd(A350DrawCapture capture, Func<DrawnText, bool>? skip = null, bool trackSelected = false)
+    /// <param name="beams">Where the bars and bearing pointers stand (<see cref="A350NdBeams"/>); null leaves them out.</param>
+    public static IReadOnlyList<string> ReadNd(A350DrawCapture capture, Func<DrawnText, bool>? skip = null, bool trackSelected = false, A350NdBeams? beams = null)
     {
         var texts = NdTexts(capture).Where(t => skip?.Invoke(t) != true).ToList();
         // The airport map at a zoom range (A350NdMap): read by kind, before the rows; its texts are not read again.
@@ -234,6 +235,7 @@ public static class A350GroundDisplays
             used.Add(pointer);
             used.UnionWith(block);
             var rows = block.GroupBy(c => (int)MathF.Round(c.Y / 8)).Select(g => string.Join(" ", g.Select(c => c.Text)));
+            if (beams?.PointerWords(pointer.Text) is { } needle) rows = rows.Append(needle);
             o.Add($"{pointer.Text}: {string.Join(", ", rows)}, {pointer.Colour}");
         }
         // The ANF's two-line flag at the top: the airport shown is not in the flight plan (PLAN).
@@ -266,6 +268,8 @@ public static class A350GroundDisplays
             if (course.Count > 0) said.Add($"course {string.Concat(course.Select(c => c.Text))}");
             said.AddRange(ident.Select(c => c.Text));
             o.Add($"Receiver: {string.Join(", ", said)}, {value.Concat(course).Concat(ident).FirstOrDefault()?.Colour ?? courseName.Colour}");
+            // The bar belongs to the course pointer, which stands only with a course ("---" draws none).
+            if (receiver != null && course.Any(c => c.Text.Any(char.IsDigit)) && beams?.BarLine(receiver.Text) is { } bar) o.Add(bar);
         }
         // The TO waypoint block, top right (1.2.8's climb: the name "BI614" white at 654,36, the track to it "296" green at 759,36, the
         // distance a line under, "6." and a smaller "2" green then "NM" cyan at 732 to 751,69, the ETA "07:20" green at 780,100). One line,
@@ -485,10 +489,11 @@ public static class A350GroundDisplays
         return -1;
     }
 
-    /// <summary>A map's name drawn over by what stands at <paramref name="cover"/>: drawn before it, at fractional pixels as the map places
-    /// its names.</summary>
-    internal static bool NameHidden(DrawnText t, int at, int cover) => at < cover && t.Y is >= CoveredTop and < VerticalScales.PlotBottom
-        && t.Text.Any(char.IsLetter) && !A350NdMap.AtWholePixels(t.X, t.Y);
+    /// <summary>A name that is not on the screen because of what stands at <paramref name="cover"/>: a map's name drawn over by it (drawn
+    /// before it, at fractional pixels as the map places its names), or the vertical display's own name beyond its plot, drawn after it and
+    /// cut away (OMDB, 2026-12-25: DB586, the point after the last one shown, at 808,646 on every range; it read as a place on the map).</summary>
+    internal static bool NameHidden(DrawnText t, int at, int cover) => cover >= 0 && t.Text.Any(char.IsLetter) && !A350NdMap.AtWholePixels(t.X, t.Y)
+        && (at < cover ? t.Y is >= CoveredTop and < VerticalScales.PlotBottom : t.Clipped);
 
     /// <summary>The vertical display's two scales, read from their labels (live 2026-10-30, 40 NM: "0" to "40" at x 175 to 707; "0" to "15000" at y 971
     /// to 784, the tick about 10 px above its label's y). <see cref="EndX"/> is the last range label's.</summary>

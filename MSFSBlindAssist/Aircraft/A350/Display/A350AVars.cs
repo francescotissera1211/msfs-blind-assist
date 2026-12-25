@@ -11,7 +11,7 @@ public sealed record A350AVar(string Ask, string Key, string Name, string Units)
 /// </summary>
 public static class A350AVars
 {
-    public static readonly IReadOnlyList<A350AVar> All = new[]
+    public static readonly IReadOnlyList<A350AVar> All = new A350AVar[]
     {
         Var("TURB ENG N2", 1, "Percent"), Var("TURB ENG N2", 2, "Percent"),
         Var("KOHLSMAN SETTING HG", 1, "inches of mercury"), Var("KOHLSMAN SETTING HG", 2, "inches of mercury"),
@@ -22,11 +22,31 @@ public static class A350AVars
         Var("RUDDER POSITION", 0, "POSITION"),
         // Asked by the ND on the stand (2026-10-30, every display drawn): unanswered, they read 0.
         Var("TOTAL WEIGHT", 0, "kg"), Var("AMBIENT PRESSURE", 0, "hectopascal"),
+        // Asked by the PFD from the first draw: the slip index's.
+        Var("ACCELERATION BODY X", 0, "G Force"),
+    // Asked by the EFIS on ROSE VOR and ROSE LS (2026-12-25, a VOR tuned by hand on the stand): unanswered, the ND's receiver read "0.00"
+    // for 115.20.
+    }.Concat(new[] { 1, 2, 3 }.SelectMany(Receiver)).ToArray();
+
+    /// <summary>What the EFIS asks of one radio (VOR 1, VOR 2 and the LS), and its two angles, which the ND's bars and pointers are read
+    /// from (<see cref="A350NdBeams"/>).</summary>
+    private static IEnumerable<A350AVar> Receiver(int nav) => new[]
+    {
+        Frequency(nav, "Megahertz"), Frequency(nav, "Hz"),
+        Var("NAV HAS NAV", nav, "BOOL"), Var("NAV HAS LOCALIZER", nav, "BOOL"), Var("NAV HAS GLIDE SLOPE", nav, "BOOL"), Var("NAV HAS DME", nav, "BOOL"),
+        Var("NAV RADIAL ERROR", nav, "degrees"), Var("NAV RADIAL", nav, "degrees"),
     };
+
+    /// <summary>"NAV FREQUENCY" is the aircraft's name for it; SimConnect knows it as NAV ACTIVE FREQUENCY.</summary>
+    private static A350AVar Frequency(int nav, string units) => new($"NAV FREQUENCY:{nav}|{units}", $"A350_AVAR_NAV_FREQUENCY_{nav}_{units.ToUpperInvariant()}",
+        $"NAV ACTIVE FREQUENCY:{nav}", units);
 
     /// <summary>Index 0 is a variable with no index ("PLANE LATITUDE:0" asks for PLANE LATITUDE).</summary>
     private static A350AVar Var(string name, int index, string units) =>
-        new($"{name}:{index}|{units}", $"A350_AVAR_{name.Replace(' ', '_')}_{index}", index == 0 ? name : $"{name}:{index}", units);
+        new($"{name}:{index}|{units}", KeyOf(name, index), index == 0 ? name : $"{name}:{index}", units);
+
+    /// <summary>The definition key a variable is streamed under.</summary>
+    internal static string KeyOf(string name, int index) => $"A350_AVAR_{name.Replace(' ', '_')}_{index}";
 
     /// <summary>One inch of mercury in millibars: a baro asked in millibars is answered from the inches.</summary>
     public const double MillibarsPerInch = AltimeterPhrase.HpaPerInHg;
