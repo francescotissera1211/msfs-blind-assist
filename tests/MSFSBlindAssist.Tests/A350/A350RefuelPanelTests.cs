@@ -176,9 +176,6 @@ public class A350RefuelPanelTests
     [InlineData("A350_STAT_REFUEL_MODE", 2, "Manual refuel")]
     [InlineData("A350_STAT_REFUEL_IN_PROGRESS", 1, "In progress")]
     [InlineData("A350_STAT_REFUEL_IN_PROGRESS", 0, "Not in progress")]
-    [InlineData("A350_STAT_REFUEL_PRESELECTED", 1, "Cannot be read until Auto or Manual refuel has been chosen once")]
-    [InlineData("A350_STAT_REFUEL_PRESELECTED", 2, "Increasing, cannot be read until Auto or Manual refuel has been chosen once")]
-    [InlineData("A350_STAT_REFUEL_PRESELECTED", 0, "Decreasing, cannot be read until Auto or Manual refuel has been chosen once")]
     public void A_status_line_says_its_state(string key, double value, string text)
     {
         Assert.Contains(key, _def.GetPanelDisplayVariables()[Panel]);
@@ -260,6 +257,38 @@ public class A350RefuelPanelTests
         _cache[_def.KeyForInput("INI_IS_METRIC")] = metric;
         await A350DarkTests.Fed(_ => null, (g, _) => g == "REFUEL_PANEL" ? Drawn("v2_refuel_preselect") : null, _def);
         Assert.Equal(said, Shown(IniBuildsA350Definition.RefuelPreselectedKey, held));
+    }
+
+    /// <summary>Each reason in its own words: a figure missing for another cause must not send the pilot to the mode selector.</summary>
+    [Theory]
+    [InlineData("v2_refuel_on", 1, "Cannot be read until Auto or Manual refuel has been chosen once")]
+    [InlineData("v2_refuel_on", 2, "Increasing, cannot be read until Auto or Manual refuel has been chosen once")]
+    [InlineData("v2_refuel_test", 1, "Not shown during the shutoff test")]
+    [InlineData("v2_refuel_preselect", 1, "Not available yet")]   // the aircraft's unit is not read yet
+    [InlineData(null, 0, "Decreasing, the A350 displays are not available yet.")]
+    public async Task A_missing_preselected_quantity_says_why(string? fixture, double held, string said)
+    {
+        await A350DarkTests.Fed(_ => null, (g, _) => g == "REFUEL_PANEL" && fixture != null ? Drawn(fixture) : null, _def);
+        Assert.Equal(said, Shown(IniBuildsA350Definition.RefuelPreselectedKey, held));
+    }
+
+    // Review 2026-12-25: the guard asked only whether the same button was held, so the figure was said while the other one ran it down.
+    [Fact]
+    public void Working_the_switch_again_leaves_the_quantity_to_the_later_let_go()
+    {
+        _cache[_def.KeyForInput("INI_IS_METRIC")] = 1;
+        _cache[_def.KeyForInput(Switch)] = 1;
+        var waits = new Queue<TaskCompletionSource>();
+        _def.Delay = _ => { var w = new TaskCompletionSource(); waits.Enqueue(w); return w.Task; };
+        _def.DrawRefuelDisplay = () => Task.FromResult<A350DrawCapture?>(Drawn("v2_refuel_preselect"));
+        Set("A350_REFUEL_PRESELECT_INCREASE", 1);
+        Set("A350_REFUEL_PRESELECT_INCREASE", 1);
+        Set("A350_REFUEL_PRESELECT_DECREASE", 1);
+        waits.Dequeue().SetResult();
+        Assert.Empty(_speech.All);
+        Set("A350_REFUEL_PRESELECT_DECREASE", 1);
+        waits.Dequeue().SetResult();
+        Assert.Equal(new[] { "Preselected quantity: 58200 kilograms" }, _speech.All);
     }
 
     [Fact]

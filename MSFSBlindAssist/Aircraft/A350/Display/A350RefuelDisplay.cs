@@ -24,7 +24,7 @@ public static class A350RefuelDisplay
     {
         var texts = capture.Texts.Where(t => t.Text.Trim().Length > 0).ToList();
         if (texts.Count == 0) return new[] { "Refuel panel display: blank. " + NotReadable + "." };
-        if (texts.All(t => t.Text.Trim().All(c => c == '='))) return new[] { $"Shutoff test: every figure lit, {texts[0].ColourName}" };
+        if (IsTest(texts)) return new[] { $"Shutoff test: every figure lit, {texts[0].ColourName}" };
         var lines = new List<string>();
         foreach (var t in texts.OrderBy(t => t.Y).ThenBy(t => t.X))
         {
@@ -41,6 +41,15 @@ public static class A350RefuelDisplay
     public static int? PreselectedKilograms(A350DrawCapture capture) =>
         capture.Texts.Where(t => t.X > MiddleX).Select(t => Total.Match(t.Text.Trim())).FirstOrDefault(m => m.Success) is { } total
             ? int.Parse(total.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+
+    /// <summary>Why a draw shows no preselected quantity: it is blank, or in its shutoff test; null for a draw that should have one.</summary>
+    public static string? NoQuantity(A350DrawCapture capture)
+    {
+        var texts = capture.Texts.Where(t => t.Text.Trim().Length > 0).ToList();
+        return texts.Count == 0 ? NotReadable : IsTest(texts) ? "Not shown during the shutoff test" : null;
+    }
+
+    private static bool IsTest(IReadOnlyList<DrawnText> texts) => texts.All(t => t.Text.Trim().All(c => c == '='));
 
     private static string TankName(float x) =>
         Math.Abs(x - MiddleX) < TankWindow ? "Center tank" : x < MiddleX ? "Left tank" : "Right tank";

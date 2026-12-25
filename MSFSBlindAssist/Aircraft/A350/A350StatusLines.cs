@@ -63,7 +63,7 @@ public static class A350StatusLines
         new A350StatusLine("A350_STAT_REFUEL_IN_PROGRESS", RefuelMode, "INI_REFUEL_IN_PROGRESS", "Refueling",
             v => v >= 0.5 ? "In progress" : "Not in progress"),
         new A350StatusLine("A350_STAT_REFUEL_PRESELECTED", RefuelMode, "INI_REFUEL_PANEL_PRESELECT_SW", "Preselected quantity",
-            _ => Display.A350RefuelDisplay.NotReadable),
+            _ => Display.A350DisplayStatus.NotAvailableYet),
         Fuel("A350_STAT_REFUEL_LEFT", "INI_FUEL_WEIGHT_LEFT_INNER", "Left wing fuel"),
         Fuel("A350_STAT_REFUEL_CENTER", "INI_FUEL_WEIGHT_CENTER", "Center fuel", andTank: "INI_FUEL_WEIGHT_CENTER2"),
         Fuel("A350_STAT_REFUEL_RIGHT", "INI_FUEL_WEIGHT_RIGHT_INNER", "Right wing fuel"),
