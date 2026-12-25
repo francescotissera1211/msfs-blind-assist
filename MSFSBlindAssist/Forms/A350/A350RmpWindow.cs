@@ -785,6 +785,8 @@ public sealed class A350RmpWindow : Form
             if (ctrl)
             {
                 _line = line;
+                // The digits typed next are this line's frequency: in the Squawk box they would stand after the squawk (OTHH, 2026-12-25).
+                if (ActiveControl == _squawkBox) ActiveControl = _list;
                 string ended = SquawkEnded();
                 Press(_entry.MoveTo(line));   // a frequency being typed follows the pick
                 _announcer.AnnounceImmediate(ended + (_lines.ElementAtOrDefault(line - 1) is { } l ? $"Line {line}: {l}" : $"Line {line}"));

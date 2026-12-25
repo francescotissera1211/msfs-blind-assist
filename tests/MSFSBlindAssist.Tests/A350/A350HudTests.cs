@@ -109,7 +109,7 @@ public class A350HudTests
     public void In_a_turn_neither_the_horizons_figures_nor_the_minimum_are_read_as_a_mode()
     {
         var lines = Read("v2_hud_cpt_flight_turn");
-        Assert.Contains("FMA engagement: ap1; 1 FD 2; A/THR, green", lines);
+        Assert.Contains("FMA engagement: AP1; 1 FD 2; A/THR, green", lines);
         Assert.Contains("FMA lateral: HDG, green", lines);
         Assert.Contains("FMA approach: APPR1, green", lines);   // the PFD's own column; "HDG APPR1" before
         Assert.Contains("Minimum: BARO 229, green", lines);
@@ -150,13 +150,15 @@ public class A350HudTests
         Assert.Contains("Speed scale: 160, 180, 200, 220, green", lines);
     }
 
-    // What no scale explains is still read as drawn: the N of every flight frame, and the figure by the triangle at the altitude tape.
+    // What no scale explains is still read as drawn: the N of every flight frame. The figure by the triangle at the altitude tape is the
+    // linear deviation.
     [Fact]
     public void In_flight_what_it_does_not_know_still_reads_as_drawn()
     {
         var lines = Read("v2_hud_cpt_flight_approach");
         Assert.Contains("N, green", lines);
-        Assert.Contains("13, green", lines);
+        Assert.DoesNotContain("13, green", lines);
+        Assert.Contains("Linear deviation: 13, above the profile, green", lines);
     }
 
     // Recorded with A350Capture on the way to OTHH, 2026-12-24: 033 in the cruise at FL220 with the metric altitudes on, 059 and 084 in the
