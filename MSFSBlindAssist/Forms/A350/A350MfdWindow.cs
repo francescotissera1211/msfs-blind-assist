@@ -336,6 +336,9 @@ public sealed class A350MfdWindow : Form
     /// <summary>Where the pilot stood when the question shown came up (<see cref="A350MfdPage.AskedFrom"/>).</summary>
     private A350LinePlace? _askedFrom;
 
+    /// <summary>The line the menu now shown was opened from (<see cref="A350MfdPage.MenuFrom"/>).</summary>
+    private A350LinePlace? _menuFrom;
+
     /// <summary>The key whose list closed under the pilot, and until when the form it opens may still come (<see cref="A350MfdPage.LateForm"/>).</summary>
     private (MfdLine Key, DateTime Until)? _formOf;
 
@@ -389,6 +392,9 @@ public sealed class A350MfdWindow : Form
                 _list.SelectedIndex = opener;
                 _formOf = (_lines[closed], DateTime.UtcNow.AddSeconds(3));
             }
+            // A menu that hangs from nothing it names: back on the line it was opened from.
+            else if (ListedIndex(_lines, A350MfdPage.MenuLeft(before, _lines, on, _menuFrom)) is int left && left < _list.Items.Count)
+                _list.SelectedIndex = left;
             // The form that list opens, drawn a reading later: its first line.
             else if (_formOf is { } formOf && DateTime.UtcNow < formOf.Until
                 && ListedIndex(_lines, A350MfdPage.LateForm(before, _lines, on, formOf.Key)) is int form && form < _list.Items.Count)
@@ -409,7 +415,8 @@ public sealed class A350MfdWindow : Form
             else if (title == null && ListedIndex(_lines, A350MfdPage.OneOfSeveral(before, _lines, on)) is int own && own < _list.Items.Count
                 && own != _list.SelectedIndex)
                 _list.SelectedIndex = own;
-            _askedFrom = A350MfdPage.AskedFrom(_askedFrom, before, _lines, on);
+            _askedFrom = A350MfdPage.AskedFrom(_askedFrom, before, _lines, on, _menuFrom);
+            _menuFrom = A350MfdPage.MenuFrom(_menuFrom, before, _lines, on);
             // The FMS message, in the scratchpad or, on the checklists, in its place: said as it appears.
             if (_messages.Observe(_lines, _linesSide) is { } message)
                 _announcer.Announce(message);

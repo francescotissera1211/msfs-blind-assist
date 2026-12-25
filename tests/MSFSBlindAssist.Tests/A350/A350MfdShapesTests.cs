@@ -212,7 +212,7 @@ public class A350MfdShapesTests
     public void ToScreen_leaves_a_ticked_checklist_line_unchecked(string fixture)
     {
         var items = OfClass(Screen(fixture), "CheckListItemUIButton").ToList();
-        Assert.Equal(4, items.Count);
+        Assert.Equal(5, items.Count);
         Assert.DoesNotContain(items, e => Has(e, MfdElementState.Checked));
     }
 
@@ -339,9 +339,14 @@ public class A350MfdShapesTests
         Assert.All(OfClass(WithShapes(fixture, null), "DropdownButtonUI"), e => Assert.Equal((0f, drawn), (e.Scroll, e.Total)));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: a long list scrolled (OMDB 12R's SIDs, nine rows of ten), plan 09")]
+    // The departures of a runway of OMDB, ten, moved down by one: nine are drawn, the last one boxed.
+    [Fact]
     public void ToScreen_gives_a_long_lists_scroll()
     {
+        var rows = OfClass(Screen("v2_mfd_departure_sid_list_scrolled"), "DropdownButtonUI").ToList();
+        Assert.Equal(9, rows.Count);
+        Assert.All(rows, e => Assert.Equal((1f, 10), (e.Scroll, e.Total)));
+        Assert.True(Has(rows[^1], MfdElementState.Highlighted));
     }
 
     // Row 52: the row under the KCCU's cyan box is Highlighted: on 2.0.0 a frame menu opens with its first row boxed; none with no

@@ -319,7 +319,7 @@ public class A350MfdPageTests
         Assert.All(lines.Skip(note + 1).Take(4), l => Assert.Equal("menuitem", l.Kind));
     }
 
-    [Fact(Skip = NeedsCapture + "the notepad open with a long note being typed")]
+    [Fact]
     public void A_note_being_typed_is_read_in_its_box()
     {
         Assert.Contains(Spoken("v2_mfd_notepad_typing"), l => l.StartsWith("Notepad: BCDEFGHIJKLMNOPQRSTUVWXYZ0123", StringComparison.Ordinal));
@@ -408,10 +408,12 @@ public class A350MfdPageTests
     }
 
     // A frame can hold a text twice at one place (the F-PLN INFO pages' first frame, live 2026-10-30): it is one text on the screen.
-    [Fact(Skip = NeedsCapture + "F-PLN INFO's CLOSEST AIRPORTS page in the frame it opens on (its texts drawn twice)")]
+    [Fact]
     public void A_text_drawn_twice_in_one_place_reads_once()
     {
-        var spoken = Spoken("v2_mfd_closest_airports");
+        var once = Load("v2_mfd_closest_airports");
+        var spoken = Read(once with { Texts = once.Texts.Concat(once.Texts).ToList() }).Select(l => l.Spoken).ToList();
+        Assert.Equal(Spoken("v2_mfd_closest_airports"), spoken);
         Assert.Contains("RETURN button", spoken);
         Assert.Contains("EFF WIND 5: 000 KT, cyan", spoken);
     }
@@ -800,6 +802,29 @@ public class A350MfdPageTests
         Assert.Null(A350MfdPage.MenuJustClosed(open, new[] { Title("ACTIVE/F-PLN"), Sid("menu closed") }, 4));   // another page came
         var hanging = open.Where(l => l.Kind != "menu").ToList();
         Assert.Null(A350MfdPage.MenuJustClosed(hanging, picked, 2));   // a list no control opened
+    }
+
+    // Live at Dubai, 2026-12-25: CPNY F-PLN REPORT picked from F-PLN INFO's list closes it and nothing else; the pilot was left on DB410.
+    [Fact]
+    public void A_menu_that_names_no_opener_goes_back_to_the_line_it_was_opened_from()
+    {
+        var page = PageLines("v2_mfd_active_fpln");
+        int key = page.ToList().FindIndex(l => l.Spoken.StartsWith("F-PLN INFO", StringComparison.Ordinal));
+        Assert.True(key > 0);
+        var open = page.Take(4).Concat(new[] { new MfdLine("menuitem", "ALTERNATE button", 439, 700), new MfdLine("menuitem", "CPNY F-PLN REPORT button", 439, 871) })
+            .Concat(page.Skip(4)).ToList();
+        var from = A350MfdPage.MenuFrom(null, page, open, key);
+        from = A350MfdPage.MenuFrom(from, open, open, 5);   // read again while it is shown
+        Assert.Null(A350MfdPage.MenuJustClosed(open, page, 5));
+        Assert.Equal(key, A350MfdPage.MenuLeft(open, page, 5, from));
+        Assert.Null(A350MfdPage.MenuLeft(open, page, 1, from));   // the pilot had left the list
+        Assert.Null(A350MfdPage.MenuLeft(open, open, 5, from));   // still open
+        Assert.Null(A350MfdPage.MenuLeft(open, PageLines("v2_mfd_surv_traffic"), 5, from));   // another page came
+        Assert.Null(A350MfdPage.MenuFrom(from, open, page, 5));
+
+        // A pop-up chosen from a waypoint's menu goes back to the waypoint.
+        var asked = page.Append(new MfdLine("field", "INSERT NEXT WPT: none", 300, 500) { Popup = true }).ToList();
+        Assert.Equal(key, A350MfdPage.QuestionJustClosed(asked, page, asked.Count - 1, A350MfdPage.AskedFrom(null, open, asked, 5, from)));
     }
 
     // CLEARANCE's list on ATC COM REQUEST, DEPARTURE picked: its form comes up above the keys, and the pilot goes to its first line.
