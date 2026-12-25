@@ -13,7 +13,7 @@ internal static class A350MfdListSearch
     /// <summary>Whether a list is open: its entries are rows of the page.</summary>
     public static bool IsOpen(IReadOnlyList<MfdLine> lines) => lines.Any(IsEntry);
 
-    private static bool IsEntry(MfdLine line) => line.Kind == "menuitem";
+    public static bool IsEntry(MfdLine line) => line.Kind == "menuitem";
 
     /// <summary>The list's entry <paramref name="word"/> names, an index of <paramref name="lines"/>: one named exactly so, else the
     /// first that starts with it, from the row <paramref name="on"/> (after it for <paramref name="next"/>) round the entries on
@@ -30,8 +30,12 @@ internal static class A350MfdListSearch
         return null;
     }
 
+    /// <summary>The row of the open list on screen that has exactly this name (<see cref="Name"/>), its first row 0; null for none.</summary>
+    public static int? Row(IReadOnlyList<MfdLine> lines, string name) =>
+        lines.Where(IsEntry).Select((l, row) => (l, row)).Where(p => Name(p.l) == name).Select(p => (int?)p.row).FirstOrDefault();
+
     /// <summary>What an entry is called: the reader's words before its role, letters and digits alone.</summary>
-    private static string Name(MfdLine line)
+    public static string Name(MfdLine line)
     {
         int role = line.Spoken.LastIndexOf(" button", StringComparison.Ordinal);
         return string.Concat((role < 0 ? line.Spoken : line.Spoken[..role]).Where(char.IsLetterOrDigit)).ToUpperInvariant();

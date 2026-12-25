@@ -65,6 +65,22 @@ A list box finds a typed letter among all its rows. On the MFD's list those are 
 
 The list that goes on is told by its scroll bar, as `A350MfdPage.ListOf` reads it: the first or last row says "more above" or "more below".
 
-Not run in the sim: the search. Page Down's presses were (2026-11-03 and 2026-12-24).
+Run in the sim at OMDB with OTHH's arrivals (2026-12-25): the search down and up, a word not in the list, Escape, Enter during a search, a runway's digits.
 
 Pinned by `A350MfdListSearchTests`, on a list that answers DOWN and UP as the aircraft's does, slowly too.
+
+## A350-66
+
+HAYA2R chosen among OTHH's arrivals put TOSN2R into the flight plan, and TOVO2L once VEDE2V (2026-12-25, with the list searched before). No word said so: the window had clicked the right row, and the row showed the right name.
+
+The aircraft's list (`DropdownVariable`) tries a hover and a click on all its entries, those not on screen included. `UpdateSelectedItem` and `draw` give a place to the nine they show; an entry scrolled away keeps the one it had. After the list was once a screen further down, the entry that stood there on the seventh row answers for that row too, and the last to answer is the one picked. A sighted pilot's mouse has the same trouble; they see the box jump.
+
+- **Its keys pick one entry alone.** DOWN and UP move the box through the list, and ENTER (`SelectOption`) presses the boxed entry at its own place. Three of three live, HAYA2R with TOSN2R's old place under it among them.
+- **`PickEntryAsync`** reads the list afresh, finds the entry by its name, sends the keys at Page Down's pace, and presses ENTER only after two reads in a row show the box on the entry. A box elsewhere is brought on, four times at most; then "The MFD's list did not move". An entry no longer on screen is not chased: "The MFD's list has moved: nothing was chosen. Choose again."
+- **A list with every entry on screen is clicked**, as before: none of its entries has another's old place.
+- **The ND's panel list** (`DropdownTextBox`) picked the clicked entry after the same way down and back (Dubai's stands, 2026-12-25): the ND window clicks it.
+- With no row boxed (the mouse was over the list) one key shows where the box is.
+
+An entry typed into a list box ([A350-21]) that is then picked from its list takes the same way.
+
+Pinned by `A350MfdListSearchTests`.
