@@ -297,6 +297,14 @@ public sealed class A350NdWindow : Form
     /// <summary>Where the pilot stood when the menu or dialog shown came up (<see cref="A350NdPage.OpenedFrom"/>).</summary>
     private A350LinePlace? _openedFrom;
 
+    // How long after a press a message that comes up on the ND is its answer and is said: one press brought SET PLAN MODE, and nothing else
+    // told the pilot why no airport came.
+    private const int AnswerMs = 6000;
+    private long _answersUntil;
+
+    // Page Up or Page Down pressed one of the KCCU's arrows, and the read after it has not come yet.
+    private bool _arrowed;
+
     /// <summary>Set while <see cref="A350NdPage.CloseMenu"/>'s clicks run: the list stands still, so the map's own menu that can come and go
     /// meanwhile is never landed on.</summary>
     private bool _closingMenu;
@@ -335,7 +343,13 @@ public sealed class A350NdWindow : Form
             // where it was opened, and a tab just opened says itself once, as the MFD's pages do.
             if (A350NdPage.SelectionFor(before, _lines, on, _openedFrom) is int opened && opened < _list.Items.Count)
                 _list.SelectedIndex = opened;
+            else if (_arrowed && now && A350NdPage.HighlightedOf(_lines) is int boxed && boxed < _list.Items.Count)
+                _list.SelectedIndex = boxed;   // an arrow of the KCCU moves the list's own box: the selection goes with it, so each press is heard
+            if (now) _arrowed = false;
             _openedFrom = A350NdPage.OpenedFrom(_openedFrom, before, _lines, on);
+            if (_answersUntil > Environment.TickCount64)
+                foreach (string message in A350NdPage.NewMessages(before, _lines)) _announcer.Announce(message);
+            if (A350NdPage.MapLoaded(before, _lines) is { } airport) _announcer.Announce(airport);
             if (TabOf(_lines) is { } tab && tab != TabOf(before))
             {
                 _announcer.Announce(tab);
@@ -365,7 +379,7 @@ public sealed class A350NdWindow : Form
     internal static string BtvStatus(A350DrawCapture nd, A350DrawCapture? pfd)
     {
         string? brake = Autobrake(pfd);
-        string exit = A350BtvArming.ExitSetOf(nd) is int m ? $"exit {m} m" : "exit not shown";
+        string exit = A350BtvArming.ExitShownOf(nd) is { } shown ? $"exit {shown}" : "exit not shown";
         return $"BTV {exit}; autobrake {brake ?? (AutobrakeReadable(pfd) ? "off" : "could not be read")}";
     }
 
@@ -992,6 +1006,7 @@ public sealed class A350NdWindow : Form
             _announcer.Announce(A350BtvArming.MfdOnFlightPlan.Trim());   // the KCCU typing put the side's MFD on its F-PLN (A350NdInput)
         }
         int mine = _actionGeneration + 1;
+        _answersUntil = Environment.TickCount64 + AnswerMs;
         await AfterActionAsync();
         if (line.Kind != "map") return;
         // With a menu open, the aircraft may only close it on a click elsewhere: Enter on a name asks for that name's menu.
@@ -1038,6 +1053,7 @@ public sealed class A350NdWindow : Form
     {
         if (Refused() || _input.Busy) return;
         _input.Press(Side, key);
+        _arrowed = key is "UP" or "DOWN";
         _ = AfterActionAsync();
     }
 
