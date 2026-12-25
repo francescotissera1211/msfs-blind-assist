@@ -192,6 +192,41 @@ public class A350DisplayWindowTests
         Assert.DoesNotContain(form.Controls.OfType<ComboBox>(), c => c.AccessibleName == "Side");
     }
 
+    // A draw under way when a press's wait ends was begun before the aircraft took the key: the line is said from the one after it.
+    [Fact]
+    public async Task A_wheel_pressed_during_a_slow_draw_says_the_new_line()
+    {
+        var old = Draw("EFIS");
+        var fresh = Draw("EFIS");
+        var slow = new TaskCompletionSource<A350DrawCapture?>();
+        int draws = 0;
+        var said = new List<string>();
+        string[] Rows1(bool second) => new[] { "PUMP ENG 1, cyan (" + (second ? "to do)" : "selected, to do)"), "PUMP ENG 2, cyan (" + (second ? "selected, to do)" : "to do)") };
+        var feed = new A350DisplayFeed(_ => old, _ => ++draws == 1 ? slow.Task : Task.FromResult<A350DrawCapture?>(fresh), _ => false,
+            (cap, _) => Rows1(ReferenceEquals(cap, fresh)));
+        using var form = new A350EwdWindow(feed, new Rows(), said.Add) { Pause = (_, _) => Task.CompletedTask };
+        form.StartLive();
+        var first = form.AfterPressAsync();
+        await form.AfterPressAsync();
+        Assert.Empty(said);
+        slow.SetResult(old);
+        await first;
+        Assert.Equal(new[] { "PUMP ENG 2, cyan (selected, to do)" }, said);
+    }
+
+    // The first key finds the cursor where the list already showed it.
+    [Fact]
+    public async Task A_key_that_moves_no_cursor_says_no_line()
+    {
+        var feed = new Feed();
+        feed.Fresh = feed.Show(0, "PUMP ENG 1, cyan (selected, to do)");
+        var said = new List<string>();
+        using var form = new A350EwdWindow(feed.ToFeed(), new Rows(), said.Add) { Pause = (_, _) => Task.CompletedTask };
+        form.StartLive();
+        await form.AfterPressAsync();
+        Assert.Empty(said);
+    }
+
     // The E/WD's wheels move the ECAM cursor while the pilot stands on the key, not in the list: the line it comes to is said, once.
     [Fact]
     public async Task A_wheel_says_the_line_the_cursor_comes_to()
