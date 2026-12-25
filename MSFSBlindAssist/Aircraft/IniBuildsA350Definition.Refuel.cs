@@ -29,8 +29,12 @@ public partial class IniBuildsA350Definition
         var capture = PanelCapture(RefuelDisplay);
         string quantity = PreselectedWords(capture)
             ?? (capture is null ? NotAvailableNow() : A350RefuelDisplay.NoQuantity(capture) ?? "Not available yet");
-        return held is null ? quantity : $"{held}, {char.ToLowerInvariant(quantity[0])}{quantity[1..]}";
+        return held is null ? quantity : $"{held}, {GoingOn(quantity)}";
     }
+
+    /// <summary>Words that go on after a comma: in lower case, but a name such as "A350" keeps its capital.</summary>
+    internal static string GoingOn(string words) =>
+        words.Length > 1 && char.IsLower(words[1]) ? char.ToLowerInvariant(words[0]) + words[1..] : words;
 
     private string? PreselectedWords(A350DrawCapture? capture) =>
         capture is not null && A350RefuelDisplay.PreselectedKilograms(capture) is int kilograms

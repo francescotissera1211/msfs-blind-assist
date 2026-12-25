@@ -272,6 +272,13 @@ public class A350RefuelPanelTests
         Assert.Equal(said, Shown(IniBuildsA350Definition.RefuelPreselectedKey, held));
     }
 
+    [Theory]
+    [InlineData("Cannot be read", "cannot be read")]
+    [InlineData("A350 displays not available: wrong version", "A350 displays not available: wrong version")]
+    [InlineData("58200 kilograms", "58200 kilograms")]
+    public void A_name_keeps_its_capital_after_the_comma(string words, string after) =>
+        Assert.Equal(after, IniBuildsA350Definition.GoingOn(words));
+
     // Review 2026-12-25: the guard asked only whether the same button was held, so the figure was said while the other one ran it down.
     [Fact]
     public void Working_the_switch_again_leaves_the_quantity_to_the_later_let_go()
