@@ -443,7 +443,8 @@ public class A350MfdWindowRunTests
         rig.AtWait = _ => held.Add((bool)entering.GetValue(rig.Window)!);
         rig.Window.Controls.OfType<TextBox>().First(t => !t.ReadOnly).Text = "27";
         await rig.Run("ActivateAsync");
-        Assert.Equal(new[] { true, true }, held);
+        Assert.Equal(new[] { true, true, true, true }, held);   // the field reads as before: four reads, for a slow FMS
+        Assert.StartsWith("No change, ", rig.Speech.All[^1]);
         Assert.False((bool)entering.GetValue(rig.Window)!);
     }
 
