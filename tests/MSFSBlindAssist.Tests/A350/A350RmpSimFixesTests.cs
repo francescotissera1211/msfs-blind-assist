@@ -31,7 +31,7 @@ public class A350RmpSimFixesTests
     }
 
     // S3 with line 3 selected and its standby DATA (RMP 3 with VHF 3 active 122.800): the label over line 3 is no line either.
-    [Fact(Skip = "needs a 2.0.0 capture: RMP 3 with VHF 3 active 122.800 and its standby DATA selected")]
+    [Fact]
     public void The_stby_label_over_line_3_is_no_line() =>
         Assert.Contains("VHF3: active 122.800, white; standby DATA, cyan", Read("v2_rmp3_vhf3_voice").Select(l => l.Spoken));
 

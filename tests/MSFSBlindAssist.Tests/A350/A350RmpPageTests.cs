@@ -93,8 +93,8 @@ public class A350RmpPageTests
         Assert.Equal("ADK3", Line("v2_rmp1_sqwk", "*IDENT, cyan").Key);
     }
 
-    // The transponder in AUTO, and after IDENT the RMP's message, held until MSG CLR (1.2.8, plan 10).
-    [Fact(Skip = "needs a 2.0.0 capture: the SQWK page after IDENT, its TRANSMITTING IDENT message shown")]
+    // After IDENT the RMP's message stands until MSG CLR (OMDB, 2026-12-25).
+    [Fact]
     public void The_squawk_page_says_the_ident_message()
     {
         Assert.Equal(new[] { "AUTO, green", "SQWK: 2000, cyan", "*IDENT, cyan", "TRANSMITTING IDENT, white" }, Said("v2_rmp1_sqwk_ident"));
