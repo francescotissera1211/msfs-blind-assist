@@ -85,6 +85,20 @@ public class A350AVarsTests
         Assert.Null(idents.Answer("(A:ATC ID, String)"));
     }
 
+    // A code it cannot answer is reported once, as a number is: silent, a display that misses a text shows nothing of why.
+    [Fact]
+    public void An_unknown_calculator_ask_is_reported_once()
+    {
+        var unknown = new List<string>();
+        var idents = new A350CalcStrings(unknown.Add);
+        Assert.Null(idents.Answer("(A:NAV IDENT:1, String)"));   // not read yet: no gap
+        idents.Update("KAT", "IKW", "", "");
+        Assert.Equal("KAT", idents.Answer("(A:NAV IDENT:1, String)"));
+        Assert.Null(idents.Answer("(A:ATC ID, String)"));
+        Assert.Null(idents.Answer("(A:ATC ID, String)"));
+        Assert.Equal(new[] { "(A:ATC ID, String)" }, unknown);
+    }
+
     [Fact]
     public void The_definition_streams_each_one_silently()
     {

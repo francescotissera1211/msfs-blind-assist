@@ -26,8 +26,9 @@ public static class A350NdMap
 
     private static readonly System.Text.RegularExpressions.Regex PointerName = new(@"^(VOR|ADF)[12]$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    /// <summary>A bearing pointer's name at the map's bottom corner ("VOR1" white at 52,703, v2_nd_cpt_arc_20_vor1_pointer).</summary>
-    internal static bool IsPointerName(string text, float y) => PointerName.IsMatch(text.Trim()) && y is >= 690 and < 720;
+    /// <summary>A bearing pointer's name at the map's bottom corner: "VOR1" white at 52,703 (v2_nd_cpt_arc_20_vor1_pointer), "ADF1" green there
+    /// (v2_nd_gate_rose_vor_adf1).</summary>
+    internal static bool IsPointerName(string text, float y, string? colour) => colour is "white" or "green" && y is >= 690 and < 720 && PointerName.IsMatch(text.Trim());
 
     /// <summary>Whether a text at <paramref name="x"/>, <paramref name="y"/> is in the block under a pointer's name: its frequency
     /// (y + 27) and its distance (y + 55, "---" and "NM" up to 54 px right).</summary>
