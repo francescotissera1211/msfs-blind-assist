@@ -440,6 +440,13 @@ public static class A350NdMap
         return $"{(hour == 0 ? 12 : hour)} o'clock, {far}";
     }
 
+    /// <summary>The BTV exit's name in the ND's block at the top left ("EXIT M10 2636 M"), or null. Set, the name on the map turns cyan as a
+    /// stand's is; at OTHH it was M10's only drawing there (live 2026-12-25), so its colour tells nothing.</summary>
+    private static string? BtvExitName(IReadOnlyList<DrawnText> texts) =>
+        texts.FirstOrDefault(t => t.Text.Trim() == "EXIT" && Untransformed(t) && Math.Abs(t.Y - 89) <= 8 && t.X < 100) is { } label
+        && texts.Where(t => Untransformed(t) && t.X > label.X && t.X < 200 && Math.Abs(t.Y - label.Y) <= 4).MinBy(t => t.X) is { } name
+        && !name.Text.Trim().All(char.IsDigit) ? name.Text.Trim() : null;
+
     /// <summary>Each name on the map once, nearest first, by kind, at its nearest drawing; a taxiway on the landing runway at the
     /// drawing on the runway, the one a click takes for the exit (live 2026-10-30: a click on M9's others says no SET BTV EXIT).
     /// What is drawn off the ND still reads: the ND's far runway ident says where the runway is.</summary>
@@ -451,6 +458,7 @@ public static class A350NdMap
         var frame = FrameOf(texts) ?? new NdMapFrame(NdCentreX, NdCentreY, false, null);
         // A name drawn in both a taxiway's colour and cyan is the BTV exit: never a stand.
         var taxiwayNames = names.Where(t => AtLocal(t, 0, 0) && t.ColourName is not ("cyan" or "green")).Select(t => t.Text.Trim()).ToHashSet(StringComparer.Ordinal);
+        if (BtvExitName(texts) is { } exit) taxiwayNames.Add(exit);
         string KindOf(DrawnText t) => AtLocal(t, 0, 5) ? "Runway"
             : taxiwayNames.Contains(t.Text.Trim()) ? t.Text.Trim() == A350LandingExits.RunwayEnd ? RunwayEnd : "Taxiway"
             : t.ColourName == "cyan" ? (StandName.IsMatch(t.Text.Trim()) ? "Stand" : "Building")
@@ -515,9 +523,11 @@ public static class A350NdMap
         var runways = named.Where(t => AtLocal(t, 0, 5)).ToList();
         // Grey at OMDB, olive at VCBI (0.71, 0.67, 0.20; live 2026-10-30): whatever is not a stand, a building or the tower.
         var taxiways = named.Where(t => t.ColourName is not ("cyan" or "green") && AtLocal(t, 0, 0) && !IsPlanRunwayLabel(t)).ToList();
+        var cyanNames = named.Where(t => t.ColourName == "cyan" && AtLocal(t, 0, 0)).ToList();
         // A taxiway's name also drawn in cyan is the BTV exit, as in Items: a taxiway, never a building.
         var taxiwayNames = taxiways.Select(t => t.Text.Trim()).ToHashSet(StringComparer.Ordinal);
-        var cyanNames = named.Where(t => t.ColourName == "cyan" && AtLocal(t, 0, 0)).ToList();
+        if (BtvExitName(texts) is { } exitName && cyanNames.Where(t => t.Text.Trim() == exitName).ToList() is { Count: > 0 } drawn && taxiwayNames.Add(exitName))
+            taxiways.AddRange(drawn);
         var buildings = cyanNames.Where(t => !taxiwayNames.Contains(t.Text.Trim())).ToList();
         var landmarks = named.Where(t => t.ColourName == "green" && AtLocal(t, 0, 0)).ToList();
         if (runways.Count + taxiways.Count + buildings.Count == 0) return Array.Empty<string>();

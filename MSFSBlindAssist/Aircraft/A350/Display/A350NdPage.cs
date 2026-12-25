@@ -215,7 +215,8 @@ public static class A350NdPage
             {
                 var own = c.Own.Where(c.Holds).ToList();
                 Take(own);
-                read.Add(new MfdLine("menu", own[0].ColourName == "white" ? Words(own) : $"{Words(own)}, {own[0].ColourName}", FreeX(c, items, menus), c.Cy));
+                read.Add(new MfdLine("menu", own[0].ColourName == "white" ? Words(own) : $"{Words(own)}, {own[0].ColourName}", FreeX(c, items, menus), c.Cy)
+                    { Highlighted = (capture.Shapes ?? Array.Empty<DrawnShape>()).Any(s => IsBoxRound(s, own[0])) });
             }
             menuItems.Add(read);
         }
@@ -256,7 +257,8 @@ public static class A350NdPage
             string option = Words(own);
             bool dirTo = option.StartsWith("DIRECT", StringComparison.Ordinal) || option.StartsWith("CRS ", StringComparison.Ordinal);
             if (dirTo && own[0].ColourName != "white") chosen = (option, c.Y);
-            lines.Add((dirTo ? InDirTo(c.Y) : c.Y, c.X, new MfdLine("option", Words(own) + (temporary ? ", selected, yellow" : own[0].ColourName == "cyan" ? ", selected" : ""), c.Cx, c.Cy)));
+            lines.Add((dirTo ? InDirTo(c.Y) : c.Y, c.X, new MfdLine("option", Words(own) + (temporary ? ", selected, yellow" : own[0].ColourName == "cyan" ? ", selected"
+                : own[0].ColourName != "grey" ? "" : (capture.Shapes ?? Array.Empty<DrawnShape>()).Any(s => IsDotOf(s, own[0])) ? ", selected, grey" : ", grey"), c.Cx, c.Cy)));
         }
 
         // The title a point's menu has above its items: its name, just above the first, its colour the waypoint's. With the function panel
@@ -438,8 +440,10 @@ public static class A350NdPage
 
         // The map's names, each where it lies and, on the ND's own screen, where a click lands on it: a menu of what can be
         // done there (a stand, a taxiway on the runway: SET BTV EXIT, a cross, a flag). A name under the function panel or
-        // off the screen reads, and needs the map moved first.
-        float bottom = tabs.Count > 0 ? tabs.Min(c => c.Y) : 1000;
+        // off the screen reads, and needs the map moved first. The airport map ends at the foot of
+        // the messages' boxes while the panel is open: a click under it opens nothing (M4 at y 740, OTHH), one on a name behind the boxes
+        // does (Taxiway U at y 730, OMDB; both live 2026-12-25).
+        float bottom = tabs.Count > 0 ? MapFootOverPanel : 1000;
         var map = A350DrawLayout.Region(texts, new A350Rect(-100000, -100000, 200000, 200000));
         // The landing runway, from the BTV block: its idents give the centreline a taxiway's name is measured along.
         string? landing = shown.FirstOrDefault(l => l.StartsWith("Landing runway: ", StringComparison.Ordinal))?["Landing runway: ".Length..].Split(',')[0];
@@ -636,6 +640,35 @@ public static class A350NdPage
         !IsOver(now) ? null
         : IsOver(before) && !(AnotherMenu(before, now) && on is int i && i >= 0 && i < before.Count && before[i].ClickX >= 0 && !IsMenu(before[i])) ? kept
         : A350LinePlace.Of(before, on);
+
+    /// <summary>The ND's own messages of <paramref name="now"/> that <paramref name="before"/> did not show (SET PLAN MODE after an airport
+    /// was asked for in ARC, ARPT MAP LOADING, FOR BTV:SELECT EXIT): words in capitals, with no value; and the BTV exit just set.</summary>
+    public static IReadOnlyList<string> NewMessages(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now) =>
+        now.Where(l => l.Kind == "text" && l.ClickX < 0 && (MessageLine.IsMatch(l.Spoken) || A350BtvArming.IsExitRow(l.Spoken))).Select(l => l.Spoken)
+            .Except(before.Select(l => l.Spoken)).ToList();
+
+    /// <summary>The airport whose map has just come up where <paramref name="before"/> said ARPT MAP LOADING (a minute and a half at OTHH, live
+    /// 2026-12-25), or null.</summary>
+    public static string? MapLoaded(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now) =>
+        before.Any(IsLoading) && !now.Any(IsLoading) ? now.LastOrDefault(l => l.Kind == "text" && l.Spoken.StartsWith("Airport: ", StringComparison.Ordinal))?.Spoken : null;
+
+    private static bool IsLoading(MfdLine l) => l.Spoken.StartsWith("ARPT MAP LOADING", StringComparison.Ordinal);
+
+    /// <summary>The line the KCCU's arrows stand on in the function panel's open list, or null.</summary>
+    public static int? HighlightedOf(IReadOnlyList<MfdLine> lines) => First(lines, l => l.Highlighted) is >= 0 and var at ? at : null;
+
+    /// <summary>Where the airport map ends over the open function panel: the foot of the messages' boxes.</summary>
+    private const float MapFootOverPanel = 735;
+
+    // The cyan box round the entry the KCCU's arrows stand on, as wide as the list (ICE-1 of LDG PERF CODE, 2026-12-25: 250 by 37).
+    private static bool IsBoxRound(DrawnShape s, DrawnText entry) => s.Kind == "stroke" && A350Rgba.NameOf(s.Colour) == "cyan"
+        && s.X1 - s.X0 >= 100 && s.Y1 - s.Y0 is >= 30 and <= 45 && s.X0 < entry.X && s.X1 > entry.X && entry.Y > s.Y0 + 10 && entry.Y < s.Y1;
+
+    // The filled dot before the chosen option, grey with it while the airport's map loads (v2_nd_arpt_loading).
+    private static bool IsDotOf(DrawnShape s, DrawnText option) => s.Kind == "fill" && Math.Abs(s.X1 - s.X0 - 20) <= 3
+        && s.X0 > option.X - 35 && s.X1 < option.X && Math.Abs((s.Y0 + s.Y1) / 2 - option.Y) <= 14;
+
+    private static readonly System.Text.RegularExpressions.Regex MessageLine = new("^[A-Z]{2,}( [A-Z/:-]+)+, (white|amber|cyan|red)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static bool IsMenu(MfdLine l) => l.Kind == "menu";
     private static bool IsDialog(MfdLine l) => l.Kind == "text" && l.Spoken.StartsWith("ERASE ALL ", StringComparison.Ordinal);

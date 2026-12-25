@@ -485,7 +485,26 @@ public class A350NdWindowStepsTests
         var lines = A350NdPage.Read(Nd("v2_nd_cpt_arc_20"), Arc, Range);
         int opening = rig.Speech.All.Count;
         await EnterOn(rig, lines.First(l => l.Kind == "map").Spoken);
-        Assert.Equal(said == null ? Array.Empty<string>() : new[] { said }, rig.Speech.All.Skip(opening).ToArray());
+        // The menu's recording shows TCAS STBY, the map's does not: a message that comes with a press is said too.
+        Assert.Equal(new[] { said ?? "TCAS STBY, white" }, rig.Speech.All.Skip(opening).ToArray());
+    }
+
+    // SET BTV EXIT on OTHH's map (2026-12-25): the window says the exit, and stands on the taxiway the menu was opened from, now the exit.
+    [Fact]
+    public async Task Setting_an_exit_says_it_and_returns_to_its_taxiway()
+    {
+        using var rig = new Rig();
+        rig.Draw = _ => Nd("v2_nd_arpt_loading");
+        await rig.Window.RefreshAsync(false);
+        rig.Draw = _ => Nd("v2_nd_btv_ice");
+        await rig.Window.RefreshAsync(false);
+        Assert.Contains("Airport: HAMAD INTL OTHH DOH", rig.Speech.All);
+        rig.Draw = r => Nd(r.Clicks.Count == 0 ? "v2_nd_btv_ice" : r.Clicks.Count == 1 ? "v2_nd_btv_unset_menu" : "v2_nd_btv_set_landing");
+        await EnterOn(rig, "Taxiway L6 (BTV exit)");
+        Assert.Equal("UNSET BTV EXIT", ListOf(rig).SelectedItem!.ToString());
+        await rig.Run("ActivateAsync");
+        Assert.StartsWith("Taxiway L6, grey:", ListOf(rig).SelectedItem!.ToString());
+        Assert.Contains("BTV exit: M10, 2636 M, green", rig.Speech.All);
     }
 
     // With a menu open the aircraft only closes it on a click elsewhere (Taxiway U at OMDB, 2026-12-25): Enter on a name asks for its menu.

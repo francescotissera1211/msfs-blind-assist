@@ -143,7 +143,8 @@ drawn: a name the draw holds below y 745 is not on the screen (compared with the
 One click can open two menus, the map's and over it a point's (OMDB B1, `v2_nd_two_menus`): `MenusOf` tells them apart by the runs
 their items stand in, the one drawn last first, and the map's, which draws no title, is headed "Menu of the map". Their boxes overlap,
 so an item is clicked where it lies alone (`FreeX`): the middle of DELETE lies on ADD CROSS too. Enter on a name with a menu open
-presses once more when the first click only closed that menu, and says "No menu there" when none comes.
+presses once more when the first click only closed that menu, and says "No menu there" when none comes. A message of the ND's own that
+comes up within 6 s of a press is said (`NewMessages`): DISPLAY AIRPORT outside Plan answers only with SET PLAN MODE, then ARPT MAP LOADING.
 
 The function panel's rows read as names with their values (`A350NdPage.PanelRow`): "RWY 34L TORA: 4250 M, green"; with
 nothing entered on LANDING, "RWY: none, green; ROW LDG DIST: none, green". STATUS's headings each read
