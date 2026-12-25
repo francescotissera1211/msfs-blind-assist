@@ -172,6 +172,7 @@ public class FbwEfbForm : Form
         _pageLabel = new Label
         {
             Text = "Page: (unknown)",
+            UseMnemonic = false,   // "Failures & Situations" is a name, not a key
             Location = new Point(10, 36),
             Size = new Size(700, 22),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
