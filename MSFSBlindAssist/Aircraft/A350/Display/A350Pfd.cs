@@ -425,12 +425,12 @@ public static class A350Pfd
         if (selectedAltitude.Count > 0)
             o.Add($"Selected altitude: {string.Join(" ", selectedAltitude.Select(c => c.Text))}, {selectedAltitude[^1].Colour}");
         // METRIC ALT (live 2026-10-30): the selected altitude in meters above the altitude tape ("30M" at x 547 y 175 with
-        // 100 ft selected, "1520M" with 5000), cyan.
-        foreach (var c in cells.Where(c => !used.Contains(c) && c.Colour == "cyan" && c.X is >= 500 and < 720
+        // 100 ft selected, "1520M" with 5000), cyan; white as the figure in feet is on the approach ("910M", OTHH, 2026-12-25).
+        foreach (var c in cells.Where(c => !used.Contains(c) && c.Colour is "cyan" or "white" && c.X is >= 500 and < 720
                      && c.Y is >= FmaBottom and < BottomLine && MetricText.IsMatch(c.Text.Trim())))
         {
             used.Add(c);
-            o.Add($"Selected altitude in meters: {c.Text.Trim()[..^1]}, cyan");
+            o.Add($"Selected altitude in meters: {c.Text.Trim()[..^1]}, {c.Colour}");
         }
         foreach (var c in constraint)
             o.Add($"Altitude constraint: {c.Text.Trim()}, magenta");
@@ -553,14 +553,15 @@ public static class A350Pfd
         }
         // The linear deviation off the scale (the flight to EDDB, level below the vertical profile on the approach): a green half dot
         // at the altitude tape's edge (x 585 to 603, 9 px high: at its top, the profile above the scale) and its figure beside it, green
-        // at x 580 ("28", "07"). The figure as drawn; which way from the half dot's edge.
+        // at x 580 ("28", "07"). The figure as drawn; which way from the half dot's edge, or, in a draw that holds its shapes away from its
+        // texts (1 of 189 on the flight to OTHH), from the end of the tape the figure stands at.
         foreach (var c in cells.Where(c => !used.Contains(c) && c.Colour == "green" && Math.Abs(c.X - LinearDeviationX) <= 4
                      && c.Y is >= FmaBottom and < 640 && Digits(c.Text)).Take(1))
         {
             used.Add(c);
             string side = LinearDeviationDot(capture) is { } dot
                 ? dot.Y0 < AltitudeTapeTop + 15 ? ", below the profile" : dot.Y1 > AltitudeTapeBottom - 15 ? ", above the profile" : ""
-                : "";
+                : c.Y < AltitudeTapeTop + 60 ? ", below the profile" : c.Y > AltitudeTapeBottom - 60 ? ", above the profile" : "";
             o.Add($"Linear deviation: {c.Text.Trim()}{side}, green");
         }
         // METRIC ALT: the altitude in meters in the box under the tape ("20" at x 692 y 696 with the field at 81 ft), in the

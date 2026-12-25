@@ -179,7 +179,7 @@ public class A350StandbyDisplayTests
     [Theory]
     [InlineData("v2_sfd_flight1_008", "Pitch: 7.5 degrees up", "Bank: wings level")]
     [InlineData("v2_sfd_doh_turn_left", "Pitch: 11.8 degrees up", "Bank: 12 degrees left")]
-    [InlineData("v2_sfd_flight_turn_right", "Pitch: 1.3 degrees up", "Bank: 25 degrees right", Skip = "needs a 2.0.0 capture: the standby flight display in a right turn")]
+    [InlineData("v2_sfd_flight3_app_005", "Pitch: 2.1 degrees up", "Bank: 23 degrees right")]
     public void The_standby_flight_display_reads_pitch_and_bank_from_its_ladder(string fixture, string pitch, string bank) =>
         Assert.Equal(new[] { pitch, bank }, Sfd(fixture).Skip(2).Take(2));
 
@@ -193,9 +193,9 @@ public class A350StandbyDisplayTests
     }
 
     // In a turn a ladder label crossing the heading scale's row is no heading label.
-    [Fact(Skip = "needs a 2.0.0 capture: the standby flight display in a right turn with a ladder label on the heading scale's row")]
-    public void A_ladder_label_on_the_heading_row_is_no_heading_label() =>
-        Assert.Contains("Heading: 326", Sfd("v2_sfd_flight_turn_right"));
+    [Fact]
+    public void In_a_right_turn_the_heading_reads_from_its_own_labels() =>
+        Assert.Contains("Heading: 331", Sfd("v2_sfd_flight3_app_005"));
 
     [Theory]
     [InlineData("de-DE")]

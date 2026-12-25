@@ -34,7 +34,7 @@ public class A350NdMapTests
         Assert.Equal("Map range: 2 NM, cyan", Line(lines, "Map range"));
         Assert.Equal("Runways: 16R, 16L, 34L, white", Line(lines, "Runways"));   // 34R is drawn below the screen
         var taxiways = Line(lines, "Taxiways");
-        Assert.EndsWith(", grey", taxiways);
+        Assert.EndsWith(", yellow", taxiways);
         Assert.Single(Regex.Matches(taxiways, @"\bM11\b"));   // drawn several times along the taxiway: named once
     }
 

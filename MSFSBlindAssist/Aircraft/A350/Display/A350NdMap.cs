@@ -279,7 +279,7 @@ public static class A350NdMap
     /// its own: the airport map's cyan stand numbers are drawn at local 0,0 wherever the map puts them (fix round 2), so one landing here
     /// is never taken. The left end's place is not captured yet: a figure there is not taken.</summary>
     internal static bool IsSelectedHeadingFigure(DrawnText t) => t.ColourName == "cyan" && t.Text.Trim() is { Length: 3 } s && s.All(char.IsDigit)
-        && AtLocal(t, 748, 210) && Math.Abs(t.X - 750.3f) <= 6 && Math.Abs(t.Y - 203.6f) <= 6;
+        && (AtLocal(t, 748, 210) && Math.Abs(t.X - 750.3f) <= 6 || AtLocal(t, 30, 210) && Math.Abs(t.X - 27.7f) <= 6) && Math.Abs(t.Y - 203.6f) <= 6;
 
     /// <summary>"LS course: 336, magenta" from the pointer on the compass's rim, a magenta bar 47 by 5 px at its figures' circle turned to the
     /// course, with a short bar across it: 299 (30R at OMDB) before the departure, 336 from the climb on (34L at OTHH).</summary>
@@ -367,7 +367,23 @@ public static class A350NdMap
         // With no speed under it, a name that happens to lie there is no flight ID (a waypoint's, with FLT ID off).
         if (id == null || speed == null)
             return new TrafficIdent(null, null, null, Array.Empty<DrawnText>());
-        return new TrafficIdent(id.Text.Trim(), speed?.Text.Trim(), wake?.Text.Trim(), row.Append(id).ToList());
+        // Beyond the screen's edge they still tell the ID, but are not said (FDB550's speed at y 1036.8, 2026-12-25).
+        static string? Shown(DrawnText? t) => t != null && A350DrawLayout.NdScreen.Contains(t.X, t.Y) ? t.Text.Trim() : null;
+        return new TrafficIdent(id.Text.Trim(), Shown(speed), Shown(wake), row.Append(id).ToList());
+    }
+
+    /// <summary>The targets whose altitude lies beyond the screen's edge while their flight ID or their speed is still on it: KAC675 and its
+    /// 229 at the foot of ARC, "-71" at y 1025.7 (the emergency descent of 2026-12-25). Without the altitude the two read as a name on the map
+    /// and a bare figure.</summary>
+    internal static IEnumerable<(string Line, IReadOnlyList<DrawnText> Texts)> TrafficAtEdge(IReadOnlyList<DrawnText> drawn)
+    {
+        static bool OnScreen(DrawnText t) => A350DrawLayout.NdScreen.Contains(t.X, t.Y);
+        foreach (var figure in drawn.Where(t => TrafficText.IsMatch(t.Text.Trim()) && !OnScreen(t)))
+        {
+            var ident = TrafficIdentOf(drawn, figure);
+            if (ident.FlightId is { } id && ident.Texts.Any(OnScreen))
+                yield return ($"Traffic {id}, its altitude off the screen{(ident.Speed is { } speed ? $", speed {speed}" : "")}{(ident.Wake is { } wake ? $", wake {wake}" : "")}, {figure.ColourName}", ident.Texts);
+        }
     }
 
     /// <summary>A time marker's label on the path: "(20:45)" (live 2026-10-30, POSITION/TIME).</summary>
@@ -587,7 +603,17 @@ public static class A350NdMap
     /// <summary>Drawn where its own coordinates say: no transform moved it.</summary>
     private static bool Untransformed(DrawnText t) => Math.Abs(t.X - t.LocalX) < 0.5f && Math.Abs(t.Y - t.LocalY) < 0.5f;
 
-    /// <summary>The map's lines from an ND's texts (in the ND's own coordinates), none while no map name is drawn;
+    /// <summary>Whether the airport map's title is drawn, the airport's name over its two codes at the top right ("HAMAD INTL" at 780,31,
+    /// "DOH" at 780,54): it stands there before the map's own names do, and with the airport too far away for any of them to be on the
+    /// screen (the arrival to OTHH, 2026-12-25, where the map's range and the runway under the aircraft then read as bare texts).</summary>
+    internal static bool HasAirportTitle(IReadOnlyList<DrawnText> texts)
+    {
+        bool At(float y) => texts.Any(t => t.ColourName == "white" && Untransformed(t) && Math.Abs(t.X - 780) <= 2 && Math.Abs(t.Y - y) <= 2
+            && t.Text.Any(char.IsLetter));
+        return At(31) && At(54);
+    }
+
+    /// <summary>The map's lines from an ND's texts (in the ND's own coordinates), none while neither a map name nor its title is drawn;
     /// every text read here, and the compass labels, are added to <paramref name="used"/>.</summary>
     public static IReadOnlyList<string> Read(IReadOnlyList<DrawnText> texts, ISet<DrawnText> used)
     {
@@ -602,7 +628,7 @@ public static class A350NdMap
             taxiways.AddRange(drawn);
         var buildings = cyanNames.Where(t => !taxiwayNames.Contains(t.Text.Trim())).ToList();
         var landmarks = named.Where(t => t.ColourName == "green" && AtLocal(t, 0, 0)).ToList();
-        if (runways.Count + taxiways.Count + buildings.Count == 0) return Array.Empty<string>();
+        if (runways.Count + taxiways.Count + buildings.Count == 0 && !HasAirportTitle(named)) return Array.Empty<string>();
         foreach (var exit in cyanNames.Except(buildings)) used.Add(exit);
 
         var compass = named.Where(t => t.ColourName == "white" && (AtLocal(t, -3, -517) || AtLocal(t, -3, -272))).ToList();
@@ -618,7 +644,14 @@ public static class A350NdMap
         var airport = named.Where(t => t.ColourName == "white" && Untransformed(t) && t.X >= 560 && t.Y < 70)
             .OrderBy(t => MathF.Round(t.Y / 12)).ThenBy(t => t.X).ToList();
         if (airport.Count > 0)
-            o.Add("Airport: " + string.Join(" ", airport.Select(t => t.Text.Trim())));
+        {
+            // An airport far from the aircraft has its distance under its title: "37" green, "NM" cyan (OTHH on the arrival, 2026-12-25).
+            var unit = named.FirstOrDefault(t => t.Text.Trim() == "NM" && t.ColourName == "cyan" && Untransformed(t) && t.X >= 700 && Math.Abs(t.Y - 77) <= 3);
+            var far = unit == null ? null : named.FirstOrDefault(t => t.ColourName == "green" && Untransformed(t) && t.X >= 660 && t.X < unit.X
+                && Math.Abs(t.Y - unit.Y) <= 2 && t.Text.Trim().All(ch => char.IsDigit(ch) || ch == '.'));
+            if (far != null) used.UnionWith(new[] { unit!, far });
+            o.Add("Airport: " + string.Join(" ", airport.Select(t => t.Text.Trim())) + (far != null ? $", {far.Text.Trim()} NM" : ""));
+        }
         // The box under the map: it moves up with the function panel open (y 757, else 969).
         var position = named.Where(t => t.ColourName == "yellow" && Untransformed(t) && t.Y >= 700).ToList();
         if (position.Count > 0)

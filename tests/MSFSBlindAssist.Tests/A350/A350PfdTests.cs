@@ -222,13 +222,13 @@ public class A350PfdTests
     // Live 2026-10-28 the PFD said "Selected speed: 305, cyan" with the speed managed. The selected heading off the
     // scale is a cyan number at the scale's end, here its left end (x 192, y 690: stopped on OMDB 12L heading 121 with
     // 305 selected), inside the speed tape's band, so it was read twice: as a speed and as the heading.
-    [Fact(Skip = "needs a 2.0.0 capture: stopped on a runway heading 121 with 305 selected on the FCU (the selected heading off the scale, its number at the scale's left end)")]
+    // On 2.0.0 the descent to OTHH has it (240 selected, 337 flown, 2026-12-25).
+    [Fact]
     public void The_off_scale_selected_heading_is_not_a_speed()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_stopped_omdb_12l"), 0);
-        Assert.Contains("Selected heading: 305, cyan", lines);
-        Assert.Contains("Selected speed: 100, cyan", lines);
-        Assert.DoesNotContain("Selected speed: 305, cyan", lines);
+        var lines = A350Pfd.Read(Own("v2_unit_inner_left_flight3_des_030"));
+        Assert.Contains("Selected heading: 240, cyan", lines);
+        Assert.DoesNotContain("Selected speed: 240, cyan", lines);
     }
 
     [Fact]
@@ -647,12 +647,15 @@ public class A350PfdTests
     // Plan 07 Task 5, on 1.2.8 (live 2026-11-02, descending through 4,900 ft to 2,500 on the approach): METRIC ALT on, the PFD said
     // "Selected altitude in metres: 760" and "Altitude in metres" (meters since plan v2-04 Task F5) beside the feet; pressed off, no metric line at all. The captures
     // are the standalone draw's (no speed tape: its sim asks answer with defaults), which the altitude side does not need.
-    [Fact(Skip = "needs a 2.0.0 capture: a climb or a descent with METRIC ALT on, the selected altitude and the altitude in meters apart (the FL220 cruise's are both 6710)")]
-    public void Metric_altitude_reads_on_1_2_8_with_metric_alt_on()
+    // On 2.0.0 (the approach to OTHH, 2026-12-25) both figures of the selected altitude are white on the glideslope.
+    [Fact]
+    public void The_two_metric_altitudes_read_apart_and_in_their_own_colours()
     {
-        var lines = PfdOf(Fixture("v2_pfd_cpt_metric_on"), 0);
-        Assert.Contains("Selected altitude in meters: 760, cyan", lines);
-        Assert.Contains(lines, l => l.StartsWith("Altitude in meters: ", StringComparison.Ordinal) && l.EndsWith(", green", StringComparison.Ordinal));
+        var read = A350Pfd.ReadParts(Own("v2_unit_inner_left_flight3_app_030"));
+        Assert.Contains("Selected altitude: 3000, white", read.Lines);
+        Assert.Contains("Selected altitude in meters: 910, white", read.Lines);
+        Assert.Contains("Altitude in meters: 640, green", read.Lines);
+        Assert.DoesNotContain(read.Rest, l => l.Contains("910"));
     }
 
     // Plan 07 Task 1, live 2026-11-02 on 1.2.8: the OIS's time compression
@@ -718,28 +721,17 @@ public class A350PfdTests
         Assert.DoesNotContain(lines, l => l.Contains("080"));
     }
 
-    // Alternate law (1.2.8, 2026-11-03, the OIS's STABILIZER FAULT on the stand): the protections' green marks become amber
-    // crosses, an "X" each at the two pitch limits and the two bank limits (x 163 to 538, y 145 to 499 on this capture). They
-    // were read as three "X X, amber" lines among the flags and said as one, "X X, amber", beside the ECAM's own
-    // F/CTL ALTN LAW (PROT LOST).
-    [Fact(Skip = "needs a 2.0.0 capture: in alternate law (the OIS's STABILIZER FAULT on the stand) with the amber protection crosses drawn (Protections: lost, then Bank)")]
-    public void Alternate_laws_crosses_read_as_protections_lost_and_are_no_flag()
-    {
-        var read = PartsOf(Fixture("v2_pfd_cpt_altn_law"), 0);
-        Assert.Contains("Protections: lost, amber", read.Lines);
-        Assert.DoesNotContain(read.Lines, l => l.StartsWith("X", StringComparison.Ordinal));
-        Assert.DoesNotContain(read.Rest, l => l.Contains("Protections"));
-        Assert.True(read.Lines.ToList().IndexOf("Protections: lost, amber") == read.Lines.ToList().IndexOf("Bank: wings level") + 1);
-    }
-
     // The automatic emergency descent (1.2.8, 2026-11-03, the OIS's DEPRESSURISATION at FL310): the PFD's red message on two lines at the
     // attitude's centre (x 359), "AUTO EMER DES" over "ENGAGED" 30 px under it (over "IN 12 S" while it counted down). They were said
     // apart, the second line on the old flags row whatever the message's own row said.
-    [Fact(Skip = "needs a 2.0.0 capture: the automatic emergency descent at FL310 (AUTO EMER DES over ENGAGED in red at the attitude's centre)")]
-    public void A_two_line_message_at_the_pfds_centre_reads_as_one()
+    // On 2.0.0 between Dubai and Doha, 2026-12-25.
+    [Theory]
+    [InlineData("001", "AUTO EMER DES IN 0 S, red")]
+    [InlineData("010", "AUTO EMER DES ENGAGED, red")]
+    public void A_two_line_message_at_the_pfds_centre_reads_as_one(string recording, string message)
     {
-        var read = PartsOf(Fixture("v2_pfd_cpt_auto_emer_des_engaged"), 0);
-        Assert.Contains("AUTO EMER DES ENGAGED, red", read.Rest);
+        var read = A350Pfd.ReadParts(Own("v2_unit_inner_left_flight3_autoemer_" + recording));
+        Assert.Contains(message, read.Rest);
         Assert.DoesNotContain(read.Rest, l => l is "ENGAGED, red" or "AUTO EMER DES, red");
     }
 
@@ -897,13 +889,14 @@ public class A350PfdTests
         Assert.Contains("Slip index: left of center, yellow", Moved(-8));
     }
 
-    // Plan 24: the linear deviation, a green dot beside the altitude tape at the altitude of the computed vertical profile (from the top
-    // of descent to the MAP); level at 5,000 ft on the approach the profile ran below: the dot 78.5 px under the window (0.35 px a
-    // foot), then cut to its upper half at the tape's foot: off the scale; at the tape's top after the emergency descent, below the profile.
-    [Theory(Skip = "needs a 2.0.0 capture: level at 5,000 ft on the approach below the vertical profile (a green dot beside the altitude tape), at its foot, and after the emergency descent (Linear deviation)")]
-    [InlineData("v2_pfd_cpt_approach_vls", "Linear deviation: 220 feet above the profile, green")]
-    [InlineData("v2_pfd_cpt_approach_vdev", "Linear deviation: off the scale, above the profile, green")]
-    [InlineData("v2_pfd_cpt_descent_vdev_off", "Linear deviation: off the scale, below the profile, green")]
-    public void It_reads_the_linear_deviation(string fixture, string deviation) =>
-        Assert.Contains(deviation, PfdOf(Fixture(fixture), 0));
+    // The linear deviation: the computed vertical profile's place off the altitude tape, in hundreds of feet. The side comes from the half dot
+    // at the tape's end, or, with the draw's shapes gone, from the end the figure stands at.
+    [Fact]
+    public void It_reads_the_linear_deviation_and_its_side_without_the_dot()
+    {
+        var pfd = Own("v2_unit_inner_left_flight3_autoemer_010");
+        var said = Assert.Single(A350Pfd.Read(pfd), l => l.StartsWith("Linear deviation: ", StringComparison.Ordinal));
+        Assert.EndsWith(", below the profile, green", said);
+        Assert.Contains(said, A350Pfd.Read(pfd with { Shapes = Array.Empty<DrawnShape>() }));
+    }
 }

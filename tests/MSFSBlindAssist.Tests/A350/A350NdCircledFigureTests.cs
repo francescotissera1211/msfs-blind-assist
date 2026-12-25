@@ -61,7 +61,8 @@ public class A350NdCircledFigureTests
         Assert.Equal(6, nd.Shapes!.Count(Circle));   // D, 1 and 2 on the map and in the vertical display
         var none = A350GroundDisplays.ReadNd(nd with { Shapes = nd.Shapes!.Where(s => !Circle(s)).ToList() });
         Assert.Contains("1 2, white", none);
-        Assert.Contains("1, white; NAV ACCUR DOWNGRADED, amber", none);
+        Assert.Contains("1, white", none);
+        Assert.Contains("NAV ACCUR DOWNGRADED, amber", none);   // the message box's line stands alone
         Assert.DoesNotContain(none, l => l.StartsWith("Flaps ", StringComparison.Ordinal));
         var moved = A350GroundDisplays.ReadNd(nd with { Shapes = nd.Shapes!.Select(s => Circle(s) ? s with { X0 = s.X0 + 1, X1 = s.X1 + 1 } : s).ToList() });
         Assert.DoesNotContain(moved, l => l.StartsWith("Flaps ", StringComparison.Ordinal));
@@ -107,8 +108,8 @@ public class A350NdCircledFigureTests
                 bare.AddRange(A350NdPage.Read(nd).Select(l => l.Spoken).Where(A350UnlabelledLine.Is).Select(l => $"{file} ND window: {l}"));
             }
         }
-        Assert.Equal(206, pfds);
-        Assert.Equal(206, nds);
+        Assert.Equal(219, pfds);
+        Assert.Equal(219, nds);
         Assert.True(bare.Count == 0, string.Join(" | ", bare));
     }
 }

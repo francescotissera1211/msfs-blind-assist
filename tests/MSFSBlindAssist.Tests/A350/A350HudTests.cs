@@ -268,6 +268,38 @@ public class A350HudTests
         Assert.Contains("Radio altitude: 2500, green", Read("v2_hud_cpt_flight1_183"));
     }
 
+    // A sprite 42 px wide from the vector's own corner of the picture was taken for it: a drift of 5.6 degrees and a bare "2090".
+    [Fact]
+    public void A_small_sprite_from_the_vectors_corner_is_not_the_flight_path_vector()
+    {
+        var read = Read("v2_hud_cpt_flight3_app_068");
+        Assert.Contains("Flight path vector: 1.5 degrees left, green", read);
+        Assert.Contains("Radio altitude: 2090, green", read);
+    }
+
+    // Coming onto the scale it is drawn twice, on the tape and parked over it.
+    [Fact]
+    public void The_selected_altitude_drawn_twice_is_said_once() =>
+        Assert.Contains("Selected altitude: 3000, green", Read("v2_hud_cpt_flight3_app_062"));
+
+    // LAND, FLARE and ROLL OUT stand between the vertical and the lateral column: the column the PFD's reader names, on both.
+    [Fact]
+    public void Flare_is_the_same_column_on_the_hud_and_the_pfd()
+    {
+        Assert.Contains("FMA lateral: FLARE, green", Read("v2_hud_cpt_flight3_app_139"));
+        Assert.Contains("FMA lateral: FLARE, green", A350Pfd.Read(A350Fixtures.OwnOf("v2_unit_inner_left_flight3_app_041.json", "PFD")!));
+    }
+
+    [Theory]
+    [InlineData("143", "Position: 16R-34L, green")]
+    [InlineData("151", "Position: L7, green")]
+    public void After_landing_it_says_the_runway_or_taxiway_the_aircraft_is_on(string recording, string position)
+    {
+        var read = Read("v2_hud_cpt_flight3_app_" + recording);
+        Assert.Contains(position, read);
+        Assert.DoesNotContain(position["Position: ".Length..], read);
+    }
+
     [Fact(Skip = Flight + ", over a marker beacon")]
     public void A_marker_beacon_says_which()
     {

@@ -358,7 +358,7 @@ public static class A350NdPage
         // area. Red and amber are the ND's flags; a figure is a scale's. Each once, its nearest; the ANF's are its own (below).
         // On 2.0.0 a range map draws its compass as the airport map does (local -3,-517 and -3,-272): its range rings tell it apart.
         var rings = RangeRingLabels(nd);
-        bool anfDrawn = tabs.Count > 0 || rings.Count == 0 && A350NdMap.FrameOf(nd) != null;
+        bool anfDrawn = tabs.Count > 0 || rings.Count == 0 && (A350NdMap.FrameOf(nd) != null || A350NdMap.HasAirportTitle(nd));
         var names = new List<MfdLine>();
         var placedPath = new List<string>();
         if (!anfDrawn)
@@ -372,10 +372,15 @@ public static class A350NdPage
                 taken.Add(t);
                 float symbolY = t.Y + (t.Text.Trim()[0] == '+' ? A350NdMap.TrafficSymbolPixels : -A350NdMap.TrafficSymbolPixels);
                 string place = rangeFrame is { } f ? A350NdMap.PlaceNm(f, t.X, symbolY) : "";
-                var ident = A350NdMap.TrafficIdentOf(nd, t);
+                var ident = A350NdMap.TrafficIdentOf(capture.Texts, t);   // its speed can lie below the screen's edge
                 foreach (var part in ident.Texts) taken.Add(part);
                 var (head, tail) = A350NdMap.TrafficWords(ident, capture.Shapes, t);
                 names.Add(new MfdLine("text", $"Traffic {head}{(place.Length > 0 ? ": " + place : "")}{tail}, {t.ColourName}", -1, -1));
+            }
+            foreach (var (line, parts) in A350NdMap.TrafficAtEdge(capture.Texts))
+            {
+                foreach (var part in parts) taken.Add(part);
+                names.Add(new MfdLine("text", line, -1, -1));
             }
             // The flight path's symbols with no name of their own, where each lies (ReadNd says what each is: said once, here).
             if (rangeFrame is { } pathFrame)
