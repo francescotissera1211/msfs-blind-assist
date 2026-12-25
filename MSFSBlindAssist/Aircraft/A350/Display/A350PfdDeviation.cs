@@ -4,7 +4,7 @@ namespace MSFSBlindAssist.Aircraft.A350.Display;
 /// <summary>
 /// The localizer and glideslope deviation the PFD draws with LS on (plan v2-04 Task F5), read from the PFD's own capture: each scale's diamond against the scale's dots, said
 /// where the AIRCRAFT is, as the FBW A380's PFD reading says it ("Glideslope: 1.4 dots above glideslope"), without that reading's
-/// label in front since 2026-12-21 ("1.4 dots above glideslope"; the standby display's two lines keep theirs, "Localizer: off scale").
+/// label in front since 2026-12-21 ("1.4 dots above glideslope"; the standby display's two lines keep theirs, "Localizer: more than 2 dots right of localizer").
 /// <para>Measured on 2.0.0 (EDDB 06R: at the threshold on and 15 m left of the centerline; at the far end on it, 8 m and 22 m left
 /// and right of it; on the centerline 56 to 125 m past the threshold, about the glideslope; the final approach in LOC and G/S), in
 /// the PFD's own coordinates. The reader says dots as drawn, the diamond's distance from the center over 70 px, never degrees:</para>
