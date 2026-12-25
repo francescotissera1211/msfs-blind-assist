@@ -860,7 +860,15 @@ public sealed class A350MfdWindow : Form
         if (IsDisposed) return;
         if (cap is not { Ok: true } || A350MfdShapes.ListOfCapture(cap) is not { } list)
         {
-            if (cap is { Ok: true } && RowsOf(A350MfdShapes.ReadCapture(cap)) is { Count: > 1 } rows)
+            var page = cap is { Ok: true } ? A350MfdShapes.ReadCapture(cap) : Array.Empty<MfdLine>();
+            if (A350MfdPage.PagingKey(page, down) is { } key)
+            {
+                if (!BeginRun()) return;
+                try { await PageByKeyAsync(side, page, key, down); }
+                finally { EndRun(); }
+                return;
+            }
+            if (RowsOf(page) is { Count: > 1 } rows)
             {
                 if (!BeginRun()) return;
                 _paging = true;
@@ -883,6 +891,28 @@ public sealed class A350MfdWindow : Form
         if (!BeginRun()) return;
         try { await PageListAsync(side, list, down, presses); }
         finally { EndRun(); }
+    }
+
+    /// <summary>Pages by the page's own key (D-ATIS/RECEIVED's, WIND's waypoints): the KCCU's wheel does nothing there, and "Next page" was said
+    /// all the same (live 2026-12-25). The selection goes to the first row that is new. A grey key, or a page that stays as it was, is
+    /// the end.</summary>
+    private async Task PageByKeyAsync(int side, IReadOnlyList<MfdLine> page, MfdLine key, bool down)
+    {
+        if (!key.Spoken.EndsWith(", grey", StringComparison.Ordinal))
+        {
+            if (!Went(await _input.ActAsync(side, key.ClickX, key.ClickY, null), "")) return;
+            for (int read = 0; read < 3; read++)
+            {
+                await AfterActionAsync();
+                if (IsDisposed || Side != side) return;
+                if (_linesSide != side || A350MfdPage.SteppedTo(page, _lines) is not { } now) continue;
+                _announcer.Announce(down ? "Next page" : "Previous page");
+                int first = _lines.ToList().FindIndex(l => l.Spoken == now[0].Spoken);
+                if (ListedIndex(_lines, first) is int row && row < _list.Items.Count) _list.SelectedIndex = row;
+                return;
+            }
+        }
+        _announcer.Announce(down ? "End of list" : "Top of list");
     }
 
     /// <summary>The pace of the wheel's steps on an F-PLN, and how long the display has to show them: eight steps 150 ms apart moved it

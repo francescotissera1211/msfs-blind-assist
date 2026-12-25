@@ -104,7 +104,7 @@ public class A350MfdPagesTests
     [InlineData("ACTIVE: FUEL&LOAD", "v2_mfd_active_fuel_load", "ACTIVE/FUEL&LOAD")]
     [InlineData("ACTIVE: WIND", "v2_mfd_active_wind", "ACTIVE/WIND")]
     [InlineData("ACTIVE: INIT", "v2_mfd_active_init", "ACTIVE/INIT")]
-    [InlineData("ACTIVE: F-PLN: DIRECT TO", null, null, Skip = NeedsCapture + "ACTIVE: F-PLN: DIRECT TO")]
+    [InlineData("ACTIVE: F-PLN: DIRECT TO", "v2_mfd_dir_open", "ACTIVE/F-PLN/DIRECT TO")]
     [InlineData("POSITION: MONITOR", "v2_mfd_position_monitor", "POSITION/MONITOR")]
     [InlineData("POSITION: REPORT", "v2_mfd_position_report", "POSITION/REPORT")]
     [InlineData("POSITION: NAVAIDS", "v2_mfd_position_navaids", "POSITION/NAVAIDS")]

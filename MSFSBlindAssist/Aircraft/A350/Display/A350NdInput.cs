@@ -94,7 +94,7 @@ public sealed class A350NdInput
     private async Task<(A350ShownDisplay Shown, A350UnitView View)?> LocateAsync(int side, bool freshViews, CancellationToken ct)
     {
         Said = null;
-        var reading = await _read(ScreenOf(side)).ConfigureAwait(false);
+        var reading = await A350DisplayClicker.ReadForPressAsync(_read, ScreenOf(side)).ConfigureAwait(false);
         if (reading == null) return null;
         if (reading.Shown is not { } shown || reading.Dark)
         {
