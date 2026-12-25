@@ -488,6 +488,23 @@ public class A350NdWindowStepsTests
         Assert.Equal(said == null ? Array.Empty<string>() : new[] { said }, rig.Speech.All.Skip(opening).ToArray());
     }
 
+    // With a menu open the aircraft only closes it on a click elsewhere (Taxiway U at OMDB, 2026-12-25): Enter on a name asks for its menu.
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "No menu there")]
+    public async Task Enter_on_a_name_with_another_menu_open_goes_on_to_its_own(bool opens, string? said)
+    {
+        using var rig = new Rig { Knobs = { [false] = 0 } };
+        rig.Draw = r => r.Clicks.Count switch { 0 => Nd("v2_nd_two_menus"), 1 => Nd("v2_nd_cross_flag"), _ => opens ? Nd("v2_nd_wpt_menu") : Nd("v2_nd_cross_flag") };
+        await rig.Window.RefreshAsync(false);
+        int opening = rig.Speech.All.Count;
+        await EnterOn(rig, "Taxiway U");
+        Assert.Equal(2, rig.Clicks.Count);
+        Assert.Equal(rig.Clicks[0], rig.Clicks[1]);
+        // The recordings have another tab open each, which says itself.
+        Assert.Equal(said == null ? Array.Empty<string>() : new[] { said }, rig.Speech.All.Skip(opening).Where(s => !s.EndsWith("tab, selected", StringComparison.Ordinal)).ToArray());
+    }
+
     // A point's menu goes with a click beside it, and on the airport map that same click opens the map's own menu there, which the next
     // one closes (the module's ND::DrawNDInstance and OANSDisplayRenderer::handleContextMenuClick, 2.0.0).
     [Fact]
