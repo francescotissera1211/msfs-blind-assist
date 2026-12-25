@@ -1246,7 +1246,7 @@ public static class A350GroundDisplays
         var diamonds = (capture.Shapes ?? Array.Empty<DrawnShape>()).Where(sh => sh.Kind == "fill" && sh.Image == 0 && A350Rgba.NameOf(sh.Colour) == "magenta"
             && (sh.X1 - sh.X0) * (sh.Y1 - sh.Y0) < 400).ToList();
         static string Dots(double dots, string more, string less, string beam) =>
-            Math.Abs(dots) >= SfdFullScaleDots - 0.05 ? "off scale" : Math.Abs(dots) < 0.05 ? $"on the {beam}"
+            Math.Abs(dots) >= SfdFullScaleDots - 0.05 ? $"more than 2 dots {(dots > 0 ? more : less)} {beam}" : Math.Abs(dots) < 0.05 ? $"on the {beam}"
             : $"{Math.Abs(dots).ToString("0.0", CultureInfo.InvariantCulture)} dots {(dots > 0 ? more : less)} {beam}";
         if (diamonds.FirstOrDefault(sh => sh.X1 - sh.X0 > sh.Y1 - sh.Y0 && Math.Abs((sh.Y0 + sh.Y1) / 2 - SfdLocY) < 6) is { } loc)
             o.Add("Localizer: " + Dots(((loc.X0 + loc.X1) / 2 - SfdLocCentreX) / SfdDotPx, "left of", "right of", "localizer"));
