@@ -68,12 +68,25 @@ public class A350RmpPageTests
     {
         Assert.Equal(new[]
         {
-            "VHF1: active 122.800, white; standby 123.450, cyan" + (transmitting == 1 ? "; transmitting, green" : ""),
-            "VHF2: active 121.500, white; standby 124.850, white" + (transmitting == 2 ? "; transmitting, green" : ""),
+            "VHF1: active 122.800, white; standby 123.450, cyan" + (transmitting == 1 ? "; selected to transmit, green" : ""),
+            "VHF2: active 121.500, white; standby 124.850, white" + (transmitting == 2 ? "; selected to transmit, green" : ""),
             "VHF3: active DATA, white; standby 121.500, white",
             Squawk,
         }, Said(fixture));
         Assert.All(Read(fixture), l => Assert.Null(l.Key));
+    }
+
+    // Black words in a box of another colour are not the radio selected to transmit, and no box claims nothing.
+    [Theory]
+    [InlineData("amber", "; highlighted, amber")]
+    [InlineData(null, "")]
+    public void Only_a_green_box_names_the_radio_selected_to_transmit(string? box, string said)
+    {
+        var capture = A350Fixtures.Capture("v2_rmp1_vhf.json");
+        var amber = new A350Rgba(1, 0.6f, 0, 1);
+        var shapes = capture.Shapes!.Where(s => box != null || A350Rgba.NameOf(s.Colour) != "green")
+            .Select(s => A350Rgba.NameOf(s.Colour) == "green" ? s with { Colour = amber } : s).ToList();
+        Assert.Equal("VHF1: active 122.800, white; standby 123.450, cyan" + said, A350RmpPage.Read(capture with { Shapes = shapes })[0].Spoken);
     }
 
     // The HF page; the TEL key shows this page again.

@@ -1360,9 +1360,15 @@ public static class A350GroundDisplays
         static string Dots(double dots, string more, string less, string beam) =>
             Math.Abs(dots) >= SfdFullScaleDots - 0.05 ? $"more than 2 dots {(dots > 0 ? more : less)} {beam}" : Math.Abs(dots) < 0.05 ? $"on the {beam}"
             : $"{Math.Abs(dots).ToString("0.0", CultureInfo.InvariantCulture)} dots {(dots > 0 ? more : less)} {beam}";
+        var gs = diamonds.FirstOrDefault(sh => sh.Y1 - sh.Y0 > sh.X1 - sh.X0 && Math.Abs((sh.X0 + sh.X1) / 2 - SfdGsX) < 6);
         if (diamonds.FirstOrDefault(sh => sh.X1 - sh.X0 > sh.Y1 - sh.Y0 && Math.Abs((sh.Y0 + sh.Y1) / 2 - SfdLocY) < 6) is { } loc)
-            o.Add("Localizer: " + Dots(((loc.X0 + loc.X1) / 2 - SfdLocCentreX) / SfdDotPx, "left of", "right of", "localizer"));
-        if (diamonds.FirstOrDefault(sh => sh.Y1 - sh.Y0 > sh.X1 - sh.X0 && Math.Abs((sh.X0 + sh.X1) / 2 - SfdGsX) < 6) is { } gs)
+        {
+            // With no localizer received the marker rests at the same end of its scale as with one far off (v2_isis_irs_failed and
+            // _far_below_zero, whose PFDs draw no diamond): a side is said there only while a glideslope is received beside it.
+            double dots = ((loc.X0 + loc.X1) / 2 - SfdLocCentreX) / SfdDotPx;
+            o.Add("Localizer: " + (Math.Abs(dots) >= SfdFullScaleDots - 0.05 && gs == null ? "off scale or no signal" : Dots(dots, "left of", "right of", "localizer")));
+        }
+        if (gs != null)
             o.Add("Glideslope: " + Dots(((gs.Y0 + gs.Y1) / 2 - SfdGsCentreY) / SfdDotPx, "above", "below", "glideslope"));
         // The Mach number, green, bottom left, where the LS block stands on an approach.
         if (cells.FirstOrDefault(c => !used.Contains(c) && c.X < 40 && c.Y is >= 236 and < 275 && c.Text.Length > 1 && c.Text[0] == '.' && c.Text[1..].All(char.IsDigit)) is { } mach)

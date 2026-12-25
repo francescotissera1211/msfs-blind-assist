@@ -55,8 +55,15 @@ public static partial class A350SdSymbols
             .Select(s => (X: Math.Max(0, A350ShapeReader.Width(s) - Stroke), Y: Math.Max(0, A350ShapeReader.Height(s) - Stroke)))
             .Where(l => Math.Abs(MathF.Sqrt(l.X * l.X + l.Y * l.Y) - Length) <= 5).ToList();
         if (leaves.Count != 1) return ("", none, leaves.Count == 0 ? "no leaf at its joint" : "two leaves");
-        string part = Part(MathF.Atan2(leaves[0].Y, leaves[0].X) * 2 / MathF.PI, "closed");
-        return ($"{(part == "closed" ? part : part == "full" ? "fully open" : "open " + part)}, {ColourOf(joint)}", none, null);
+        // "Closed" and "fully open" only for a leaf that lies flat or upright: one that rounds there while it still regulates is "nearly".
+        const float Flat = 0.5f;
+        string said = Part(MathF.Atan2(leaves[0].Y, leaves[0].X) * 2 / MathF.PI, "closed") switch
+        {
+            "closed" => leaves[0].Y > Flat ? "nearly closed" : "closed",
+            "full" => leaves[0].X > Flat ? "nearly fully open" : "fully open",
+            var part => "open " + part,
+        };
+        return ($"{said}, {ColourOf(joint)}", none, null);
     }
 
     // Reservoir, HYD's: a glass 28 by 142 px with its level a fill from the foot, beside it the green normal range and the amber low one.
@@ -71,7 +78,9 @@ public static partial class A350SdSymbols
         if (glass == null) return ("", none, null);
         var fills = shapes.Where(s => s.Kind == "fill" && s.Y1 <= glass.Y1 + Edge && s.Y0 >= glass.Y0 - Edge).ToList();
         var levels = fills.Where(s => Math.Abs(s.X0 - glass.X0) <= 3 && Math.Abs(s.X1 - glass.X1) <= 3 && Math.Abs(s.Y1 - glass.Y1) <= 3).ToList();
-        if (levels.Count != 1) return ("", none, levels.Count == 0 ? "no level in its glass" : "two levels");
+        // A glass without a level is said, never left out: what an empty reservoir draws is not recorded, and it is the case that matters.
+        if (levels.Count == 0) return ("no level drawn", LabelsSaid(place, texts, amberSaid: false).ToList(), null);
+        if (levels.Count != 1) return ("", none, "two levels");
         string part = Part((levels[0].Y1 - levels[0].Y0) / (Height - 2 * Edge), "empty");
         string range = fills.FirstOrDefault(s => s.X0 > glass.X1 - 5 && s.X0 < glass.X1 && s.X1 > glass.X1 && s.Y0 <= levels[0].Y0 && levels[0].Y0 <= s.Y1) is { } beside
             ? $", in the {ColourOf(beside)} range" : "";
@@ -108,7 +117,8 @@ public static partial class A350SdSymbols
         if (struts.Count > 1) return ("", none, "two triangles");
         string? down = struts.Count == 0 ? null : ColourOf(struts[0]) is "green" ? "down, green" : "not locked, " + ColourOf(struts[0]);
         // Doors not drawn as known (an amber XX in their place when the gear system does not know them) take nothing from the gear itself.
-        if (doors.Count * 2 < joints.Count) return down != null ? (down, none, null) : ("", none, doors.Count == 0 ? null : "a door not drawn as known");
+        if (doors.Count * 2 < joints.Count)
+            return down != null ? (doors.Count == 0 ? down : down + "; one door not read", none, null) : ("", none, doors.Count == 0 ? null : "a door not drawn as known");
         string gear = down ?? (doors.All(d => d.Closed) ? "up" : "in transit");
         string Of((bool Closed, string Colour) d) => $"{(d.Closed ? "closed" : "open")}, {d.Colour}";
         string door1 = doors.Count == 1 ? "door " + Of(doors[0])
