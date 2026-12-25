@@ -633,8 +633,7 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
 - **E/WD and SD**: the generator and door symbols.
 - **ND**: the localizer's bar between its center and full scale (one dot a degree, as on the PFD) and beyond 90 degrees; a VOR's
-  pointer far from the station; a pointer where the ND shows true north (its words always count from magnetic north); an ADF
-  station out of reach.
+  pointer far from the station; a pointer where the ND shows true north (its words always count from magnetic north).
 - **HUD**: read in flight in a turn, the cruise, the descent and the approach until the localizer's capture (2026-12-24);
   not yet at the take-off, nor from LAND to ROLL OUT.
 - **TCAS** resolution advisories; the automatic emergency descent.
