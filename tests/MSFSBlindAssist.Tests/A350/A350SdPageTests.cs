@@ -214,7 +214,7 @@ public class A350SdPageTests
         // 2026-12-25 the seven with failures set at the gate (_fctl_all_computers_failed, _status_inop_both_columns, _prim_reset_answered,
         // _hyd_both_failed, _hyd_wheel_on_line, _hyd_scrolled, _limitations_all_prims_failed), and the twenty of A350SdGaugesTests
         // (four WHEEL pages of the flight of 2026-12-24, the rest set at the gate on 2026-12-25).
-        Assert.Equal(141, files.Count);
+        Assert.Equal(144, files.Count);
         var bare = new List<string>();
         foreach (var file in files)
         {
