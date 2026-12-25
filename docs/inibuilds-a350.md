@@ -317,6 +317,9 @@ title.
 - The **mailbox** is drawn by the center upper unit's SD display, own y 0 to 270; its keys SEND (637, 9), CANCEL (637, 61),
   PRINT (29, 163). Its window is Input Ctrl+Shift+D. Its lines are said without colours (`A350Mailbox.Said`, [A350-37]);
   the reader (`A350Mailbox.Read`) keeps them.
+- **A message behind the one shown** is only counted by the display ("MSG 1/2"): at OMDB (2026-12-25) the clearance came behind
+  the status message and nothing was said. `A350UplinkCallout` says "Another ATC message, MSG 1/2" once, never for one the pilot
+  recalled or passed there; the two message arrows say "Message 2 of 2" (`A350Mailbox.MessageShown`).
 - **"Sent" after SEND** (`A350MailboxWindow.HasLeft`) is said only from a mailbox read since the press: one that cannot be read, is
   dark or is on no screen is looked at again, up to 20 times half a second apart, never taken for an emptied one.
 - **The mailbox's page arrows are no lines of its window** (the owner, 2026-12-19: it "should behave similarly to the MFD

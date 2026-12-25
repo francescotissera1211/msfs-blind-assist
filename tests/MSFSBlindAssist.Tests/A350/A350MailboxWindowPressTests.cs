@@ -70,6 +70,14 @@ public class A350MailboxWindowPressTests
     }
 
     [Fact]
+    public async Task The_window_opens_on_its_first_line()
+    {
+        using var rig = new Rig(Reading("v2_mailbox_request"));
+        await rig.Run("RefreshAsync", false);
+        Assert.Equal(0, rig.Window.DisplayList.SelectedIndex);
+    }
+
+    [Fact]
     public async Task A_button_of_the_message_listed_is_pressed()
     {
         var request = Reading("v2_mailbox_request");
@@ -117,6 +125,19 @@ public class A350MailboxWindowPressTests
         await rig.Run("ActivateAsync");
         Assert.Empty(rig.Clicks);
         Assert.Equal(A350MailboxWindow.MessageChanged, rig.Speech.Interrupts.Single());
+    }
+
+    // Live at OMDB, 2026-12-25: two uplinks under one header, "0228Z FROM OMDB"; Next message was pressed and nothing was said.
+    [Fact]
+    public async Task The_message_an_arrow_brings_says_which_it_is()
+    {
+        var uplink = Reading("v2_mailbox_uplink");
+        using var rig = new Rig(uplink);
+        await rig.SelectAsync("Previous message button");
+        rig.Now = _ => Task.FromResult<A350ScreenReading?>(rig.Clicks.Count == 0 ? uplink : With(uplink, "6/6", "5/6"));
+        await rig.Run("ActivateAsync");
+        Assert.Single(rig.Clicks);
+        Assert.Contains("Message 5 of 6", rig.Speech.All);
     }
 
     // One more message waiting, or the status beside it, does not make the message shown another one.
