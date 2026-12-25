@@ -684,10 +684,13 @@ public static class A350NdPage
 
     /// <summary>The range map's area: under the ND's top lines, above the vertical display. On 2.0.0 the map reaches the screen's top
     /// (ROSE NAV 10's navaid ALF at 626.54,39.96; PLAN 10's at 688.62,86.78): above y 100 a text the map places, at fractional pixels,
-    /// is a name; the ND's fixed lines there (ground speed, wind, the TO box, the receiver block, its flags) stand at whole pixels.</summary>
+    /// is a name; the ND's fixed lines there (ground speed, wind, the TO box, the receiver block, its flags) stand at whole pixels, the
+    /// landing line with an autobrake armed half a pixel off across ("LDG 34L" at 248.5,62, "WET-5" at 372.5,62: it read as a place 47 NM
+    /// ahead, OTHH arrival, 2026-12-25).</summary>
     private const float MapTop = 100, MapBottom = 760;
 
-    private static bool OutsideMap(DrawnText t) => t.Y < 0 || t.Y >= MapBottom || t.Y < MapTop && A350NdMap.AtWholePixels(t.X, t.Y);
+    private static bool OutsideMap(DrawnText t) => t.Y < 0 || t.Y >= MapBottom || t.Y < MapTop
+        && (A350NdMap.AtWholePixels(t.X, t.Y) || A350NdMap.AtWholePixels(t.X + 0.5f, t.Y));
 
     private static string Word(string text)
     {
