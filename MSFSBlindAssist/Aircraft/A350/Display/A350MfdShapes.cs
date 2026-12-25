@@ -184,6 +184,10 @@ public static class A350MfdShapes
         if (e.Class == "WidgetSwitcherTab" && shapes?.Any(sh => sh.Kind == "fill" && sh.Image == 0 && sh.Colour is { R: < 0.05f, G: < 0.05f, B: < 0.05f }
                 && sh.X0 >= x0 - 1 && sh.X1 <= x1 + 1 && sh.Y0 >= y0 - 1 && sh.Y1 <= y0 + e.RectH + 1) == true)
             state |= MfdElementState.Selected;
+        // SURV's system in use has its frame drawn green, the other one's grey (live 2026-12-25, each pressed in turn).
+        if (e.Class == "SurvStatusBox" && shapes?.Any(sh => sh.Kind == "fill" && sh.Image == 0 && A350Rgba.NameOf(sh.Colour) == "green"
+                && Math.Abs(sh.X0 - x0) <= 1 && sh.X1 - sh.X0 <= 4 && Math.Abs(sh.Y0 - y0) <= 2 && sh.Y1 - sh.Y0 >= e.RectH / 2) == true)
+            state |= MfdElementState.Selected;
         return state;
     }
 

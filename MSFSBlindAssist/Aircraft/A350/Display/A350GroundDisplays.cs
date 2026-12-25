@@ -196,8 +196,10 @@ public static class A350GroundDisplays
             used.UnionWith(wind);
             var parts = wind.Where(c => c.Text != "/").SelectMany(c => c.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToList();
             var value = wind.FirstOrDefault(c => c.Text != "/");
-            o.Add(wind.Any(c => c.Text == "/") && parts.Count == 2 && value != null
-                ? $"Wind: {parts[0]}/{parts[1]}, {value.Colour}" : $"Wind: {Speak(wind)}");
+            // The slash alone, its figures blank (the IRs failed, 2026-12-25): no wind to say.
+            if (value != null)
+                o.Add(wind.Any(c => c.Text == "/") && parts.Count == 2
+                    ? $"Wind: {parts[0]}/{parts[1]}, {value.Colour}" : $"Wind: {Speak(wind)}");
         }
         // The procedure at the top (x 270: the SID on the stand, live 2026-10-30) and the chronometer
         // at the bottom left (x 57 and 114: minutes and seconds, hours and minutes past the hour), 207 px lower on an airport map with
@@ -980,12 +982,20 @@ public static class A350GroundDisplays
             used.Add(mach);
             o.Add($"Mach: 0{mach.Text}, {mach.Colour}");
         }
+        // The speed's source over "SPD", on two lines, as on the PFD: one text.
+        if (cells.FirstOrDefault(c => !used.Contains(c) && c.Text is "ISIS" or "BKUP") is { } source
+            && cells.FirstOrDefault(c => !used.Contains(c) && c.Text == "SPD" && Math.Abs(c.X - source.X) <= 6 && c.Y - source.Y is > 0 and <= 50) is { } sourced)
+        {
+            used.Add(source);
+            used.Add(sourced);
+            o.Add($"{source.Text} SPD, {source.Colour}");
+        }
         // The altitude: the tape's hundreds (x 1303) and the drum's tens (x 1379), each nearest its window; the drum's other
         // digits are its own.
-        var altTape = cells.Where(c => Math.Abs(c.X - 1303) <= 2 && c.Text.Length == 3 && Digits(c)).OrderBy(c => Math.Abs(c.Y - HudAltitudeWindowY)).FirstOrDefault();
-        var altDrum = cells.Where(c => Math.Abs(c.X - 1379) <= 2 && c.Text.Length == 2 && Digits(c)).OrderBy(c => Math.Abs(c.Y - HudAltitudeWindowY)).FirstOrDefault();
-        if (altTape != null && altDrum != null)
-            o.Add(string.Create(CultureInfo.InvariantCulture, $"Altitude: {A350Pfd.Altitude(int.Parse(altTape.Text, CultureInfo.InvariantCulture), altTape.Y, int.Parse(altDrum.Text, CultureInfo.InvariantCulture), altDrum.Y, HudAltitudeWindowY, HudTapePxPerFoot, HudDrumPxPerFoot)} feet, {altDrum.Colour}"));
+        var altTape = cells.Where(c => Math.Abs(c.X - 1303) <= 2 && c.Text.Length == 3 && Digits(c)).ToList();
+        var altDrum = cells.Where(c => Math.Abs(c.X - 1379) <= 2 && c.Text.Length == 2 && Digits(c)).ToList();
+        if (A350Pfd.Altitude(altTape, altDrum, HudAltitudeWindowY, HudTapePxPerFoot, HudDrumPxPerFoot) is { } feet)
+            o.Add(string.Create(CultureInfo.InvariantCulture, $"Altitude: {feet} feet, {altDrum[0].Colour}"));
         // The V/S beside the altitude (x 1494), in hundreds of feet a minute, moving with its pointer.
         foreach (var vs in cells.Where(c => !used.Contains(c) && Math.Abs(c.X - 1494) <= 4 && int.TryParse(c.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)).ToList())
         {
@@ -1212,8 +1222,7 @@ public static class A350GroundDisplays
         }
     }
 
-    /// <summary>The standby flight display's tapes, read as the PFD's (<see cref="A350Pfd.Altitude(int, float, int, float,
-    /// float, float, float)"/>): the window's text line at y 132.5 (its box 106 to 143, the digits' baseline 8 px under its
+    /// <summary>The standby flight display's tapes, read as the PFD's (<see cref="A350Pfd.Altitude"/>): the window's text line at y 132.5 (its box 106 to 143, the digits' baseline 8 px under its
     /// middle; the speed tape on the stand at its 30 kt floor); speed labels every 20 kt, 44 px apart; the altitude tape's hundreds
     /// 70 px per 500 ft; the drum's tens 26 px per 20 ft, evenly spaced (no perspective, unlike the PFD's). 2.0.0 draws the SFD at the
     /// same places (plan v2-04: level at 8000 ft and 215 kt it reads 8001 and 215, the sim's 8001 and 215.2).</summary>
@@ -1274,6 +1283,24 @@ public static class A350GroundDisplays
         var cells = Cells(capture.Texts);
         var used = new HashSet<DrawnCell>();
         var o = new List<string>();
+        // Its flags, each black on a filled box in the flag's colour (OTHH, 2026-12-25: HDG on amber with the IRs failed, ATT, SPD and ALT
+        // while it aligns), and its alignment's countdown, INIT with its seconds in red.
+        foreach (var flag in capture.Texts.Where(t => !t.Clipped && t.ColourName == "black" && t.Text.Trim().Length > 1 && t.Text.All(char.IsLetter))
+            .OrderBy(t => t.Y).ThenBy(t => t.X))
+        {
+            var box = (capture.Shapes ?? Array.Empty<DrawnShape>()).Where(s => s.Kind == "fill" && A350Rgba.NameOf(s.Colour) != "black"
+                    && s.X0 - 2 <= flag.X && flag.X <= s.X1 + 2 && s.Y0 - 2 <= flag.Y && flag.Y <= s.Y1 + 2)
+                .OrderBy(s => (s.X1 - s.X0) * (s.Y1 - s.Y0)).FirstOrDefault();
+            if (box == null) continue;
+            used.UnionWith(cells.Where(c => c.Text == flag.Text.Trim() && c.X == flag.X && c.Y == flag.Y));
+            o.Add($"{flag.Text.Trim()} flag, {A350Rgba.NameOf(box.Colour)}");
+        }
+        if (cells.FirstOrDefault(c => c.Text == "INIT") is { } init)
+        {
+            var count = cells.Where(c => c.Colour == init.Colour && Math.Abs(c.Y - init.Y) <= 2 && c.X >= init.X).OrderBy(c => c.X).ToList();
+            used.UnionWith(count);
+            o.Add($"{string.Join(" ", count.Select(c => c.Text))}, {init.Colour}");
+        }
         // The speed tape's labels (x 42, white), the label nearest the window read off; on the ground the tape rests on its
         // 30 kt floor, as the PFD's (review 2026-10-29: the SFD read no speed or altitude at all).
         var speedLabels = cells.Where(c => c.X is >= 20 and < 60 && c.Colour == "white" && c.Text.Length is 2 or 3 && c.Text.All(char.IsDigit)).ToList();
@@ -1286,12 +1313,8 @@ public static class A350GroundDisplays
         // The altitude: the tape's hundreds (x 243, white, three digits) and the drum's tens (x 259), each nearest the window.
         var tape = cells.Where(c => c.X is >= 235 and < 252 && c.Colour == "white" && c.Text.Length == 3 && c.Text.All(char.IsDigit)).ToList();
         var drum = cells.Where(c => c.X is >= 252 and < 270 && c.Text.Length == 2 && c.Text.All(char.IsDigit)).ToList();
-        if (tape.Count > 0 && drum.Count > 0)
-        {
-            var t = tape.OrderBy(c => Math.Abs(c.Y - SfdWindowY)).First();
-            var d = drum.OrderBy(c => Math.Abs(c.Y - SfdWindowY)).First();
-            o.Add(string.Create(CultureInfo.InvariantCulture, $"Altitude: {A350Pfd.Altitude(int.Parse(t.Text, CultureInfo.InvariantCulture), t.Y, int.Parse(d.Text, CultureInfo.InvariantCulture), d.Y, SfdWindowY, SfdTapePxPerFoot, SfdDrumPxPerFoot)} feet"));
-        }
+        if (A350Pfd.Altitude(tape, drum, SfdWindowY, SfdTapePxPerFoot, SfdDrumPxPerFoot) is { } feet)
+            o.Add(string.Create(CultureInfo.InvariantCulture, $"Altitude: {feet} feet"));
         // The attitude, said as the PFD says it (plan 08, 2026-11-02: the SFD read no pitch or bank, its horizon being graphics).
         if (SfdAttitude(capture.Texts) is { } attitude) o.AddRange(A350Pfd.Attitude(attitude.Pitch, attitude.Bank));
         foreach (var b in cells.Where(c => c.Colour == "cyan" && Number(c)))

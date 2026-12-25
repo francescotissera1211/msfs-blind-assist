@@ -213,7 +213,7 @@ public partial class IniBuildsA350Definition
         _ => false,   // the display's power is its draw's own: Unread
         (c, _) =>
         {
-            if (SdPageToRead(c) is double page) return TextLines(A350.Display.A350SdText.Build(c, EwdView(c), page, _sdWindowSymbols));
+            if (SdPageToRead(c) is double page) return TextLines(A350.Display.A350SdText.Build(c, EwdView(c), page, _sdWindowSymbols, PackColour));
             _sdWindowSymbols.Forget();
             return Array.Empty<string>();
         })
@@ -459,7 +459,7 @@ public partial class IniBuildsA350Definition
                 ShowTrackedWindow(() => new Forms.A350.A350PfdWindow(DisplayFeed("Captain PFD", "First Officer PFD"), rows), w => w.ShowForm());
                 break;
             case "E/WD":
-                ShowTrackedWindow(() => new Forms.A350.A350EwdWindow(EwdFeed(), rows), w => w.ShowForm());
+                ShowTrackedWindow(() => new Forms.A350.A350EwdWindow(EwdFeed(), rows, line => announcer.Announce(line)), w => w.ShowForm());
                 break;
             case "SD":
                 ShowTrackedWindow(() => new Forms.A350.A350SdWindow(SdFeed(), rows), w => w.ShowForm());

@@ -210,8 +210,11 @@ public class A350SdPageTests
         // _more, _engines_more), and of 2026-12-20 the A350-1000's five WHEEL pages (_1000_hot, _1000_hot_more, _1000_engines,
         // _1000_engines_more, _1000_green_only), and of 2026-12-20 the seven in cruise (the A350-1000 at FL340: CRUISE, ENG, CAB PRESS,
         // FUEL, WHEEL, and STATUS pressed with nothing to show, over CRUISE and drawing NORMAL), and of 2026-12-21 the A350-1000's COND
-        // page at the stand with the packs off (_cond_stand: the cabin by zones), and of 2026-12-24 DOOR in flight (_door_air).
-        Assert.Equal(114, files.Count);
+        // page at the stand with the packs off (_cond_stand: the cabin by zones), and of 2026-12-24 DOOR in flight (_door_air), and of
+        // 2026-12-25 the seven with failures set at the gate (_fctl_all_computers_failed, _status_inop_both_columns, _prim_reset_answered,
+        // _hyd_both_failed, _hyd_wheel_on_line, _hyd_scrolled, _limitations_all_prims_failed), and the twenty of A350SdGaugesTests
+        // (four WHEEL pages of the flight of 2026-12-24, the rest set at the gate on 2026-12-25).
+        Assert.Equal(141, files.Count);
         var bare = new List<string>();
         foreach (var file in files)
         {
@@ -286,7 +289,9 @@ public class A350SdPageTests
         {
             var rows = A350SdPage.PageRows(A350Fixtures.OwnOf(file, "EWD")!);
             var lines = A350SdPage.Read(rows, A350SdPage.PageOf(rows) ?? 0);
-            var names = lines.Where(l => l.Contains(": ", StringComparison.Ordinal)).Select(l => l[..l.IndexOf(": ", StringComparison.Ordinal)]);
+            // STATUS's inoperative systems are a list under each phase, so its phases stand on many rows.
+            var names = lines.Where(l => l.Contains(": ", StringComparison.Ordinal) && !l.StartsWith("ALL PHASES: ", StringComparison.Ordinal)
+                    && !l.StartsWith("APPR & LDG: ", StringComparison.Ordinal)).Select(l => l[..l.IndexOf(": ", StringComparison.Ordinal)]);
             repeated.AddRange(names.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => $"{file}: {g.Key} ×{g.Count()}"));
         }
         Assert.True(repeated.Count == 0, "Labels used twice:\n" + string.Join("\n", repeated));
@@ -749,6 +754,29 @@ public class A350SdPageTests
         var p = Page("fctl_no_data", 10);
         Assert.Contains("Left spoiler 7: X, amber", p);
         Assert.Contains("Right spoiler 2: X, amber", p);
+    }
+
+    // All six flight control computers failed on the stand (OTHH, 2026-12-25): the trim's figure is an amber XX drawn left of the figure's
+    // place, read as a bare "XX" before.
+    [Fact]
+    public void Fctl_page_names_the_pitch_trim_without_a_figure()
+    {
+        var p = Page("fctl_all_computers_failed", 10);
+        Assert.Contains("Pitch trim: XX, amber", p);
+        Assert.Contains("BKUP CTL ACTIVE, green", p);
+        Assert.DoesNotContain("XX, amber", p);
+    }
+
+    // The same failures' STATUS: eight systems under APPR & LDG's column and twelve under ALL PHASES, then the page's prompt, whose x is
+    // within the right column's: it read "APPR & LDG: PRESS STS FOR NEXT STATUS PAGE, black".
+    [Fact]
+    public void Status_pages_prompt_is_no_inoperative_system()
+    {
+        var p = Page("status_inop_both_columns", 14);
+        Assert.Contains("ALL PHASES: SEC 1+2+3, amber", p);
+        Assert.Contains("APPR & LDG: GND SPLRs, amber", p);
+        Assert.Equal("PRESS STS FOR NEXT STATUS PAGE", p[^1]);
+        Assert.DoesNotContain(p, l => l.StartsWith("APPR & LDG: PRESS", StringComparison.Ordinal));
     }
 
     [Fact]

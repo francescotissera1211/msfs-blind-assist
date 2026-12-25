@@ -107,8 +107,8 @@ public class A350NdCircledFigureTests
                 bare.AddRange(A350NdPage.Read(nd).Select(l => l.Spoken).Where(A350UnlabelledLine.Is).Select(l => $"{file} ND window: {l}"));
             }
         }
-        Assert.Equal(200, pfds);
-        Assert.Equal(200, nds);
+        Assert.Equal(206, pfds);
+        Assert.Equal(206, nds);
         Assert.True(bare.Count == 0, string.Join(" | ", bare));
     }
 }
