@@ -70,8 +70,16 @@ public class A350StandbyMenuTests
     {
         Assert.Equal(new[]
         {
-            "Menu: SET SPD BUG 1: 100", "Speed: 30 knots or less", "Altitude: -222 feet", "Pitch: 0.3 degrees down", "Bank: wings level", "STD, cyan",
+            "Menu: SET SPD BUG 1: 100", "Speed: 30 knots or less", "Altitude: -182 feet", "Pitch: 0.3 degrees down", "Bank: wings level", "STD, cyan",
         }, Read("isis_menu_spd_bug_100"));
+    }
+
+    // The aircraft's own figure in meters holds the tape's reading below zero feet: -55 m is -180 ft.
+    [Fact]
+    public void The_altitude_below_zero_agrees_with_the_one_in_meters()
+    {
+        string feet = Assert.Single(Read("isis_meters"), l => l.StartsWith("Altitude: ", StringComparison.Ordinal));
+        Assert.Equal(-55, int.Parse(feet.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture) * 0.3048, 1.0);
     }
 
     [Theory]
