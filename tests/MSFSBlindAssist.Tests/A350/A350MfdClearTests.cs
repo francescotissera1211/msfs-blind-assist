@@ -26,6 +26,7 @@ public class A350MfdClearTests
     [InlineData("TAXI: 0.6 T", "TAXI: 0.6 T", "0.6", null)]             // the same value again: it holds it
     [InlineData("TAXI: 10 T", "TAXI: 10 T", "1", "No change, TAXI: 10 T")]
     [InlineData("VOR 1 IDENT: min", "VOR 1 IDENT: min", "MIN", null)]
+    [InlineData("VOR 2 CRS: none", "VOR 2 CRS: none", "2", "No change, VOR 2 CRS: none")]   // the label's 2 is no entry
     [InlineData("TAXI: 0.6 T", null, "0.7", null)]                      // gone with its page
     public void An_entry_its_field_did_not_take_is_said(string before, string? now, string typed, string? said) =>
         Assert.Equal(said, A350MfdClear.NotTaken(new MfdLine("field", before, 100, 100),
