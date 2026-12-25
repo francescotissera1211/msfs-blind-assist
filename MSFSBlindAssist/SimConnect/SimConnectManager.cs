@@ -1343,6 +1343,11 @@ public partial class SimConnectManager
         _detectRetryTimer.Stop();
         Log.Debug("SimConnect", "Reconnect timer stopped");
 
+        // Half an answer (a title without its ATC model) goes with its connection: the next one's retries would complete it with the last
+        // session's aircraft while the simulator still starts ([SIM-23]). The identity itself stays.
+        pendingAircraftInfo = null;
+        atcDataReceived = false;
+
         // Disconnect MobiFlight WASM module
         if (mobiFlightWasm != null)
         {
