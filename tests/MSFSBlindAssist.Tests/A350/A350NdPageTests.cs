@@ -669,21 +669,21 @@ public class A350NdPageTests
     [Fact(Skip = NeedsNamedExit)]
     public void The_btv_block_reads_by_name()
     {
-        var shown = Lines("v2_nd_cpt_anf_btv_set").Where(l => l.Kind == "text").Select(l => l.Spoken).ToList();
-        Assert.Contains("Landing runway: 12L, 3900 M, WET-5, green", shown);
-        Assert.Contains("BTV exit: M9, 2087 M, green", shown);
-        Assert.Contains("Runway occupancy: 63 seconds, green", shown);
-        Assert.Contains("Turnaround: 152 minutes with max reverse, 169 minutes with idle reverse, green", shown);
-        Assert.DoesNotContain(shown, l => l.StartsWith("Wind: 12L", StringComparison.Ordinal));   // the wind's place, when it is drawn
+        var shown = Lines("v2_nd_btv_set").Where(l => l.Kind == "text").Select(l => l.Spoken).ToList();
+        Assert.Contains("Landing runway: 34L, 4250 M, WET-5, green", shown);
+        Assert.Contains("BTV exit: M10, 2636 M, green", shown);
+        Assert.Contains("Runway occupancy: 81 seconds, green", shown);
+        Assert.Contains("Turnaround: 107 minutes with max reverse, 128 minutes with idle reverse, green", shown);
+        Assert.DoesNotContain(shown, l => l.StartsWith("Wind: 34L", StringComparison.Ordinal));   // the wind's place, when it is drawn
     }
 
     // Live 2026-10-30: the BTV exit's name on the runway turns cyan, the stands' colour, and it read among the buildings.
     [Fact(Skip = NeedsNamedExit)]
     public void The_btv_exit_is_a_taxiway_never_a_building()
     {
-        var shown = Lines("v2_nd_cpt_anf_btv_set").Where(l => l.Kind == "text").Select(l => l.Spoken).ToList();
-        Assert.DoesNotContain(shown, l => l.StartsWith("Stands and buildings:", StringComparison.Ordinal) && l.Contains("M9", StringComparison.Ordinal));
-        Assert.Contains(shown, l => l.StartsWith("Taxiways:", StringComparison.Ordinal) && l.Contains("M9", StringComparison.Ordinal));
+        var shown = Lines("v2_nd_btv_set").Where(l => l.Kind == "text").Select(l => l.Spoken).ToList();
+        Assert.DoesNotContain(shown, l => l.StartsWith("Stands and buildings:", StringComparison.Ordinal) && l.Contains("M10", StringComparison.Ordinal));
+        Assert.Contains(shown, l => l.StartsWith("Taxiways:", StringComparison.Ordinal) && l.Contains("M10", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -703,10 +703,12 @@ public class A350NdPageTests
     [Fact(Skip = NeedsNamedExit)]
     public void The_exit_on_the_runway_is_the_drawing_a_click_lands_on()
     {
-        var m9 = Assert.Single(Lines("v2_nd_cpt_anf_btv_set"), l => l.Kind == "map" && l.Spoken.StartsWith("Taxiway M9", StringComparison.Ordinal));
-        Assert.StartsWith("Taxiway M9 (BTV exit), cyan:", m9.Spoken);
-        var m7a = Assert.Single(Lines("v2_nd_cpt_anf_btv_set"), l => l.Kind == "map" && l.Spoken.StartsWith("Taxiway M7A", StringComparison.Ordinal));
-        Assert.DoesNotContain("(BTV exit)", m7a.Spoken);
+        var m10 = Assert.Single(Lines("v2_nd_btv_set"), l => l.Kind == "map" && l.Spoken.StartsWith("Taxiway M10", StringComparison.Ordinal));
+        Assert.StartsWith("Taxiway M10 (BTV exit), cyan:", m10.Spoken);
+        Assert.Contains("on runway 34L, about 2740 m from its threshold", m10.Spoken);
+        var l9 = Assert.Single(Lines("v2_nd_btv_set"), l => l.Kind == "map" && l.Spoken.StartsWith("Taxiway L9", StringComparison.Ordinal));
+        Assert.DoesNotContain("(BTV exit)", l9.Spoken);
+        Assert.Equal("SET BTV EXIT", Lines("v2_nd_btv_exit_menu")[0].Spoken);
     }
 
     // TJSJ, 2.0.0 (2026-12-22): runway 10 set as the landing runway, its row at the ND's top left.
@@ -746,13 +748,65 @@ public class A350NdPageTests
         Assert.DoesNotContain("on runway", Of("A9"));
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the ARPT SEL tab with the flight plan's airports")]
+    [Fact]
     public void The_airport_tabs_fms_airports_say_which_they_are()
     {
-        var lines = Lines("v2_nd_cpt_anf_arpt_fms");
-        Assert.Contains(lines, l => l.Spoken == "Origin VCBI button");
-        Assert.Contains(lines, l => l.Spoken == "Destination OMDB button, grey");
-        Assert.Contains(lines, l => l.Spoken == "Alternate OMAA button");
+        var lines = Lines("v2_nd_arpt_fms");
+        Assert.Contains(lines, l => l.Spoken == "Origin OMDB button, grey");
+        Assert.Contains(lines, l => l.Spoken == "Destination OTHH button");
+        Assert.Contains(lines, l => l.Spoken == "Alternate OEDF button");
+        Assert.Contains(lines, l => l.Spoken == "ICAO, selected");
+    }
+
+    // The runway set to ICE-1 with L6 the exit: the landing needs 2769 m, the exit lies at 1798 (live 2026-12-25).
+    [Fact]
+    public void An_exit_the_runways_condition_makes_too_short_says_so()
+    {
+        var lines = Lines("v2_nd_btv_ice").Select(l => l.Spoken).ToList();
+        Assert.Contains("Landing runway: 34L, 4250 M, ICE-1, green", lines);
+        Assert.Contains("BTV exit: L6, 1798 M, TOO SHORT, amber", lines);
+        Assert.Contains("RWY: 34L 4250 M, green; ROW LDG DIST: 2769 M, green", lines);
+        Assert.Contains(lines, l => l.StartsWith("Taxiway L6 (BTV exit), cyan:", StringComparison.Ordinal));
+        Assert.Equal("UNSET BTV EXIT", Lines("v2_nd_btv_unset_menu")[0].Spoken);
+    }
+
+    // The same map with the function panel open: a name under the messages' boxes is not on the screen, and a click there opens nothing
+    // (live). One behind them is still the map's.
+    [Fact]
+    public void A_name_under_the_messages_is_off_the_screen()
+    {
+        var lines = Lines("v2_nd_btv_set");
+        var m4 = Assert.Single(lines, l => l.Spoken.StartsWith("Taxiway M4,", StringComparison.Ordinal));
+        Assert.EndsWith(", off the screen", m4.Spoken);
+        Assert.Equal(-1, m4.ClickX);
+        Assert.True(Assert.Single(lines, l => l.Spoken.StartsWith("Taxiway M5,", StringComparison.Ordinal)).ClickX > 0);
+        Assert.True(Assert.Single(Lines("v2_nd_cross_flag"), l => l.Spoken.StartsWith("Taxiway U,", StringComparison.Ordinal)).ClickX > 0);
+    }
+
+    // LDG PERF CODE's list after five presses of the KCCU's down arrow (2026-12-25): its last four of six, the cyan box round the last.
+    [Fact]
+    public void The_open_lists_box_is_on_the_entry_the_arrows_reached()
+    {
+        var lines = Lines("v2_nd_perfcode_list");
+        Assert.Equal(new[] { "COMP SNOW-4", "SNOW/SLIP-3", "WATER/SLUSH-2", "ICE-1" }, lines.Take(4).Select(l => l.Spoken));
+        Assert.Equal(3, A350NdPage.HighlightedOf(lines));
+        Assert.Null(A350NdPage.HighlightedOf(Lines("v2_nd_btv_set")));
+    }
+
+    // OMDB's stand, 2026-12-25: OTHH pressed in ARC answers with SET PLAN MODE alone; in PLAN its map loads for a minute and a half, every
+    // choice of the panel grey meanwhile, and then its name is drawn.
+    [Fact]
+    public void A_press_that_brings_only_a_message_is_answered_by_it()
+    {
+        Assert.Equal(new[] { "SET PLAN MODE, cyan" }, A350NdPage.NewMessages(Lines("v2_nd_arpt_fms"), Lines("v2_nd_arpt_setplan")));
+        Assert.Contains("ARPT MAP LOADING, white", A350NdPage.NewMessages(Lines("v2_nd_arpt_setplan"), Lines("v2_nd_arpt_loading")));
+        Assert.Empty(A350NdPage.NewMessages(Lines("v2_nd_arpt_fms"), Lines("v2_nd_arpt_fms")));
+        Assert.Equal(new[] { "BTV exit: M10, 2636 M, green" }, A350NdPage.NewMessages(Lines("v2_nd_btv_exit_menu"), Lines("v2_nd_btv_set")));
+        Assert.Equal("Airport: HAMAD INTL OTHH DOH", A350NdPage.MapLoaded(Lines("v2_nd_arpt_loading"), Lines("v2_nd_btv_set")));
+        Assert.Null(A350NdPage.MapLoaded(Lines("v2_nd_arpt_fms"), Lines("v2_nd_btv_set")));
+        var loading = Lines("v2_nd_arpt_loading").Select(l => l.Spoken).ToList();
+        Assert.Contains("ICAO, selected, grey", loading);
+        Assert.Contains("IATA, grey", loading);
     }
 
     // ---- Range maps ----
@@ -1144,7 +1198,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(174, withNd);  // 166 before eight of the flight to OTHH with the PFD's drawn symbols, 2026-12-25; 146 before the seven of the flight to OTHH added on 2026-12-25, 140 before the five of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(175, withNd);  // 166 before eight of the flight to OTHH with the PFD's drawn symbols, 2026-12-25; 146 before the seven of the flight to OTHH added on 2026-12-25, 140 before the five of the ND's menus at OMDB B1 on 2026-12-25, 138 before the two of the speed brake there, 124 before the fourteen kept with A350Capture, 2026-12-24; 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced
