@@ -135,6 +135,11 @@ A point's menu starts with its name ("Menu of OMDB30R, green"), and a menu that 
 menu is drawn last, so its last item is the draw's last control: its texts run to the end of the draw, those in its box. "Close menu",
 the window's own last row, clicks beside the menu until it is gone ([A350-64]).
 
+One click can open two menus, the map's and over it a point's (OMDB B1, `v2_nd_two_menus`): `MenusOf` tells them apart by the runs
+their items stand in, the one drawn last first, and the map's, which draws no title, is headed "Menu of the map". Their boxes overlap,
+so an item is clicked where it lies alone (`FreeX`): the middle of DELETE lies on ADD CROSS too. Enter on a name with a menu open
+presses once more when the first click only closed that menu, and says "No menu there" when none comes.
+
 The function panel's rows read as names with their values (`A350NdPage.PanelRow`): "RWY 34L TORA: 4250 M, green"; with
 nothing entered on LANDING, "RWY: none, green; ROW LDG DIST: none, green". STATUS's headings each read
 with the value drawn under it (`IsHeadings`).
