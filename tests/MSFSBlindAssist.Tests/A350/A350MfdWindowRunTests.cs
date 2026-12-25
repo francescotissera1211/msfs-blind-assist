@@ -250,6 +250,15 @@ public class A350MfdWindowRunTests
         Assert.Null(A350MfdPage.BodyCame(page, page, title + 1));        // any later reading
     }
 
+    // Live at Dubai, 2026-12-25: EMERGENCY stands on an amber bar and was no title, so the page came without a word and the pilot stayed on EMER.
+    [Fact]
+    public void The_emergency_page_is_a_new_page()
+    {
+        var page = A350MfdFixtures.Lines("v2_mfd_atc_emer", 0);
+        Assert.Equal("EMERGENCY", A350MfdPage.PageJustChanged(A350MfdFixtures.Lines("v2_mfd_data_new_wpt", 0), page));
+        Assert.StartsWith("ADS-C EMERGENCY: ARMED", page[A350MfdPage.FirstBelowTitle(page)!.Value].Spoken);
+    }
+
     // NEW WPT's form draws its STORE key where NEW WPT stood; a revision going into the plan moves nobody.
     [Theory]
     [InlineData("v2_mfd_data_stored_wpt_next", "NEW WPT", "v2_mfd_data_new_wpt", "WPT IDENT: none")]
