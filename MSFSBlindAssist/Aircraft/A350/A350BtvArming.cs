@@ -49,7 +49,7 @@ public static class A350BtvArming
 
     private static readonly Regex Landing = new(@"^Landing runway: (\S+),", RegexOptions.Compiled);
     private static readonly Regex OnRunway = new(@"^(?:Taxiway (\S+)|Runway end), [a-z]+: .*on runway (\S+), about (\d+) m from its threshold$", RegexOptions.Compiled);
-    private static readonly Regex BtvExit = new(@"^BTV exit: (\d+) M\b", RegexOptions.Compiled);
+    private static readonly Regex BtvExit = new(@"^BTV exit: (?:(\S+), )?(\d+) M\b", RegexOptions.Compiled);
 
     /// <summary>The landing runway's exits as the ND window reads an ND's zoomed map (its own capture): each taxiway on it with its
     /// distance from the threshold, nearest first; none while no map or no landing runway is drawn.</summary>
@@ -77,10 +77,17 @@ public static class A350BtvArming
     /// drawn, not where its taxiway leaves the runway (KBOS 22L, 2026-11-22: up to 240 m off the aircraft's own).</summary>
     public const string ByTheMapsNames = " Read off the map's names: approximate.";
 
-    /// <summary>The exit set, as the ND's BTV block shows it ("BTV exit: 2430 M", its own capture), or null.</summary>
+    /// <summary>The exit set, as the ND's BTV block shows it ("BTV exit: 2430 M", or by its name, "BTV exit: M10, 2636 M"; its own
+    /// capture), or null.</summary>
     public static int? ExitSetOf(A350DrawCapture capture) =>
-        A350NdPage.Read(capture).Select(l => BtvExit.Match(l.Spoken)).FirstOrDefault(m => m.Success) is { } m
-            ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+        ExitMatch(capture) is { } m ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : null;
+
+    /// <summary>The same in the window's words: "2430 m", "M10, 2636 m".</summary>
+    public static string? ExitShownOf(A350DrawCapture capture) =>
+        ExitMatch(capture) is { } m ? (m.Groups[1].Success ? m.Groups[1].Value + ", " : "") + m.Groups[2].Value + " m" : null;
+
+    private static Match? ExitMatch(A350DrawCapture capture) =>
+        A350NdPage.Read(capture).Select(l => BtvExit.Match(l.Spoken)).FirstOrDefault(m => m.Success);
 
     private const string ExitRowLabel = "BTV exit: ";
     private static readonly Regex ExitRow = new(@"^BTV exit: (?:\S+, )?\d+ M(?:, (.+))?, [a-z]+$", RegexOptions.Compiled);

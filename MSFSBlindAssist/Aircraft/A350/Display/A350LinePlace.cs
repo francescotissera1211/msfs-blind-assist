@@ -43,6 +43,6 @@ public sealed record A350LinePlace(IReadOnlyList<MfdLine> Lines, int Index)
             ? b.ClickX < 0 && a.Spoken == b.Spoken
             : Math.Abs(a.ClickX - b.ClickX) < 2 && Math.Abs(a.ClickY - b.ClickY) < 2);
 
-        static string Name(MfdLine l) => l.Spoken.Split(',', ':')[0];
+        static string Name(MfdLine l) => l.Spoken.Split(',', ':', '(')[0].TrimEnd();   // "Taxiway L6 (BTV exit)" once set is Taxiway L6 still
     }
 }
