@@ -242,6 +242,9 @@ public class A350MfdWindowRunTests
         int title = page.ToList().FindIndex(l => l.Kind == "title");
         var bare = page.Where((l, i) => i <= title || l.Kind == "scratchpad" || l.Spoken.StartsWith("CLEAR INFO", StringComparison.Ordinal)).ToList();
         Assert.Equal(title + 1, A350MfdPage.BodyCame(bare, page, title + 1));
+        var message = bare.Select(l => l.Kind == "scratchpad" ? l with { Kind = "message", Spoken = "Scratchpad: TIME MARKER REACHED, white" } : l).ToList();
+        Assert.NotEqual(bare, message);
+        Assert.Equal(title + 1, A350MfdPage.BodyCame(message, page, title + 1));   // the FMS message in the scratchpad's row
         Assert.Null(A350MfdPage.BodyCame(bare, page, 2));                // the pilot has moved
         Assert.Null(A350MfdPage.BodyCame(bare, bare, title + 1));        // still bare
         Assert.Null(A350MfdPage.BodyCame(page, page, title + 1));        // any later reading
@@ -260,6 +263,27 @@ public class A350MfdWindowRunTests
         int? came = A350MfdPage.KeysRows(before, now, at, before[at], null);
         if (on == null) Assert.Null(came);
         else Assert.StartsWith(on, now[came!.Value].Spoken);
+    }
+
+    // CANCEL with no waypoint stored brings two rows alone, one of them NEW WPT (live 2026-12-25: the pilot was left on the scratchpad).
+    [Fact]
+    public void The_key_the_rows_were_left_by_takes_the_pilot_back()
+    {
+        MfdLine Row(string kind, string spoken, float y) => new(kind, spoken, 100, y);
+        var add = Row("button", "NEW WPT button", 300);
+        var form = new[] { Row("title", "DATA/WAYPOINT", 10), Row("field", "WPT IDENT: none, cyan", 100), Row("field", "LAT: none, cyan", 150), Row("button", "CANCEL button", 400) };
+        var list = new[] { Row("title", "DATA/WAYPOINT", 10), Row("text", "NO PILOT STORED WPT", 120), add, Row("button", "CLEAR INFO button", 500) };
+        Assert.Equal(2, A350MfdPage.KeysRows(form, list, 3, form[3], add));
+    }
+
+    // A clock above the new rows has run on meanwhile: it is not what the key brought.
+    [Fact]
+    public void A_clock_that_ran_on_is_not_what_a_key_brought()
+    {
+        MfdLine Row(string kind, string spoken, float y) => new(kind, spoken, 100, y);
+        var before = new[] { Row("title", "POSITION/TIME", 10), Row("field", "UTC: 08:43:50", 100), Row("button", "MODIFY button", 200) };
+        var now = new[] { Row("title", "POSITION/TIME", 10), Row("field", "UTC: 08:43:51", 100), Row("field", "H: 8", 220), Row("button", "CONFIRM button", 240) };
+        Assert.Equal(2, A350MfdPage.KeysRows(before, now, 2, before[2], null));
     }
 
     // Live at Dubai, 2026-12-25: Page Down on the flight plan said "Next page" and brought one more waypoint. Now eight steps of the

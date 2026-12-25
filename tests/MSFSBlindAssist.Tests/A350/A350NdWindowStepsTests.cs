@@ -125,6 +125,7 @@ public class A350NdWindowStepsTests
     // A 0 for BTV EXIT AT, the same day: the box kept its figure, and the window said only where the MFD was.
     [Theory]
     [InlineData("0", true)]
+    [InlineData("175", true)]       // (a part of the figure is not the figure)
     [InlineData("1759", false)]
     public async Task An_entry_the_nd_does_not_take_is_said(string typed, bool refused)
     {
@@ -136,7 +137,7 @@ public class A350NdWindowStepsTests
         list.SelectedIndex = A350NdPage.Read(rig.Draw(rig), A350BtvArming.PlanMode, A350BtvArming.ZoomRange).ToList().FindIndex(A350BtvArming.IsExitField);
         rig.Window.Controls.OfType<TextBox>().Single(b => b.AccessibleName!.StartsWith("Text:", StringComparison.Ordinal)).Text = typed;
         await rig.Run("ActivateAsync");
-        Assert.Equal(refused, rig.Speech.All.Any(s => s.StartsWith("Not taken, BTV EXIT AT: 1759 M", StringComparison.Ordinal)));
+        Assert.Equal(refused, rig.Speech.All.Any(s => s.StartsWith("No change, BTV EXIT AT: 1759 M", StringComparison.Ordinal)));
     }
 
     // The box was refilled with its first exit selected, so a second Arm exit after a refusal armed an exit the pilot never chose.
@@ -527,18 +528,37 @@ public class A350NdWindowStepsTests
         Assert.Equal(new[] { said ?? "TCAS STBY, white" }, rig.Speech.All.Skip(opening).ToArray());
     }
 
-    // SET BTV EXIT on OTHH's map (2026-12-25): the window says the exit, and stands on the taxiway the menu was opened from, now the exit.
+    // The side switched within the seconds the ND's answers to a press are listened for (OTHH's map, 2026-12-25).
     [Fact]
     public async Task The_other_sides_nd_is_no_news_on_this_one()
     {
         using var rig = new Rig();
         rig.Draw = r => Nd(r.Box("Side").SelectedIndex == 1 ? "v2_nd_btv_set" : "v2_nd_arpt_loading");
         await rig.Window.RefreshAsync(false);
+        typeof(A350NdWindow).GetField("_answersUntil", Hidden)!.SetValue(rig.Window, long.MaxValue);
         rig.Box("Side").SelectedIndex = 1;
         await rig.Window.RefreshAsync(false);
         Assert.DoesNotContain(rig.Speech.All, s => s.StartsWith("Airport: ", StringComparison.Ordinal) || s.StartsWith("BTV exit: ", StringComparison.Ordinal));
     }
 
+    // Back on the captain's side with the ARPT SEL tab open there (live 2026-12-25): "ARPT SEL tab, selected", with nothing pressed.
+    [Fact]
+    public async Task An_open_tab_is_said_when_it_opens_not_when_the_side_is_switched()
+    {
+        using var rig = new Rig();
+        rig.Draw = r => Nd(r.Box("Side").SelectedIndex == 1 ? "v2_nd_btv_set_landing" : "v2_nd_cpt_arc_20");
+        await rig.Window.RefreshAsync(false);
+        rig.Box("Side").SelectedIndex = 1;
+        await rig.Window.RefreshAsync(false);
+        Assert.DoesNotContain(rig.Speech.All, s => s.Contains(" tab, selected", StringComparison.Ordinal));
+        rig.Draw = _ => Nd("v2_nd_cpt_arc_20");
+        await rig.Window.RefreshAsync(false);
+        rig.Draw = _ => Nd("v2_nd_btv_set_landing");
+        await rig.Window.RefreshAsync(false);
+        Assert.Contains(rig.Speech.All, s => s.StartsWith("LANDING tab, selected", StringComparison.Ordinal));
+    }
+
+    // SET BTV EXIT on OTHH's map (2026-12-25): the window says the exit, and stands on the taxiway the menu was opened from, now the exit.
     [Fact]
     public async Task Setting_an_exit_says_it_and_returns_to_its_taxiway()
     {
