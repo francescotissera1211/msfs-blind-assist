@@ -101,6 +101,44 @@ public class A350NdWindowStepsTests
         public void Dispose() => Window.Dispose();
     }
 
+    // OTHH's exit typed from the stand at OMDB, 2026-12-25: CLR and ENTER left it there, and Clear BTV said "BTV off." alone.
+    [Fact]
+    public async Task Clear_btv_says_the_exit_the_nd_keeps()
+    {
+        using var rig = new Rig { Draw = _ => Nd("v2_nd_cpt_plan_zoom_landing_tab_10_exit_1759") };
+        await rig.Run("ClearBtvAsync");
+        Assert.Contains(rig.Speech.All, s => s.StartsWith("BTV off. The ND keeps the exit, 1759 M", StringComparison.Ordinal));
+        using var none = new Rig { Draw = _ => Nd("v2_nd_cpt_plan_zoom_landing_tab_none") };
+        await none.Run("ClearBtvAsync");
+        Assert.Contains(none.Speech.All, s => s.StartsWith("BTV off.", StringComparison.Ordinal) && !s.Contains("exit", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("BTV", "BTV EXIT AT: 900 M FROM THRESHOLD, cyan", true, "BTV still armed. The ND keeps the exit, 900 M FROM THRESHOLD.")]
+    [InlineData(null, "BTV EXIT AT: 900 M FROM THRESHOLD, cyan", true, "BTV off.")]      // A/BRK, pressed after the keys, wiped it
+    [InlineData("BRK RTO", "BTV EXIT AT: 900 M FROM THRESHOLD, cyan", false, "BTV off. The ND keeps the exit, 900 M FROM THRESHOLD.")]
+    [InlineData(null, "BTV EXIT AT: none M FROM THRESHOLD, cyan", false, "BTV off.")]
+    [InlineData(null, null, false, "BTV off.")]
+    public void Clear_btvs_sentence(string? autobrake, string? field, bool wasArmed, string said) =>
+        Assert.Equal(said, A350BtvArming.ClearedSentence(autobrake, field, wasArmed, A350BtvArming.PlanMode, A350BtvArming.ZoomRange));
+
+    // A 0 for BTV EXIT AT, the same day: the box kept its figure, and the window said only where the MFD was.
+    [Theory]
+    [InlineData("0", true)]
+    [InlineData("1759", false)]
+    public async Task An_entry_the_nd_does_not_take_is_said(string typed, bool refused)
+    {
+        using var rig = new Rig { Draw = _ => Nd("v2_nd_cpt_plan_zoom_landing_tab_10_exit_1759") };
+        rig.Knobs[true] = A350BtvArming.PlanMode;
+        rig.Knobs[false] = A350BtvArming.ZoomRange;
+        await rig.Window.RefreshAsync(false);
+        var list = rig.Window.Controls.OfType<MSFSBlindAssist.Forms.DisplayListBox>().Single();
+        list.SelectedIndex = A350NdPage.Read(rig.Draw(rig), A350BtvArming.PlanMode, A350BtvArming.ZoomRange).ToList().FindIndex(A350BtvArming.IsExitField);
+        rig.Window.Controls.OfType<TextBox>().Single(b => b.AccessibleName!.StartsWith("Text:", StringComparison.Ordinal)).Text = typed;
+        await rig.Run("ActivateAsync");
+        Assert.Equal(refused, rig.Speech.All.Any(s => s.StartsWith("Not taken, BTV EXIT AT: 1759 M", StringComparison.Ordinal)));
+    }
+
     // The box was refilled with its first exit selected, so a second Arm exit after a refusal armed an exit the pilot never chose.
     [Fact]
     public async Task A_refused_arm_exit_leaves_the_chosen_exit_in_the_box()
