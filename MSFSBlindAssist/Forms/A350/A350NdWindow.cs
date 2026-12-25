@@ -333,6 +333,7 @@ public sealed class A350NdWindow : Form
             ReadKnobs();
             RefreshEfisStates();
             var before = _lines;
+            bool sameSide = _linesSide == side;   // what the other side's ND holds is no news on this one
             int on = _list.SelectedIndex;   // the pilot's own line, before the list changes under it
             (_lines, var shown) = PageLines(cap, _isDark(side), (int?)_knob(side, true), (int?)_knob(side, false), _said?.Invoke(side),
                 _crash?.Invoke(), cap == null ? _refused?.Invoke() : null, _trackSelected?.Invoke() == true);
@@ -347,9 +348,9 @@ public sealed class A350NdWindow : Form
                 _list.SelectedIndex = boxed;   // an arrow of the KCCU moves the list's own box: the selection goes with it, so each press is heard
             if (now) _arrowed = false;
             _openedFrom = A350NdPage.OpenedFrom(_openedFrom, before, _lines, on);
-            if (_answersUntil > Environment.TickCount64)
+            if (sameSide && _answersUntil > Environment.TickCount64)
                 foreach (string message in A350NdPage.NewMessages(before, _lines)) _announcer.Announce(message);
-            if (A350NdPage.MapLoaded(before, _lines) is { } airport) _announcer.Announce(airport);
+            if (sameSide && A350NdPage.MapLoaded(before, _lines) is { } airport) _announcer.Announce(airport);
             if (TabOf(_lines) is { } tab && tab != TabOf(before))
             {
                 _announcer.Announce(tab);
@@ -837,10 +838,8 @@ public sealed class A350NdWindow : Form
                 var box = await FindAsync(side, A350BtvArming.IsExitField, 3000);
                 if (box == null) return "BTV EXIT AT is not on the map's LANDING tab.";
                 if (!await ClickAsync(side, box)) return "The ND cannot be reached.";
-                _input.Press(side, "CLR");
-                await Wait(300);
+                await _input.PressInTurnAsync(side, new[] { "CLR", "ENTER" });
                 if (Gone) return null;
-                _input.Press(side, "ENTER");
                 await _input.ReleaseEntryAsync(side);   // the box keeps the focus after ENTER, as after an entry [A350-18]
                 return null;
             case A350BtvArming.CloseFunctions:

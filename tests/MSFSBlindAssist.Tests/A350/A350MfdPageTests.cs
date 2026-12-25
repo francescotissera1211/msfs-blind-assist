@@ -382,6 +382,31 @@ public class A350MfdPageTests
         Assert.DoesNotContain(spoken, l => l.StartsWith("Field", StringComparison.Ordinal) || l.StartsWith("check box", StringComparison.Ordinal));
     }
 
+    // OMDB, 2026-12-25: a time marker 20 minutes ahead, and the page's own clock, drawn in five parts.
+    [Fact]
+    public void A_time_marker_and_the_clock_read_whole()
+    {
+        var spoken = Spoken("v2_mfd_time_marker");
+        Assert.Contains(spoken, l => l.StartsWith("UTC: 08:43:50", StringComparison.Ordinal));
+        Assert.Contains("UTC: 09:03:40, cyan", spoken);
+        Assert.Contains("TEXT: none, cyan", spoken);
+        Assert.Contains("TEXT 2: none, grey", spoken);
+        Assert.Equal(new[] { "AURAL ALERT", "AURAL ALERT 2", "AURAL ALERT 3" },
+            spoken.Where(l => l.Contains(" check box", StringComparison.Ordinal) && l.StartsWith("AURAL", StringComparison.Ordinal)).Select(l => l.Split(" check box")[0]));
+        // The other pages' boxes keep their names: GNSS's SELECTED stands twice, under two headings.
+        Assert.Equal(2, Spoken("v2_mfd_position_gnss").Count(l => l.StartsWith("SELECTED check box", StringComparison.Ordinal)));
+    }
+
+    // DATA/AIRPORT, a runway picked from its airport's list (OTHH 34L, 2026-12-25): the keys beside its number bring the others.
+    [Fact]
+    public void An_airports_runway_has_its_page_and_its_step_keys()
+    {
+        var spoken = Spoken("v2_mfd_data_rwy_34l");
+        foreach (var l in new[] { "RWY: 34L; 3/4, green", "Previous button", "Next button", "LAT/LONG: 25°15.3N/051°36.3E, green", "ELEVATION: 66 FT, green",
+            "LENGTH: 4250 M; CRS: 341°, green", "LS IDENT: HJJ, green", "RWY LIST button" })
+            Assert.Contains(l, spoken);
+    }
+
     // Its local time table: the hours and minutes boxes under UTC DIFF, each named by the unit right of it.
     [Fact]
     public void The_time_page_names_its_local_time_table()

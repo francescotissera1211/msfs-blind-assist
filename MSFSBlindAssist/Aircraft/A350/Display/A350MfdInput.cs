@@ -331,6 +331,9 @@ public sealed class A350MfdInput
     public async Task<bool> TypeAsync(int side, string text, CancellationToken ct = default) =>
         A350Kccu.KeysFor(text) is { } keys && await PressAllAsync(side, keys, ct).ConfigureAwait(false);
 
+    /// <summary>Presses keys of the side's KCCU, each once the aircraft has taken the one before; false when it stopped taking them.</summary>
+    public Task<bool> PressInTurnAsync(int side, IReadOnlyList<string> keys, CancellationToken ct = default) => PressAllAsync(side, keys, ct);
+
     /// <summary>The wait before a key is asked for, and how often it is asked (each ask takes a frame or two): some four seconds.</summary>
     private const int KeyAskMs = 40, KeyAsks = 25;
 
