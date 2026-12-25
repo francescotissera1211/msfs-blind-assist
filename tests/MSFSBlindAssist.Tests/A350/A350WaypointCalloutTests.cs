@@ -102,7 +102,7 @@ public class A350WaypointCalloutTests
 
     /// <summary>The captures of a lit ND that do hold a flight plan, its TO waypoint drawn: the departure from EDDB 06R, TO "1150"
     /// (plan v2-04 Task F3), and the same plan once "1150" was sequenced, TO DB552 (Task F3b; <see cref="A350NdPlanPointTests"/>), and lined up at Dubai for OTHH (2026-12-24).</summary>
-    private static readonly string[] WithAFlightPlan = { "v2_nd_cpt_departure_plan_point_1150", "v2_nd_cpt_sequenced_plan_point_1150", "v2_nd_navaid_min", "v2_nd_navaid_min_rose", "v2_nd_arc_wpt_menu", "v2_nd_cpt_doh_plan_40",
+    private static readonly string[] WithAFlightPlan = { "v2_nd_cpt_departure_plan_point_1150", "v2_nd_cpt_sequenced_plan_point_1150", "v2_nd_navaid_min", "v2_nd_navaid_min_rose", "v2_nd_arc_wpt_menu", "v2_nd_chrono_running", "v2_nd_chrono_1h30", "v2_nd_cpt_doh_plan_40",
         "v2_nd_fo_dirto_panel", "v2_nd_fo_dirto_list", "v2_nd_fo_dirto_abeam", "v2_nd_fo_dirto_crsin", "v2_nd_fo_dirto_crsout",
         "v2_nd_tmpy_route", "v2_nd_arc40_gate_pred", "v2_nd_plan160_gate", "v2_nd_plan320_gate", "v2_nd_plan320_dest", "v2_nd_plan80_dest",
         "v2_nd_plan40_dest", "v2_nd_plan20_dest", "v2_nd_plan10_dest" };

@@ -368,14 +368,6 @@ public class A350GroundDisplaysTests
         Assert.DoesNotContain("NABI3F, green", nd);
     }
 
-    [Fact(Skip = "needs a 2.0.0 capture: the chronometer drawn on the ND (v2_nd_chrono_run, _stop and _reset of 2026-12-24 draw none)")]
-    public void The_nd_names_its_chrono()
-    {
-        var nd = A350GroundDisplays.ReadNd(NdOf("v2_nd_cpt_chrono"));
-        Assert.Contains("Chrono: 28 23, green", nd);
-        Assert.DoesNotContain("28 23, green", nd);
-    }
-
     // Live in the climb on BASU1D (2026-10-28): the ND's TO waypoint block, top right, is the name (white), the track
     // to it (green, x 759), its distance a line under ("6." and a smaller "2", then a cyan NM) and the ETA under that.
     // The distance read as a line of its own split at its point ("6., green; 2, green; NM, cyan"), the ETA as another.
