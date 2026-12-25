@@ -946,6 +946,8 @@ public partial class TaxiGuidanceManager : IDisposable
 
     // Runway incursion detection (off-route hold-short proximity)
     private int _lastIncursionWarnedNodeId = -1;
+    // The line last said as "Passing the X hold line.": its name and node (RunwayIncursionWatch.IsTwinOfPassedLine).
+    private (string Name, int NodeId)? _lastPassingLine;
     private DateTime _lastIncursionWarningTime = DateTime.MinValue;
     // True while the incursion cooldown was started by an accepted recalculation ("Route changed …")
     // rather than by a warning of its own: only then is an off-route warning inside the window queued
@@ -4525,10 +4527,15 @@ public partial class TaxiGuidanceManager : IDisposable
                 _isLandingExitRoute, _rolloutRunway.RunwayID, rwy,
                 AbsLateralFromRunwayMeters(lat, lon, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue),
                 AbsLateralFromRunwayMeters(pickNode.Latitude, pickNode.Longitude, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue));
-            if (!vacatingOwnRunway)
-                SpeakNow(PlannedLineIsACrossing(pick.Value.NodeId)
-                    ? $"Crossing {rwy}."
-                    : $"Passing the {rwy} hold line.");
+            bool crossing = PlannedLineIsACrossing(pick.Value.NodeId);
+            // A second line painted behind the first under the same name: said once.
+            bool twin = !crossing && _lastPassingLine is { } last && _graph.Nodes.TryGetValue(last.NodeId, out var lastNode)
+                && RunwayIncursionWatch.IsTwinOfPassedLine(rwy, last.Name,
+                    TaxiGraph.FastDistanceMeters(pickNode.Latitude, pickNode.Longitude, lastNode.Latitude, lastNode.Longitude));
+            if (!vacatingOwnRunway && !twin)
+                SpeakNow(crossing ? $"Crossing {rwy}." : $"Passing the {rwy} hold line.");
+            if (!crossing && !vacatingOwnRunway)
+                _lastPassingLine = (rwy, pick.Value.NodeId);
         }
         else if (_route != null && IsTrackingRoute(lat, lon))
         {
@@ -4735,6 +4742,7 @@ public partial class TaxiGuidanceManager : IDisposable
     private void ResetIncursionNodeMemory()
     {
         _lastIncursionWarnedNodeId = -1;
+        _lastPassingLine = null;
         _incursionWithheldLoggedNodes.Clear();
     }
 
