@@ -84,3 +84,9 @@ The aircraft's list (`DropdownVariable`) tries a hover and a click on all its en
 An entry typed into a list box ([A350-21]) that is then picked from its list takes the same way.
 
 Pinned by `A350MfdListSearchTests`.
+
+## A350-67
+
+The aircraft takes the KCCU keys that arrive in one of its updates in its own order, not in the order pressed, and ENTER before the letters. Measured at OMDB on 25 December 2026, the simulator at 10 frames a second: G, A, 6 and ENTER written in one update left the notepad's box empty. Keys typed at the fixed 150 ms came that close whenever a frame took longer: "GATE A6" became the note "GATE", with nothing said of it. In an FMS field that is a wrong flight level or frequency.
+
+So `A350MfdInput.PressAllAsync` sends each key only once the aircraft has taken the one before, that is once its L:var is back at 0. `KccuKeyTakenAsync` reads it: a calculator string copies the key's L:var, with the ask's number before it, into `L:MSFSBA_A350_KCCU_KEY`, and an answer with another number is one that left before the copy. A key still not taken after some four seconds ends the entry with no ENTER and says so. Where the L:var cannot be read (no answer), the rest of the text goes at the fixed pace as before. The ND's entries are typed through the same method. The keys the aircraft never resets (`A350Kccu.HeldKeys`) are not typed keys and are not asked for. Tests: `A350MfdInputTests`.

@@ -835,7 +835,8 @@ Two keys you know from other aircraft open the MFD window straight on the A350's
 **The notepad** (Alt+N) is the MFD's place for your own notes. The same key opens and closes it, so after each press BA says which it did, *"Notepad open"* or *"Notepad closed"*, as the display shows it. While it is open it covers the scratchpad's row, so the FMS message and CLEAR INFO are hidden until you close it, for a sighted pilot too. If a message stands there when you close it, you hear that message after *"Notepad closed"*, as the row shows it again.
 
 - *"Notepad: ..."* is its box. Type a note in the scratchpad box and press Enter on that line: it holds up to 31 characters, and only what the KCCU has keys for (letters, digits, space and / . + -).
-- **Saved notes** opens the list of your notes, oldest first; Enter on one brings it back into the box.
+- Backspace or Delete on the box empties it.
+- **Saved notes** opens the list of your notes, oldest first; Enter on one brings it back into the box. The aircraft shows five of them at most.
 - **Close notepad** closes it; so does Alt+N again.
 - ATC COM's pages have no box: there it says *"Notepad open, no box on this page"*.
 

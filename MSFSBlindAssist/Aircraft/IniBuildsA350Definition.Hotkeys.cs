@@ -312,14 +312,36 @@ public partial class IniBuildsA350Definition
     internal A350.Display.A350MfdInput NewMfdInput(SimConnectManager simConnect, Func<int, CancellationToken, Task>? delay = null) =>
         new(rpn => Send(simConnect, rpn), delay ?? Task.Delay, FreshReadingAsync,
             (view, x, y) => A350.Display.A350UnitClick.SendAsync(view, x, y), A350.Display.A350UnitViews.FindLiveAsync,
-            (side, _) => Displays?.MfdMouseOnAsync(side) ?? Task.FromResult<bool?>(null), _kccuTurn);
+            (side, _) => Displays?.MfdMouseOnAsync(side) ?? Task.FromResult<bool?>(null), _kccuTurn,
+            (side, key, _) => KccuKeyTakenAsync(simConnect, side, key));
+
+    /// <summary>The L:var a KCCU key's state is copied into to be read (its own def: sixty keys a side would need as many).</summary>
+    internal const string KccuKeyVar = "MSFSBA_A350_KCCU_KEY";
+
+    private int _kccuAsk;
+
+    /// <summary>Whether the aircraft has taken a side's KCCU key [A350-67]: the key's L:var, back at 0 once it is, copied with the ask's
+    /// number before it, so a read that left before the copy is told from its answer. Null when it cannot be read.</summary>
+    internal async Task<bool?> KccuKeyTakenAsync(SimConnectManager simConnect, int side, string key)
+    {
+        int ask = _kccuAsk = _kccuAsk % 1000 + 1;
+        Send(simConnect, FormattableString.Invariant($"(L:{A350.Display.A350Kccu.LVar(side, key)}, number) 0 != {ask * 10} + (>L:{KccuKeyVar})"));
+        for (int n = 0; n < 4; n++)
+        {
+            if (await ReadFresh(simConnect, KccuKeyVar, 1000) is not { } read) return null;
+            int answer = (int)Math.Round(read);
+            if (answer / 10 == ask) return answer % 10 == 0;
+        }
+        return null;
+    }
 
     /// <summary>The one turn at the KCCU the ND's, the MFD's and the mailbox's inputs share [A350-54].</summary>
     private readonly A350.Display.A350KccuTurn _kccuTurn = new();
 
     /// <summary>The ND window's KCCU and mouse; once another aircraft is loaded an action under way presses nothing more [A350-59].</summary>
     internal A350.Display.A350NdInput NewNdInput(SimConnectManager simConnect) =>
-        new(simConnect.ExecuteCalculatorCodeUnique, () => Displays, _kccuTurn, () => _disposed);
+        new(simConnect.ExecuteCalculatorCodeUnique, () => Displays, _kccuTurn, () => _disposed,
+            (side, key, _) => KccuKeyTakenAsync(simConnect, side, key));
 
     /// <summary>The mailbox window's.</summary>
     internal A350.Display.A350MailboxInput NewMailboxInput(SimConnectManager simConnect) =>
