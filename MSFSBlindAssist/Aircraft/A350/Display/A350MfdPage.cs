@@ -1279,15 +1279,33 @@ public static class A350MfdPage
         var opener = before[first - 1];
         // A key whose choice opens a form (ATC COM's CLEARANCE, DEPARTURE: its fields come up beside the keys): the form's first
         // line, where a sighted pilot looks. Three rows or more where none stood; a combo box's pick only fills what is there.
-        if (opener.Kind == "button")
-        {
-            var stood = before.Where(l => l.Kind != "menuitem").Select(l => (l.ClickX, l.ClickY)).ToHashSet();
-            var came = now.Select((l, i) => (l, i)).Where(p => p.l.Kind != "title" && !stood.Contains((p.l.ClickX, p.l.ClickY))).ToList();
-            if (came.Count >= 3) return came[0].i;
-        }
+        if (opener.Kind == "button" && FormThatCame(before, now) is int form) return form;
         int at = now.ToList().FindIndex(l => l.Kind == opener.Kind && Math.Abs(l.ClickX - opener.ClickX) < 2 && Math.Abs(l.ClickY - opener.ClickY) < 2);
         return at < 0 ? null : at;
     }
+
+    /// <summary>The first line of a form that came up on the page: three rows or more where none stood before.</summary>
+    private static int? FormThatCame(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now)
+    {
+        var stood = before.Where(l => l.Kind != "menuitem").Select(l => (l.ClickX, l.ClickY)).ToHashSet();
+        var came = now.Select((l, i) => (l, i)).Where(p => p.l.Kind != "title" && !stood.Contains((p.l.ClickX, p.l.ClickY))).ToList();
+        return came.Count >= 3 ? came[0].i : null;
+    }
+
+    /// <summary>Where the MFD window moves when the form a key's list opens is drawn a reading after that list went (DEPARTURE, live
+    /// 2026-12-25: the pilot was back on CLEARANCE by then, and the form came up above without a word): its first line, while the
+    /// pilot still stands on <paramref name="key"/>, the control <see cref="MenuJustClosed"/> put them on; null otherwise.</summary>
+    public static int? LateForm(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on, MfdLine? key) =>
+        key is { Kind: "button" } && on is int i && i >= 0 && i < before.Count && A350LinePlace.Same(before[i], key) && Page(before) == Page(now)
+            ? FormThatCame(before, now) : null;
+
+    /// <summary>Where the pilot's key is, for a page with several of its words (D-ATIS's three SEND REQUEST); null when its words are its
+    /// own. The list box follows words, and OTHH's SEND REQUEST gone, it stood on OEDF's (live 2026-12-25): the same key at its place,
+    /// else its nearest neighbour.</summary>
+    public static int? OneOfSeveral(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
+        on is int i && i >= 0 && i < before.Count && before[i] is { Kind: "button" } key && HasClickPoint(key)
+            && before.Count(l => l.Kind == key.Kind && l.Spoken == key.Spoken) > 1 && Page(before) == Page(now)
+            ? new A350LinePlace(before, i).In(now) : null;
 
     /// <summary>The page's own name: a pick makes the plan temporary, and "; TMPY" joins the title.</summary>
     private static string? Page(IReadOnlyList<MfdLine> lines) => PageTitle(lines)?.Split(';', ',')[0];

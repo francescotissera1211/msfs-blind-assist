@@ -185,4 +185,49 @@ public class A350MfdWindowNewPageTests
         await rig.ShowAsync("v2_mfd_surv_xpdr_stby");
         Assert.Equal("MODE: STBY, radio button, selected", rig.Selected);
     }
+
+    // Live at Dubai, 2026-12-25: OTHH's SEND REQUEST pressed; its ATIS came with other keys, and the list, following the words,
+    // stood on OEDF's SEND REQUEST: a second Enter would have asked for another airport's.
+    [Fact]
+    public async Task An_atis_that_came_never_puts_the_pilot_on_another_airports_key()
+    {
+        using var rig = new Rig("v2_mfd_atc_datis");
+        await rig.ReadAsync();
+        var asked = rig.Rows.Select((r, i) => (r, i)).Where(x => x.r.StartsWith("SEND REQUEST", StringComparison.Ordinal)).Select(x => x.i).ToList();
+        rig.List.SelectedIndex = asked[1];
+        await rig.ShowAsync("v2_mfd_datis_two_airports");
+        Assert.True(rig.List.SelectedIndex < rig.Rows.FindIndex(r => r.StartsWith("Airport: OEDF", StringComparison.Ordinal)), rig.Selected);
+        Assert.True(rig.List.SelectedIndex > rig.Rows.FindIndex(r => r.StartsWith("Airport: OTHH", StringComparison.Ordinal)), rig.Selected);
+        Assert.StartsWith("UPDATE OR PRINT", rig.Selected);
+    }
+
+    // Live the same day: the menu was gone one reading before the form was drawn, so the window went back to CLEARANCE and stayed there.
+    [Fact]
+    public async Task A_form_drawn_a_reading_after_its_menu_closed_still_takes_the_pilot_to_its_first_line()
+    {
+        using var rig = await PickedFromClearance();
+        await rig.ShowAsync("v2_mfd_atc_departure_request");
+        Assert.StartsWith("DEPARTURE REQUEST", rig.Selected);
+    }
+
+    [Fact]
+    public async Task But_not_once_the_pilot_has_moved_on()
+    {
+        using var rig = await PickedFromClearance();
+        rig.List.SelectedIndex--;
+        string? moved = rig.Selected;
+        await rig.ReadAsync();
+        await rig.ShowAsync("v2_mfd_atc_departure_request");
+        Assert.Equal(moved, rig.Selected);
+    }
+
+    private static async Task<Rig> PickedFromClearance()
+    {
+        var rig = new Rig("v2_mfd_atc_request");
+        await rig.ReadAsync();
+        await rig.ShowAsync("v2_mfd_atc_request_list_open");
+        await rig.ShowAsync("v2_mfd_atc_request");
+        Assert.StartsWith("CLEARANCE", rig.Selected);
+        return rig;
+    }
 }
