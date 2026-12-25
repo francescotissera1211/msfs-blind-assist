@@ -221,6 +221,20 @@ public class A350MfdWindowNewPageTests
         Assert.Equal(moved, rig.Selected);
     }
 
+    // XFR TO MAILBOX, live the same day: the form went, the pilot stood on the page's last row, the FMS message, and heard nothing.
+    [Theory]
+    [InlineData("XFR TO MAILBOX", true)]
+    [InlineData("CANCEL", false)]
+    public async Task A_request_that_goes_puts_the_pilot_on_the_menu_of_requests(string key, bool passed)
+    {
+        using var rig = new Rig("v2_mfd_atc_departure_request_filled");
+        await rig.ReadAsync();
+        rig.List.SelectedIndex = rig.Rows.FindIndex(r => r.StartsWith(key, StringComparison.Ordinal));
+        await rig.ShowAsync("v2_mfd_atc_request");
+        Assert.StartsWith("VERTICAL", rig.Selected);
+        Assert.Equal(passed, rig.Speech.All.Contains("Passed to the mailbox"));
+    }
+
     private static async Task<Rig> PickedFromClearance()
     {
         var rig = new Rig("v2_mfd_atc_request");

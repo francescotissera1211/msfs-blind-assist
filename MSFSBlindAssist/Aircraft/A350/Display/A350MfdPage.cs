@@ -1299,6 +1299,17 @@ public static class A350MfdPage
         key is { Kind: "button" } && on is int i && i >= 0 && i < before.Count && A350LinePlace.Same(before[i], key) && Page(before) == Page(now)
             ? FormThatCame(before, now) : null;
 
+    /// <summary>Where the MFD window moves when ATC COM's request form goes under the pilot (passed to the mailbox, canceled or deleted):
+    /// the page's first line, the menu of requests; null otherwise. The list box alone put them on the page's last row (2026-12-25).</summary>
+    public static int? RequestGone(IReadOnlyList<MfdLine> before, IReadOnlyList<MfdLine> now, int? on) =>
+        on is int i && i >= 0 && i < before.Count && PageTitle(before) == "REQUEST" && PageTitle(now) == "REQUEST" && HasForm(before) && !HasForm(now)
+            && !now.Any(l => A350LinePlace.Same(before[i], l)) ? FirstBelowTitle(now) : null;
+
+    /// <summary>The form's key that passes a request to the mailbox, where the pilot sends it.</summary>
+    public static bool PassesToMailbox(MfdLine line) => line.Kind == "button" && line.Spoken.StartsWith("XFR TO MAILBOX", StringComparison.Ordinal);
+
+    private static bool HasForm(IReadOnlyList<MfdLine> lines) => lines.Any(PassesToMailbox);
+
     /// <summary>Where the pilot's key is, for a page with several of its words (D-ATIS's three SEND REQUEST); null when its words are its
     /// own. The list box follows words, and OTHH's SEND REQUEST gone, it stood on OEDF's (live 2026-12-25): the same key at its place,
     /// else its nearest neighbour.</summary>

@@ -107,7 +107,19 @@ public static class A350Mailbox
         NumberOf(before) == NumberOf(now) && MessageWords(before).SequenceEqual(MessageWords(now));
 
     /// <summary>The n of "MSG n/m".</summary>
-    private static readonly Regex MessageCountLine = new(@"^MSG (\d+)/\d+$", RegexOptions.Compiled);
+    private static readonly Regex MessageCountLine = new(@"^MSG (\d+)/(\d+)$", RegexOptions.Compiled);
+
+    /// <summary>How many messages the mailbox holds, and the count as drawn ("MSG 1/2") while one stands behind the message shown, else
+    /// null: 1 with a message and no count, 0 with none.</summary>
+    public static (int Count, string? Behind) MessagesWaiting(IReadOnlyList<MfdLine> lines) =>
+        lines.Select(l => MessageCountLine.Match(Said(l))).FirstOrDefault(m => m.Success) is { } count
+            && int.TryParse(count.Groups[2].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int all)
+            ? (all, count.Groups[1].Value != count.Groups[2].Value ? count.Value : null) : (HeaderAt(lines) >= 0 ? 1 : 0, null);
+
+    /// <summary>The message shown among those waiting, as its two arrows say it ("Message 2 of 3"); null with one message or none.</summary>
+    public static string? MessageShown(IReadOnlyList<MfdLine> lines) =>
+        lines.Select(l => MessageCountLine.Match(Said(l))).FirstOrDefault(m => m.Success) is { } count
+            ? $"Message {count.Groups[1].Value} of {count.Groups[2].Value}" : null;
 
     private static string NumberOf(IEnumerable<MfdLine> lines) =>
         lines.Where(l => l.Kind == "text").Select(l => MessageCountLine.Match(Said(l))).FirstOrDefault(m => m.Success)?.Groups[1].Value ?? "1";
