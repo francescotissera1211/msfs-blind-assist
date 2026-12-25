@@ -176,6 +176,18 @@ public class A350UplinkReadOutTests
             Feed(new A350UplinkCallout(), Empty, Empty, two, two, Counted("clearance", "MSG 2/2"), Counted("clearance", "MSG 2/2"), two, two));
     }
 
+    // Behind a request of the pilot's own, shown as they sent it: counted aloud too, and neither the request nor turning to another is news.
+    [Fact]
+    public void An_uplink_behind_the_pilots_own_request_is_counted_aloud()
+    {
+        IReadOnlyList<MfdLine> Request(string? count) => new[] { Text("2131Z TO VCBI, cyan"), Text("REQUEST CLEARANCE, white") }
+            .Concat(count == null ? Array.Empty<MfdLine>() : new[] { Text(count + ", white") }).Append(Text("SENT, cyan")).Append(Button("CLOSE")).ToList();
+        var one = Request(null);
+        var two = Request("MSG 1/2");
+        Assert.Equal(new[] { "Another ATC message, MSG 1/2", Clearance }, Feed(new A350UplinkCallout(), Empty, Empty, one, one, two, two, two,
+            Counted("clearance", "MSG 2/2"), Counted("clearance", "MSG 2/2"), two, two));
+    }
+
     [Fact]
     public void A_message_the_pilot_recalls_is_no_new_one()
     {

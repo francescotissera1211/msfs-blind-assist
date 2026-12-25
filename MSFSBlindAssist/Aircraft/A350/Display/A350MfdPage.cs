@@ -892,7 +892,21 @@ public static class A350MfdPage
         // Only the common frame was read: the pilot hears it, then that the page's body cannot be read yet.
         if (!screen.BodyDescribed)
             ordered.Add(new MfdLine("text", NotReadableYet, NoClick, NoClick));
-        return ChecklistItems(ordered);
+        return ChecklistItems(NumberedBoxes(ordered));
+    }
+
+    private static readonly Regex RowNumber = new(@"^\D+ ([2-9]):", RegexOptions.Compiled), BoxName = new(@"^(.+?)(?= check box, )", RegexOptions.Compiled);
+
+    /// <summary>A check box named by its column takes the number its row's fields have (POSITION/TIME's three AURAL ALERT, 2026-12-25).</summary>
+    private static List<MfdLine> NumberedBoxes(List<MfdLine> lines)
+    {
+        string? Boxed(MfdLine l) => l.Kind == "checkbox" && BoxName.Match(l.Spoken) is { Success: true } m ? m.Value : null;
+        var names = lines.Select(Boxed).ToList();
+        for (int i = 0; i < lines.Count; i++)
+            if (names[i] is { } name && names.Count(n => n == name) > 1
+                && lines.Where(l => l.Kind == "field" && Math.Abs(l.ClickY - lines[i].ClickY) <= 8).Select(l => RowNumber.Match(l.Spoken)).FirstOrDefault(m => m.Success) is { } row)
+                lines[i] = lines[i] with { Spoken = $"{name} {row.Groups[1].Value}{lines[i].Spoken[name.Length..]}" };
+        return lines;
     }
 
     /// <summary>The key only an open checklist has.</summary>
@@ -1464,7 +1478,6 @@ public static class A350MfdPage
     /// is known by its name: the top one's airway is not drawn.</summary>
     public static int RowsKept(IReadOnlyList<string> before, IReadOnlyList<string> now)
     {
-        static string Name(string row) => row.Split(' ', ',')[0];
         for (int moved = 1; moved < before.Count; moved++)
         {
             int kept = Math.Min(before.Count - moved, now.Count);
@@ -1472,6 +1485,11 @@ public static class A350MfdPage
         }
         return 0;
     }
+
+    /// <summary>Whether two readings of an F-PLN hold the same rows, by their names: a distance or a time counting down is no move.</summary>
+    public static bool SameRows(IReadOnlyList<string> before, IReadOnlyList<string> now) => before.Select(Name).SequenceEqual(now.Select(Name));
+
+    private static string Name(string row) => row.Split(' ', ',')[0];
 
     /// <summary>The form's key that passes a request to the mailbox, where the pilot sends it.</summary>
     public static bool PassesToMailbox(MfdLine line) => line.Kind == "button" && line.Spoken.StartsWith("XFR TO MAILBOX", StringComparison.Ordinal);
@@ -1903,15 +1921,17 @@ public static class A350MfdPage
         return result;
     }
 
-    private static readonly Regex TimePart = new(@"^[0-9-]{1,2}$", RegexOptions.Compiled);
+    private static readonly Regex TimePart = new(@"^[0-9-]{1,2}$", RegexOptions.Compiled), HoursAndMinutes = new(@"^[0-9-]{2}:[0-9-]{2}$", RegexOptions.Compiled);
 
-    /// <summary>A time drawn as "--", a grey ":" and "--" (FUEL&amp;LOAD, live) as one text.</summary>
+    /// <summary>A time drawn as "--", a grey ":" and "--" (FUEL&amp;LOAD, live) as one text; POSITION/TIME's clock has its seconds after a second
+    /// ":", 65 px right of the hours ("08:43:24").</summary>
     private static List<Cell> JoinTimes(List<Cell> cells)
     {
-        var colons = cells.Where(c => c.Text == ":" && c.Colour == "grey").ToList();
+        var colons = cells.Where(c => c.Text == ":" && c.Colour == "grey").OrderBy(c => c.X).ToList();
         foreach (var colon in colons)
         {
-            var a = cells.Where(c => TimePart.IsMatch(c.Text) && Math.Abs(c.Y - colon.Y) <= 4 && c.X < colon.X && colon.X - c.X <= 14)
+            var a = cells.Where(c => Math.Abs(c.Y - colon.Y) <= 4 && c.X < colon.X
+                    && (TimePart.IsMatch(c.Text) ? colon.X - c.X <= 14 : HoursAndMinutes.IsMatch(c.Text) && colon.X - c.X is >= 55 and <= 75))
                 .OrderByDescending(c => c.X).FirstOrDefault();
             var b = cells.Where(c => TimePart.IsMatch(c.Text) && Math.Abs(c.Y - colon.Y) <= 4 && c.X > colon.X && c.X - colon.X <= 14)
                 .OrderBy(c => c.X).FirstOrDefault();

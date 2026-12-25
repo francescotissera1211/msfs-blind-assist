@@ -30,10 +30,18 @@ internal static class A350MfdListSearch
         return null;
     }
 
-    /// <summary>The row of the open list on screen that has exactly this name (<see cref="Name"/>), its first row 0; null for none.</summary>
-    public static int? Row(IReadOnlyList<MfdLine> lines, string name) =>
-        lines.Where(IsEntry).GroupBy(l => l.ClickX).SelectMany(list => list.Select((l, row) => (l, row)))
-            .Where(p => Name(p.l) == name).Select(p => (int?)p.row).FirstOrDefault();
+    /// <summary>The row of the open list on screen that has exactly this name (<see cref="Name"/>), its first row 0; null for none. Of two
+    /// with one name (a waypoint flown twice) it is the one at <paramref name="chosen"/>'s own place, if either is.</summary>
+    public static int? Row(IReadOnlyList<MfdLine> lines, string name, MfdLine? chosen = null) =>
+        Rows(lines).Where(p => Name(p.Line) == name)
+            .OrderByDescending(p => chosen != null && Math.Abs(p.Line.ClickX - chosen.ClickX) < 2 && Math.Abs(p.Line.ClickY - chosen.ClickY) < 4)
+            .Select(p => (int?)p.Row).FirstOrDefault();
+
+    /// <summary>Whether the open list's row <paramref name="row"/> has this name.</summary>
+    public static bool IsAt(IReadOnlyList<MfdLine> lines, string name, int? row) => Rows(lines).Any(p => p.Row == row && Name(p.Line) == name);
+
+    private static IEnumerable<(MfdLine Line, int Row)> Rows(IReadOnlyList<MfdLine> lines) =>
+        lines.Where(IsEntry).GroupBy(l => l.ClickX).SelectMany(list => list.Select((l, row) => (l, row)));
 
     /// <summary>What an entry is called: the reader's words before its role, letters and digits alone.</summary>
     public static string Name(MfdLine line)
