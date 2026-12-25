@@ -209,6 +209,8 @@ public sealed class A350MailboxWindow : Form
                 // Follow alone places the selection: the list finds a row again by its words, another message's CANCEL too.
                 int at = Math.Min(follow ?? was, _list.Items.Count - 1);
                 if (was >= 0 && was < before.Count && _list.SelectedIndex != at) _list.SelectedIndex = at;
+                // The window's first reading: on its first line, else the pilot hears it as not selected.
+                else if (before.Count == 0 && _lines.Count > 0 && _list.SelectedIndex < 0 && _list.Items.Count > 0) _list.SelectedIndex = 0;
             }
             finally { _listing = false; }
             // Taken from a button to a line, the pilot hears that line; a line that only moved in the list tells them nothing new.
@@ -265,6 +267,9 @@ public sealed class A350MailboxWindow : Form
         var listed = LinesOf(_listed) ?? Array.Empty<MfdLine>();
         var (pressed, fresh) = await PressAsync(
             now => A350Mailbox.ButtonNow(listed, line, LinesOf(now) ?? Array.Empty<MfdLine>()) is { } button ? (button.ClickX, button.ClickY) : null, null);
+        // The arrow stays under the pilot while the message above it changes: said, as a page turned is (OMDB, 2026-12-25: silence).
+        if (pressed && line.Spoken is ("Next message button" or "Previous message button")
+            && A350Mailbox.MessageShown(_lines) is { } shown) _announcer.Announce(shown);
         if (!pressed || line.Spoken != SendButton) return;
         int unsent = 0;
         bool sending = false;
