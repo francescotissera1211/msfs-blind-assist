@@ -295,15 +295,21 @@ public static class A350MfdPage
         // fill is drawn (RAD NAV keeps two that never are), and is named by the text nearest left on its row, which it owns when
         // close (F-PLN INIT beside its box; PRE-FLIGHT, beyond a button, stays that row's too).
         var rectangleBoxes = new Dictionary<Ui, Cell?>();
+        var labelledInside = new HashSet<Ui>();
         foreach (var e in elements.Where(e => !hidden.Contains(e) && e.Class == "UIRectangleCheckbox"))
         {
             float x0 = e.X;
             if (!e.State.HasFlag(MfdElementState.Shown))
                 continue;
-            var label = cells.Where(c => !inControls.Contains(c) && c.X < x0 && Math.Abs(c.Y - (e.Y + e.H * 0.75f)) <= 12)
-                .OrderByDescending(c => c.X).FirstOrDefault();
+            // A text of its own, drawn in it beside its square, names it first (POSITION/NAVAIDS' two BFO boxes, live 2026-12-25).
+            var label = cells.FirstOrDefault(c => OwnerOf(c) >= e.At && Covers(e, c.X, c.Y));
+            if (label != null)
+                labelledInside.Add(e);
+            else
+                label = cells.Where(c => !inControls.Contains(c) && c.X < x0 && Math.Abs(c.Y - (e.Y + e.H * 0.75f)) <= 12)
+                    .MaxBy(c => c.X);
             rectangleBoxes[e] = label;
-            if (label != null && x0 - label.X <= RectangleBoxOwnsLabelPixels)
+            if (label != null && Math.Abs(x0 - label.X) <= RectangleBoxOwnsLabelPixels)
                 used.Add(label);
         }
 
@@ -317,9 +323,11 @@ public static class A350MfdPage
         var overlays = new List<Overlay>();
         if (overlay != null)
             overlays.Add(overlay);
-        if (menuItems.Count > 0)
-            overlays.Add(new Overlay(menuItems.Min(m => m.X), menuItems.Max(m => m.X + m.W),
-                menuItems.Min(m => m.Y), menuItems.Max(m => m.Y + m.H), menuItems.Min(m => m.At)));
+        // (Two can be open at once: POSITION's menu over a page's own list left open, DATA/NAVAID's CLASS, live 2026-12-25.)
+        var lists = menuItems.GroupBy(m => ((int)Math.Round(m.X), (int)Math.Round(m.W))).Select(g => g.ToList()).ToList();
+        foreach (var items in lists)
+            overlays.Add(new Overlay(items.Min(m => m.X), items.Max(m => m.X + m.W),
+                items.Min(m => m.Y), items.Max(m => m.Y + m.H), items.Min(m => m.At)));
 
         bool requestPage = titleRow.Any(c => c.Text == "REQUEST");
         bool flightPlan = titleRow.Any(c => c.Text.EndsWith("F-PLN", StringComparison.Ordinal));
@@ -386,9 +394,11 @@ public static class A350MfdPage
             {
                 if (!rectangleBoxes.TryGetValue(e, out var rowLabel))
                     continue;
-                // The title over its column; its cross is a cyan stroke inside it.
+                // The title over its column (straight over it when its label is in it: ADF 1, never the FREQ between the two); its
+                // cross is a cyan stroke inside it.
+                bool ownLabel = labelledInside.Contains(e);
                 var boxTitle = cells.Where(c => !inControls.Contains(c) && !rectangleBoxes.ContainsValue(c) && c.Colour == "white"
-                    && c.X >= x0 - RectangleBoxOwnsLabelPixels && c.X <= x1 && c.Y < y0 && y0 - c.Y <= RectangleBoxTitleReachPixels)
+                    && c.X >= x0 - (ownLabel ? 0 : RectangleBoxOwnsLabelPixels) && c.X <= x1 && c.Y < y0 && y0 - c.Y <= RectangleBoxTitleReachPixels)
                     .OrderByDescending(c => c.Y).ThenBy(c => Math.Abs(c.X - x0)).FirstOrDefault();
                 bool crossed = e.State.HasFlag(MfdElementState.Checked);
                 string boxName = boxTitle == null ? rowLabel?.Text ?? "" : rowLabel == null ? boxTitle.Text : $"{boxTitle.Text}: {rowLabel.Text}";
@@ -616,7 +626,9 @@ public static class A350MfdPage
             var left = fields.Where(o => o.Label != null && (!o.Inherited || f.X0 - o.X1 <= SharedBoxTouchPixels) && Math.Abs(o.Top - f.Top) <= 12
                     && o.X1 <= f.X0 + 1 && f.X0 - o.X1 <= RowShareReach)
                 .OrderByDescending(o => o.X1).FirstOrDefault();
-            if (left.Label != null) fields[k] = f with { Label = left.Label, Inherited = true };
+            // (DATA/NAVAID's NEW NAVAID draws LAT over a position's two boxes; only the second's three-figure degrees tell it, live
+            // 2026-12-25.)
+            if (left.Label != null) fields[k] = f with { Label = left.Label.Text == "LAT" ? left.Label with { Text = "LONG" } : left.Label, Inherited = true };
         }
 
         // A box with no label of its own takes its column's header: the nearest white text above it over its column (WIND
@@ -833,11 +845,11 @@ public static class A350MfdPage
         var ordered = InRows(lines);
         // (The notepad's saved notes are its box's, whatever key the top of their list comes to. They stand flush with it, as wide: five of
         // them at most, but as high up as if all were drawn, so eleven notes left 227 px between the list and the box, live 2026-12-25.)
-        var notesBox = notepadBox != null && menuItems.Count > 0 && menuItems.Max(m => m.Y + m.H) <= notepadBox.Y + TouchPx
-            && menuItems.All(m => Math.Abs(m.X - notepadBox.X) <= 2 && Math.Abs(m.W - notepadBox.W) <= TouchPx) ? notepadBox : null;
-        if (menuItems.Count > 0)
-            ordered = WithMenuAfterItsButton(ordered, menuItems,
-                elements.Where(e => !hidden.Contains(e) && !Containers.Contains(e.Class)), notesBox);
+        Ui? NotesBoxOf(List<Ui> items) => notepadBox != null && items.Max(m => m.Y + m.H) <= notepadBox.Y + TouchPx
+            && items.All(m => Math.Abs(m.X - notepadBox.X) <= 2 && Math.Abs(m.W - notepadBox.W) <= TouchPx) ? notepadBox : null;
+        foreach (var items in lists)
+            ordered = WithMenuAfterItsButton(ordered, items,
+                elements.Where(e => !hidden.Contains(e) && !Containers.Contains(e.Class)), NotesBoxOf(items));
         if (revisionItems.Count > 0)
             ordered = WithRevisionMenuAfterTitle(ordered, revisionItems);
         if (revisionPopup != null)
@@ -854,9 +866,10 @@ public static class A350MfdPage
         foreach (var dialog in shownDialogs)
             ordered = WithDialogTogether(ordered, l => HasClickPoint(l) && Inside(dialog, l.ClickX, l.ClickY));
         // The list item under the KCCU's cyan box, the one DOWN and UP move (plan 09 Task 4), and the rows a longer list goes on from.
-        if (ListOf(screen) is { } open && menuItems.Count > 0)
+        foreach (var items in lists)
         {
-            var listRows = menuItems.DistinctBy(e => (e.X, e.Y)).OrderBy(e => e.Y).ToList();
+            var listRows = items.DistinctBy(e => (e.X, e.Y)).OrderBy(e => e.Y).ToList();
+            if (ListOf(screen, listRows[0].X + listRows[0].W / 2) is not { } open) continue;
             void Mark(int row, Func<MfdLine, MfdLine> marked)
             {
                 if (row < listRows.Count && ordered.FindIndex(l => AtCentre(l, listRows[row])) is int at && at >= 0)
@@ -957,13 +970,17 @@ public static class A350MfdPage
     /// <summary>An open list's rows (as the MFD draws them, at most nine, one under the other) and where they stand: OMDB 12R's ten
     /// SIDs under nine rows, live 2026-11-03. Its scrollbar's thumb, right of the rows, is as long against them as the rows are
     /// against the list, and as far down as the list is scrolled; the KCCU's cyan box marks the row DOWN and UP move (on 2.0.0 a
-    /// frame menu opens with its first row boxed). Null with no list open.</summary>
-    public static MfdList? ListOf(MfdScreen screen)
+    /// frame menu opens with its first row boxed). Null with no list open. With two open (a frame menu over a page's own list, live
+    /// 2026-12-25) it is the one with a row at <paramref name="at"/> across, else the longer than its rows, which alone needs the keys;
+    /// DOWN moved the page's list and not the menu.</summary>
+    public static MfdList? ListOf(MfdScreen screen, float? at = null)
     {
         ArgumentNullException.ThrowIfNull(screen);
         // The rows, their place in the list and the boxed one are the screen's (its elements' Scroll, Total and Highlighted).
-        var rows = ListRows(screen.Elements);
-        if (rows.Count == 0) return null;
+        var open = Lists(screen.Elements);
+        if (open.Count == 0) return null;
+        var rows = (at is float x ? open.FirstOrDefault(l => Math.Abs(screen.Elements[l[0]].X + screen.Elements[l[0]].W / 2 - x) < 1) : null)
+            ?? open.FirstOrDefault(l => screen.Elements[l[0]].Total > l.Count) ?? open[0];
         var listed = screen.Elements[rows[0]];
         int boxed = rows.FindIndex(i => screen.Elements[i].State.HasFlag(MfdElementState.Highlighted));
         return new MfdList(rows.Count, (int)listed.Scroll, listed.Total, boxed < 0 ? null : boxed);
@@ -977,6 +994,14 @@ public static class A350MfdPage
     internal static List<int> ListRows(IReadOnlyList<MfdScreenElement> elements) =>
         Enumerable.Range(0, elements.Count).Where(i => elements[i].Class == ListRow && elements[i].W > 0 && elements[i].H > 0)
             .DistinctBy(i => (elements[i].X, elements[i].Y)).OrderBy(i => elements[i].Y).ToList();
+
+    /// <summary>The open lists, each its rows as <see cref="ListRows"/> orders them: rows of one left edge and width are one list's.</summary>
+    internal static List<List<int>> Lists(IReadOnlyList<MfdScreenElement> elements) =>
+        ListRows(elements).GroupBy(i => ((int)Math.Round(elements[i].X), (int)Math.Round(elements[i].W))).Select(g => g.ToList()).ToList();
+
+    /// <summary>Whether two drop-down rows are one list's.</summary>
+    internal static bool SameList(MfdScreenElement a, MfdScreenElement b) =>
+        (int)Math.Round(a.X) == (int)Math.Round(b.X) && (int)Math.Round(a.W) == (int)Math.Round(b.W);
 
     /// <summary>The KCCU DOWN presses that page a list a screen on: to the last row (from the first when no row is boxed), then one a
     /// row scrolled, a screen's worth or what is left; null at the list's end, a short list's too.</summary>
@@ -1452,9 +1477,11 @@ public static class A350MfdPage
         // A menu is new when its first item stands where no item stood before: one replacing another (RWY's list, then
         // SID's) as well as one opening; the same menu still open, scrolled or not, keeps the pilot's place.
         var open = before.Where(l => l.Kind == "menuitem").Select(l => (l.ClickX, l.ClickY)).ToHashSet();
+        // Each open list's first item: one can open while another stays (POSITION's menu over the page's CLASS list).
+        var seen = new HashSet<float>();
         for (int i = 0; i < now.Count; i++)
-            if (now[i].Kind == "menuitem")
-                return open.Contains((now[i].ClickX, now[i].ClickY)) ? null : i;
+            if (now[i].Kind == "menuitem" && seen.Add(now[i].ClickX) && !open.Contains((now[i].ClickX, now[i].ClickY)))
+                return i;
         return null;
     }
 

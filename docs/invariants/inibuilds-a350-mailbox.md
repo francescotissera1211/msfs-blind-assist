@@ -80,6 +80,7 @@ The aircraft's list (`DropdownVariable`) tries a hover and a click on all its en
 - **A list with every entry on screen is clicked**, as before: none of its entries has another's old place.
 - **The ND's panel list** (`DropdownTextBox`) picked the clicked entry after the same way down and back (Dubai's stands, 2026-12-25): the ND window clicks it.
 - With no row boxed (the mouse was over the list) one key shows where the box is.
+- **Two lists can be open at once** (2026-12-25): a header menu (POSITION) opened while a page's own list (NEW NAVAID's CLASS) still hung. Each has its rows, its length and its box; rows of one left edge and width are one list's (`A350MfdPage.Lists`). Read as one list of thirteen, NAVAIDS counted as an entry of a long list, and the keys sent for it moved CLASS's box to DME. A click on NAVAIDS opened its page. The KCCU's DOWN moves the page's list, not the menu.
 
 An entry typed into a list box ([A350-21]) that is then picked from its list takes the same way.
 
