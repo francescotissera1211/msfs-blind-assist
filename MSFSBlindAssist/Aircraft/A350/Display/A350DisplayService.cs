@@ -347,7 +347,7 @@ public sealed class A350DisplayService : IDisposable
         if (_disposed || State != A350DisplayState.Ready && State != A350DisplayState.Preparing) { tcs.SetResult(null); return tcs.Task; }
         bool queued = TryQueue(() =>
         {
-            var started = DateTime.UtcNow;
+            var started = Clock();
             try
             {
                 if (State != A350DisplayState.Ready || !EnsureAttached()) { tcs.SetResult(null); return; }
@@ -372,12 +372,11 @@ public sealed class A350DisplayService : IDisposable
                     caps.Add(cap);
                 }
                 if (!retried) CheckFacts(engine);   // what the draws asked is this reading's; a retry took another
-                var ended = DateTime.UtcNow;
+                var ended = Clock();
                 Say(_status.Report(null, true, ended));
-                for (int n = 0; n < caps.Count; n++)
-                    if (_health.Report(gauges[n].Gauge, gauges[n].Index, caps[n].Ok, started, ended) is { } said) Say(said);
+                ReportGaugeHealth(gauges, caps.Select(c => c.Ok).ToList(), started, ended);
                 _failuresLogged.Clear();   // read again: a failure that comes back later is logged again
-                ReportStats(engine, ended);
+                ReportStats(engine, DateTime.UtcNow);
                 tcs.SetResult(caps);
             }
             catch (Exception ex)
@@ -433,7 +432,25 @@ public sealed class A350DisplayService : IDisposable
     /// failing together: one sentence).</summary>
     private void ReportScreenHealth(IReadOnlyList<A350ScreenReading> readings, DateTime started, DateTime ended)
     {
+        if (!HealthCounts()) return;
         foreach (var said in _health.ReportScreens(readings.Select(r => (r.Screen, !r.Failed)).ToList(), started, ended)) Say(said);
+    }
+
+    /// <summary>Each gauge's draw, with whether it was read, reported to the read health.</summary>
+    private void ReportGaugeHealth((string Gauge, int Index)[] gauges, IReadOnlyList<bool> ok, DateTime started, DateTime ended)
+    {
+        if (!HealthCounts()) return;
+        for (int n = 0; n < gauges.Length; n++)
+            if (_health.Report(gauges[n].Gauge, gauges[n].Index, ok[n], started, ended) is { } said) Say(said);
+    }
+
+    /// <summary>Whether a display that cannot be read is news: only in a flight of the A350. While one is left for the menu its
+    /// displays go away one after the other, some of them ten seconds before the A350 itself.</summary>
+    private bool HealthCounts()
+    {
+        if (A350Flight()) return true;
+        _health.Forget();
+        return false;
     }
 
     /// <summary>What the display monitor reads in a tick, from ONE fresh reading: the asked screens as <see cref="ReadAsync(A350Screen[])"/>
@@ -474,8 +491,7 @@ public sealed class A350DisplayService : IDisposable
             if (_taken == 1 && !retried) CheckFacts(engine);   // what the draws asked is this reading's
             var ended = Clock();
             ReportScreenHealth(readings, started, ended);
-            for (int n = 0; n < gauges.Length; n++)
-                if (_health.Report(gauges[n].Gauge, gauges[n].Index, ok[n], started, ended) is { } said) Say(said);
+            ReportGaugeHealth(gauges, ok, started, ended);
             ReportStats(engine, DateTime.UtcNow);
             return new A350TickRead(readings, caps);
         });
