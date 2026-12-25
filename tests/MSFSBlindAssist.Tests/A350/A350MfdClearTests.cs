@@ -67,4 +67,16 @@ public class A350MfdClearTests
     public void A_dimmed_key_cannot_be_cleared() =>
         Assert.Equal((MfdClearAction.CannotBeCleared, "Cannot be cleared"),
             A350MfdClear.Decide("", false, new MfdLine("button", "DELETE ALL * button, grey", 0, 0), delete: false));
+
+    [Theory]
+    [InlineData("Notepad: GATE A6, cyan", "GATE A6")]
+    [InlineData("Notepad: GATE A6, cyan, menu open", "GATE A6")]
+    [InlineData("Notepad: empty", "")]
+    [InlineData("CRZ FL: FL 220, cyan", null)]
+    public void The_notepads_box_is_cleared_in_its_own_way(string spoken, string? note)
+    {
+        var line = new MfdLine("field", spoken, 0, 0);
+        Assert.Equal(note, A350MfdClear.NoteOf(line));
+        Assert.Equal((note != null ? MfdClearAction.ClearNote : MfdClearAction.ClearField, "Cleared"), A350MfdClear.Decide("", false, line, true));
+    }
 }

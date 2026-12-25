@@ -614,8 +614,8 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 - **The notepad key's read-back**: run through the window's own code on the first officer's MFD at TJSJ on 2026-12-22
   (parked; DATA/STATUS and the checklists, a D-ATIS RECEIVED message standing): "Notepad open" and "Notepad closed" each
   time, on DATA/STATUS the message after "Notepad closed". Heard by the owner the same day ("Heard both, works as
-  expected"). Still open: the notepad's saved notes list and an ATC COM page were not captured on 2.0.0 (their reader tests
-  stay skipped).
+  expected"). The notepad's saved notes list was recorded on 2.0.0 on 2026-12-25 (five notes at most are drawn; the box takes CLR for a note). Still open: the notepad on an ATC COM page was not captured on 2.0.0 (its reader test
+  stays skipped).
 - **The crash window**: wired ([A350-35]), but not yet heard in the app: a crash with the app reading it.
 - **The refuel panel**: no panel or reader built.
 - **The cabin panel**: its pages not walked on 2.0.0; the printer's titles and its status lights not checked against a
