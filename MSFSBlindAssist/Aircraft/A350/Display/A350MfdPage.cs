@@ -1504,8 +1504,9 @@ public static class A350MfdPage
         if (pressed is not { Kind: "button" } || on is not int i || i < 0 || i >= before.Count || before[i] != pressed
             || Page(before) != Page(now) || now.Any(l => l.Kind == "menuitem" || l.Popup || l.Spoken == pressed.Spoken)
             || FlightPlanRows(now).Count > 0) return null;   // (a plan's rows move by themselves as its revision goes in)
-        // Back where the rows were left, however few there are (CANCEL over an empty list of stored waypoints).
-        if (from != null && now.ToList().IndexOf(from) is >= 0 and var back) return back;
+        // Back where the rows were left, however few there are (CANCEL over an empty list of stored waypoints), but only to a key
+        // that had gone: one that stood there all along says nothing.
+        if (from != null && !before.Contains(from) && now.ToList().IndexOf(from) is >= 0 and var back) return back;
         // A key drawn where the pressed one stood is that key with other words, unless a whole form came with it (NEW WPT's STORE).
         if (FormThatCame(before, now, now.Any(l => l.ClickX == pressed.ClickX && l.ClickY == pressed.ClickY) ? 3 : 2) == null) return null;
         int first = FirstBelowTitle(now) ?? 0;
