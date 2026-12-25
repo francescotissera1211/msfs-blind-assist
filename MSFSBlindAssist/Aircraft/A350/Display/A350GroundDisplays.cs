@@ -309,7 +309,8 @@ public static class A350GroundDisplays
         // The vertical display's caption, white under its plot ("VIEW ALONG ACFT TRK" at 440,960, v2_nd_cpt_arc_10): its own block's,
         // as drawn, never a map text, nor a runway's ident under its airport's (06R at 338.32,943.5 under EDDB on the final approach,
         // v2_pfd_cpt_flight2_final_gs_loc), which the display's runway line below takes.
-        Field("Vertical display", c => c.Colour == "white" && c.Y >= 940 && c.X is >= 300 and < 600 && c.Text.Any(char.IsLetter)
+        // (Without the display, as on an airport map, the ND's own message boxes stand down there: NAV PRIMARY at 942, OTHH's map, 2026-12-25.)
+        Field("Vertical display", c => distances.Count > 0 && c.Colour == "white" && c.Y >= 940 && c.X is >= 300 and < 600 && c.Text.Any(char.IsLetter)
             && c.Text is not ("MSA" or "MORA" or "FL") && !cells.Any(a => IsRunwayUnderAirport(a, c, VerticalScales.IdentUnderName)));
         var scales = VerticalScales.Of(distances, altitudes, cells.Any(c => c.Text == "FL" && c.Colour == "white" && c.X < 90 && c.Y >= 810));
         // The safe altitude (MSA or MORA): in the display a line of its colour at its height, its name about 8.5 px over it wherever it
