@@ -524,17 +524,20 @@ public sealed class A350MfdWindow : Form
 
     /// <summary>The read after an entry: the A350 types it a key a frame, so at a busy airport's frame rate a read 600 ms on still
     /// found it half typed ("OAT: 2", then "OAT: +27"; "BARO: 21", then "216"; flown 2026-12-23). The page is shown once two reads
-    /// in a row agree on the field, or after the fifth.</summary>
-    private async Task AfterEntryAsync(int side, MfdLine field)
+    /// in a row agree on the field, or after the fifth. A field that still reads as before is given four reads. Returns what to say of an
+    /// entry the FMS did not take (<see cref="A350MfdClear.NotTaken"/>), else null.</summary>
+    private async Task<string?> AfterEntryAsync(int side, MfdLine field, string typed)
     {
-        string? before = null;
+        string? before = null, notTaken = null;
         for (int read = 0; read < 5; read++)
         {
-            if (await ReadAfterAsync(side) is not { } lines) break;   // the side changed, the window closed, or no good read
-            string? now = lines.FirstOrDefault(l => l.Kind == field.Kind && Math.Abs(l.ClickX - field.ClickX) < 1 && Math.Abs(l.ClickY - field.ClickY) < 1)?.Spoken;
-            if (now == before && read > 0) break;
-            before = now;
+            if (await ReadAfterAsync(side) is not { } lines) return null;   // the side changed, the window closed, or no good read
+            var line = lines.FirstOrDefault(l => l.Kind == field.Kind && Math.Abs(l.ClickX - field.ClickX) < 1 && Math.Abs(l.ClickY - field.ClickY) < 1);
+            notTaken = A350MfdClear.NotTaken(field, line, typed);
+            if (line?.Spoken == before && read > (notTaken == null ? 0 : 2)) break;
+            before = line?.Spoken;
         }
+        return notTaken;
     }
 
     /// <summary>Whether Enter on a row clicks the MFD at its click point: never a line with no place on the screen (the not-readable
@@ -684,6 +687,7 @@ public sealed class A350MfdWindow : Form
             return;
         }
         bool types = line.Kind is "field" or "scratchpad" && typed.Length > 0;
+        string? notTaken = null;
         int side = Side;
         var before = _lines;
         if (types) _entries++;
@@ -695,13 +699,17 @@ public sealed class A350MfdWindow : Form
             {
                 _scratchpad.Clear();
                 _announcer.Announce(A350MfdClear.EntrySaid(line, typed));   // said back as it is sent, as the A380 window says it
-                await AfterEntryAsync(side, line);
+                notTaken = await AfterEntryAsync(side, line, typed);
             }
         }
         finally { if (types) _entries--; }
         if (A350MfdPage.IsStepKey(line)) await SayStepAsync(side, before);
         else if (!types) await AfterActionAsync();
-        else if (!IsDisposed) await RefreshAsync(true);
+        else if (!IsDisposed)
+        {
+            await RefreshAsync(true);   // says the FMS's message, where it has one for the refusal
+            if (notTaken != null && !IsDisposed && Side == side) _announcer.Announce(notTaken);
+        }
     }
 
     /// <summary>What a step or scroll key says when the page stays as it was.</summary>
