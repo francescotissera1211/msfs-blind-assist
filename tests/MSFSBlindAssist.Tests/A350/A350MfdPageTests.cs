@@ -333,13 +333,12 @@ public class A350MfdPageTests
         Assert.Contains("WPT IDENT: none, cyan", spoken);
         Assert.Contains("LAT: none, cyan", spoken);
         Assert.Contains("LONG: none, cyan", spoken);
-        Assert.Contains("PLACE: none, cyan", spoken);
-        Assert.Contains("BRG: none°, cyan", spoken);
         Assert.Contains("DIST: none NM, cyan", spoken);
         Assert.DoesNotContain(spoken, l => l.StartsWith("/:", StringComparison.Ordinal) || l.StartsWith("-:", StringComparison.Ordinal) || l.Contains(" /:", StringComparison.Ordinal) || l.Contains(" -:", StringComparison.Ordinal));
         Assert.DoesNotContain(spoken, l => l.StartsWith("/", StringComparison.Ordinal) || l.Contains(" / ", StringComparison.Ordinal));
-        Assert.Equal(2, spoken.Count(l => l == "PLACE: none, cyan") - 1);   // PLACE/BRG/DIST's, and both of PLACE-BRG/PLACE-BRG's
-        Assert.Equal(3, spoken.Count(l => l == "BRG: none°, cyan"));
+        // PLACE/BRG/DIST's, and both of PLACE-BRG/PLACE-BRG's.
+        Assert.Equal(new[] { "PLACE: none, cyan", "BRG: none°, cyan", "DIST: none NM, cyan", "PLACE 2: none, cyan", "BRG 2: none°, cyan", "PLACE 3: none, cyan", "BRG 3: none°, cyan" },
+            spoken.SkipWhile(l => !l.StartsWith("PLACE", StringComparison.Ordinal)).Take(7));
     }
 
     // DATA/NAVAID's NEW NAVAID (live 2026-12-25): the aircraft draws LAT alone before a position's two boxes.
@@ -393,6 +392,7 @@ public class A350MfdPageTests
         Assert.Contains("TEXT 2: none, grey", spoken);
         Assert.Equal(new[] { "AURAL ALERT", "AURAL ALERT 2", "AURAL ALERT 3" },
             spoken.Where(l => l.Contains(" check box", StringComparison.Ordinal) && l.StartsWith("AURAL", StringComparison.Ordinal)).Select(l => l.Split(" check box")[0]));
+        Assert.Contains("UTC DIFF H 2: none, cyan", spoken);   // OTHH's, after OMDB's
         // The other pages' boxes keep their names: GNSS's SELECTED stands twice, under two headings.
         Assert.Equal(2, Spoken("v2_mfd_position_gnss").Count(l => l.StartsWith("SELECTED check box", StringComparison.Ordinal)));
     }
@@ -413,8 +413,9 @@ public class A350MfdPageTests
     {
         var spoken = Spoken("v2_mfd_position_time");
         Assert.Contains("ARPT: EDHI, cyan", spoken);
-        Assert.Equal(2, spoken.Count(l => l == "UTC DIFF H: none, cyan"));
-        Assert.Equal(2, spoken.Count(l => l == "UTC DIFF MIN: none, cyan"));
+        // Two airports, their boxes told apart by number.
+        foreach (string box in new[] { "UTC DIFF H", "UTC DIFF MIN", "UTC DIFF H 2", "UTC DIFF MIN 2" })
+            Assert.Single(spoken, l => l == box + ": none, cyan");
         Assert.Contains("LOCAL TIME none, LOCAL ETA AT DEST (white), green", spoken);
         Assert.Contains("LFBO: LOCAL TIME none, LOCAL ETA none, green", spoken);
     }
