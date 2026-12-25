@@ -795,7 +795,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         vars[A350ModuleWatchdog.HeartbeatKey].ExcludeFromMonitorManager = false;
         vars[A350ModuleWatchdog.HeartbeatKey].ValueDescriptions = new Dictionary<double, string>();
         _lampInputKeys.Add(A350ModuleWatchdog.HeartbeatKey);
-        Register(A350ModuleWatchdog.SimTimeKey, "ABSOLUTE TIME", "Sim time", null, "seconds");
+        Register(A350ModuleWatchdog.SimTimeKey, "SIMULATION TIME", "Sim time", null, "seconds");
         vars[A350ModuleWatchdog.SimTimeKey].ValueDescriptions = new Dictionary<double, string>();
         _lampInputKeys.Add(A350ModuleWatchdog.SimTimeKey);
         Register(A350PanelLamps.AcPowerKey, A350PanelLamps.AcPowerVar, "AC light power", null);

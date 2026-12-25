@@ -667,7 +667,8 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   expected"). The notepad's saved notes list was recorded on 2.0.0 on 2026-12-25 (five notes at most are drawn; the box takes CLR for a note). Still open: the notepad on an ATC COM page was not captured on 2.0.0 (its reader test
   stays skipped).
 - **A save loading** (tablet, Autosave; OMDB, 2026-12-25): the simulator stands for 34 to 39 s, whichever window is in front, then runs
-  on by itself: Pause_EX1 1, `INI_IS_PAUSED` 1, `FMGS_PAUSE_TYPE` 0, `SIMULATION TIME` frozen. The tablet's and the OIS's pause box shows
+  on by itself: Pause_EX1 1, `INI_IS_PAUSED` 1, `FMGS_PAUSE_TYPE` 0, `SIMULATION TIME` frozen while `ABSOLUTE TIME` runs on. All six units report On with
+  their usual displays and draw "AUTOSAVE IN PROGRESS (MAX 15 SECONDS)" alone: every display window says so. The tablet's and the OIS's pause box shows
   its toolbar text without a button. Said as "Sim paused" and "Sim unpaused" (`A350PauseAlerts`).
 - **The crash window**: wired ([A350-35]), but not yet heard in the app: a crash with the app reading it.
 - **The refuel panel**: its rows not yet worked from the app, nor with its door closed; its display in Manual and Auto refuel while fuel flows.
