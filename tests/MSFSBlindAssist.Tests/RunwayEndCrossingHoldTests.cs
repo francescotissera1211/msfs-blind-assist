@@ -288,6 +288,7 @@ public class RunwayEndCrossingHoldTests
         string manager = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
 
         Assert.Contains("bool crossing = PlannedLineIsACrossing(pick.Value.NodeId);", manager);
+        Assert.Contains("SpeakNow(crossing ? $\"Crossing {rwy}.\" : $\"Passing the {rwy} hold line.\");", manager);
     }
 
     private static string RepoRoot()

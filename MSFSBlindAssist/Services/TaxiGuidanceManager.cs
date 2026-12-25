@@ -4532,7 +4532,13 @@ public partial class TaxiGuidanceManager : IDisposable
             bool twin = !crossing && _lastPassingLine is { } last && _graph.Nodes.TryGetValue(last.NodeId, out var lastNode)
                 && RunwayIncursionWatch.IsTwinOfPassedLine(rwy, last.Name,
                     TaxiGraph.FastDistanceMeters(pickNode.Latitude, pickNode.Longitude, lastNode.Latitude, lastNode.Longitude));
-            if (!vacatingOwnRunway && !twin)
+            if (twin)
+            {
+                // Nothing said, so no cooldown opens: a crossing or a warning right behind it comes at once.
+                _lastIncursionWarnedNodeId = pick.Value.NodeId;
+                return;
+            }
+            if (!vacatingOwnRunway)
                 SpeakNow(crossing ? $"Crossing {rwy}." : $"Passing the {rwy} hold line.");
             if (!crossing && !vacatingOwnRunway)
                 _lastPassingLine = (rwy, pick.Value.NodeId);
