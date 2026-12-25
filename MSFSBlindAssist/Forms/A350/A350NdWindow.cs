@@ -990,8 +990,24 @@ public sealed class A350NdWindow : Form
             _scratchpad.Clear();
             _announcer.Announce(A350BtvArming.MfdOnFlightPlan.Trim());   // the KCCU typing put the side's MFD on its F-PLN (A350NdInput)
         }
+        int mine = _actionGeneration + 1;
         await AfterActionAsync();
+        // A name of the map with no menu of its own (a navaid, a waypoint off the plan) else answers Enter with silence. Read twice: the
+        // aircraft may draw the menu after the first read.
+        for (int again = 0; line.Kind == "map" && !IsDisposed && !Gone && mine == _actionGeneration && !A350NdPage.MenuOnMap(_lines); again++)
+        {
+            if (again == 1)
+            {
+                _announcer.Announce(NoMenuThere);
+                return;
+            }
+            await Wait(900);
+            await RefreshAsync(true);
+        }
     }
+
+    /// <summary>What Enter on a name of the map says when no menu came.</summary>
+    internal const string NoMenuThere = "No menu there";
 
     private async Task DragAsync(float dx, float dy)
     {
