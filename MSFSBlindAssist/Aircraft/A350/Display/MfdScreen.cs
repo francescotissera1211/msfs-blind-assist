@@ -28,7 +28,8 @@ public enum MfdElementState
     /// <summary>A BaseUICheckbox: filled inside. A UIRectangleCheckbox: crossed by a cyan stroke.</summary>
     Checked = 4,
 
-    /// <summary>A WidgetSwitcherTab: filled black, which marks the tab the page is on.</summary>
+    /// <summary>A WidgetSwitcherTab: filled black, which marks the tab the page is on. A BaseUIButton: filled lighter, the key of what the
+    /// page shows (POSITION/IRS's IRS 1 to 3). A SurvStatusBox: its frame green, the system in use.</summary>
     Selected = 8,
 
     /// <summary>The notepad is open: set on the NotepadBar only, and the notepad counts as open only while a NotepadBar

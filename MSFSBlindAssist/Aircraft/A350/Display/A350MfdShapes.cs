@@ -188,6 +188,11 @@ public static class A350MfdShapes
         if (e.Class == "SurvStatusBox" && shapes?.Any(sh => sh.Kind == "fill" && sh.Image == 0 && A350Rgba.NameOf(sh.Colour) == "green"
                 && Math.Abs(sh.X0 - x0) <= 1 && sh.X1 - sh.X0 <= 4 && Math.Abs(sh.Y0 - y0) <= 2 && sh.Y1 - sh.Y0 >= e.RectH / 2) == true)
             state |= MfdElementState.Selected;
+        // A plain key that chooses what the page shows is filled lighter while it is chosen, wherever the cursor is (POSITION/IRS's IRS 1 to 3:
+        // IRS 3 still light with the cursor on FREEZE, live 2026-12-26; ATC COM's CLEARANCE over its open list): raw RGB, 0.40 against 0.19.
+        if (e.Class == "BaseUIButton" && shapes?.Any(sh => IsOwnFill(sh, e) && sh.Kind == "fill" && sh.Image == 0
+                && sh.Colour is { R: > 0.35f and < 0.45f, G: > 0.35f and < 0.45f, B: > 0.35f and < 0.5f }) == true)
+            state |= MfdElementState.Selected;
         return state;
     }
 
