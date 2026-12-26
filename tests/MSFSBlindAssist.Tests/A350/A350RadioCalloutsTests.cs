@@ -148,4 +148,21 @@ public class A350RadioCalloutsTests
         Deliver(A350RadioCallouts.SquawkKey, 0x1200);
         Assert.Equal(new[] { "Squawk 1200" }, _speech.All);
     }
+
+    // OTHH-OMDB, 2026-12-26: a swap in the RMP window was told three times, by the line read back and by both frequencies' call-outs.
+    [Fact]
+    public void The_line_a_window_tuned_and_reads_back_is_not_called_out_again_the_other_line_is()
+    {
+        _cache[A350RadioCallouts.ActiveKey(1)] = 132.975;
+        _cache[A350RadioCallouts.StandbyKey(1)] = 128.25;
+        _cache[A350RadioCallouts.ActiveKey(2)] = 121.5;
+        Settle();
+        _def.NoteOwnTune(1);
+        Deliver(A350RadioCallouts.ActiveKey(1), 128.25);
+        Deliver(A350RadioCallouts.StandbyKey(1), 132.975);
+        Deliver(A350RadioCallouts.ActiveKey(2), 122.5);
+        _now += IniBuildsA350Definition.WindowEchoMs + 1;
+        Deliver(A350RadioCallouts.StandbyKey(1), 119.725);
+        Assert.Equal(new[] { "VHF 2 active 122.500", "VHF 1 standby 119.725" }, _speech.All);
+    }
 }
