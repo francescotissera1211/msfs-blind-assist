@@ -51,6 +51,18 @@ public class RouteAheadBendTests
     }
 
     [Fact]
+    public void A_bend_begins_and_ends_with_its_slighter_corners()
+    {
+        // OTHH W2 after WL: 17, 26, 24 and 16 degrees to the right.
+        var route = Route(("W2", 47, 166), ("W2", 25, 183), ("W2", 19, 209), ("W2", 20, 233), ("W2", 38, 249));
+
+        var bend = RouteAhead.BendAt(route, 1, SharpDeg);
+
+        Assert.Equal(3, bend.LastIndex);
+        Assert.Equal(66.0, bend.TotalDegrees, 1.0);
+    }
+
+    [Fact]
     public void A_corner_the_other_way_is_a_turn_of_its_own()
     {
         var route = Route(("A", 60, 0), ("A", 20, 330), ("A", 20, 300), ("A", 20, 330), ("A", 60, 0));
@@ -77,6 +89,15 @@ public class RouteAheadBendTests
 
         Assert.Equal(0, RouteAhead.BendAt(sharpSecond, 0, SharpDeg).LastIndex);
         Assert.Equal(0, RouteAhead.BendAt(sharpFirst, 0, SharpDeg).LastIndex);
+    }
+
+    [Fact]
+    public void A_kink_that_begins_a_turn_the_other_way_is_no_part_of_the_bend()
+    {
+        // KSEA, spot 5 to A 4: a small left kink 4 m before a sharp right. There the route turns right.
+        var route = Route(("A", 60, 0), ("A", 30, 330), ("A", 4, 310), ("A", 60, 40));
+
+        Assert.Equal(0, RouteAhead.BendAt(route, 0, SharpDeg).LastIndex);
     }
 
     [Fact]

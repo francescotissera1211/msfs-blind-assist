@@ -314,7 +314,15 @@ public static class RouteAhead
     {
         double total = segments[index + 1].TurnAngleDegrees;
         int last = index;
-        if (Math.Abs(total) < BendCornerDegrees || Math.Abs(total) >= sharpDegrees || segments[index].IsHoldShortPoint)
+        // A corner is judged on the route like every junction (TurnAngleAt), not on its one navdata piece: a small
+        // left kink 4 m before a sharp right is part of the right turn, and two kinks a few metres apart one sharp corner.
+        bool OfTheBend(int at, double turn)
+        {
+            double around = TurnAngleAt(segments, at, DirectionMetres);
+            return Math.Sign(turn) == Math.Sign(total) && around * total >= 0   // 0 for a corner under 20 degrees
+                && Math.Abs(turn) < sharpDegrees && Math.Abs(around) < sharpDegrees;
+        }
+        if (Math.Abs(total) < BendCornerDegrees || !OfTheBend(index, total) || segments[index].IsHoldShortPoint)
             return (last, total);
         double gap = 0.0;
         for (int j = index + 1; j + 1 < segments.Count; j++)
@@ -326,7 +334,7 @@ public static class RouteAhead
                 && !onto.TaxiwayName.Equals(TaxiwayBefore(segments, j), StringComparison.OrdinalIgnoreCase)) break;
             double turn = onto.TurnAngleDegrees;
             if (Math.Abs(turn) < BendCornerDegrees) continue;
-            if (Math.Sign(turn) != Math.Sign(total) || Math.Abs(turn) >= sharpDegrees) break;
+            if (!OfTheBend(j, turn)) break;
             total += turn;
             last = j;
             gap = 0.0;
