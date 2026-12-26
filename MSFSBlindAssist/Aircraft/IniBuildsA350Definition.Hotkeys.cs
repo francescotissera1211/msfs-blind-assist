@@ -504,6 +504,7 @@ public partial class IniBuildsA350Definition
                 radioMode: rmp => Cached(simConnect, KeyForInput(A350.A350Rmp.RadioModeVar(rmp))),
                 keyTaken: (rmp, key) => RmpKeyTaken(simConnect, rmp, key));
             window.SquawkSet += NoteWindowSquawk;   // the window says its own squawk
+            window.VhfTuned += NoteOwnTune;   // and reads back the line it tuned
             // A tune from a panel or the Surroundings window empties that RMP's entry: the window forgets what it typed there.
             Action<int> cleared = window.EntryClearedOn;
             RmpTuned += cleared;
