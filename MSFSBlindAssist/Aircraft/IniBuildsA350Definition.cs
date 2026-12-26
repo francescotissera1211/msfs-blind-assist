@@ -321,12 +321,20 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
     /// 11: the radios are shared, so a tune of VHF 1 from RMP 2 could replace the standby this one is about to swap in).</summary>
     private int _surroundingsTuneRun;
 
+    /// <summary>Why the Surroundings window's last tune ended before the radio had it: the aircraft did not take one of its keys [A350-68],
+    /// where "did not report back" would sound as if it had.</summary>
+    public override string? OwnComTuningFailure => _comTuningFailure;
+
+    private string? _comTuningFailure;
+
     private async Task<double?> SurroundingsTuneAsync(SimConnectManager sim, int frequencyHz, bool active, int run)
     {
+        _comTuningFailure = null;
         try
         {
             return await PressRmpKeysAsync(sim, 1, 1, A350Rmp.ComTuningKeys(frequencyHz, active), active,
-                read => Services.Com1Tuning.Holds(read, frequencyHz), () => run != _tuneRun || _disposed);
+                read => Services.Com1Tuning.Holds(read, frequencyHz), () => run != _tuneRun || _disposed,
+                notTaken: () => { if (run == _tuneRun) _comTuningFailure = A350RmpTuning.KeysNotTaken(1, frequencyHz); });
         }
         finally
         {
@@ -348,13 +356,15 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             NoteOwnTune(line);   // at each ask: the keys, each waiting for the last, outlast one echo window
             return RmpKeyTaken(sim, r, k);
         };
+        bool answered = false;
         foreach (string key in keys)
         {
             if (stopped())
                 return null;
             NoteOwnTune(line);
             Send(sim, A350Rmp.Press(rmp, key));
-            bool? taken = await A350Rmp.TakenAsync(ask, rmp, key, Delay);
+            bool? taken = await A350Rmp.TakenAsync(ask, rmp, key, Delay, answered);
+            answered |= taken != null;
             if (taken == false)
             {
                 notTaken?.Invoke();   // the rest would load an entry short of a digit
