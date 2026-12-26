@@ -134,6 +134,24 @@ public sealed class A350RmpWindow : Form
     /// <summary>A squawk the window set (BCO16), as it sends it: the window says it.</summary>
     public event Action<int>? SquawkSet;
 
+    /// <summary>A VHF line (1 to 3) the window loads or swaps, as its keys start and again as they are through: the window reads the line
+    /// back itself, so the frequency call-outs leave it (<see cref="TellTuned"/>).</summary>
+    public event Action<int>? VhfTuned;
+
+    /// <summary>Tells of a VHF line this window tunes; nothing on a page whose line is no VHF.</summary>
+    private void TellTuned(int line)
+    {
+        if (_lines.ElementAtOrDefault(line - 1)?.StartsWith("VHF", StringComparison.Ordinal) == true) VhfTuned?.Invoke(line);
+    }
+
+    /// <summary>Presses the keys that load or swap line <paramref name="line"/> and reads it back, telling of it at both ends: the keys, each
+    /// waiting for the last, may outlast one echo window.</summary>
+    private void PressTuning(int line, IEnumerable<string> keys, Func<Task> readBack)
+    {
+        TellTuned(line);
+        Press(keys, () => { TellTuned(line); return readBack(); });
+    }
+
     /// <param name="isDark">Whether RMP n's screen is dark (1 to 3).</param>
     /// <param name="crash">The aircraft's crash window's sentence while it shows (<see cref="A350DisplayFeed.Crash"/>): ahead of the rest.</param>
     /// <param name="refused">The display reader's refusal while it refuses the installed A350 (<see cref="A350DisplayFeed.Refused"/>):
@@ -848,7 +866,7 @@ public sealed class A350RmpWindow : Form
             {
                 int rmp = Rmp;
                 _keyWait++;   // its own read-back supersedes a wait still running
-                Press(Abandoned().Append(A350Rmp.ActivationKey(line)), () => ReadBackAsync(rmp, line, key: A350Rmp.ActivationKey(line)));
+                PressTuning(line, Abandoned().Append(A350Rmp.ActivationKey(line)), () => ReadBackAsync(rmp, line, key: A350Rmp.ActivationKey(line)));
             }
             return true;
         }
@@ -880,7 +898,7 @@ public sealed class A350RmpWindow : Form
                     string typed = _entry.Typed;
                     string? before = _lines.ElementAtOrDefault(line - 1);
                     _keyWait++;   // its own read-back supersedes a wait still running
-                    Press(_entry.Load(line), () => ReadBackAsync(rmp, line, after => A350RmpEntry.LoadReadBack(typed, before, after)));
+                    PressTuning(line, _entry.Load(line), () => ReadBackAsync(rmp, line, after => A350RmpEntry.LoadReadBack(typed, before, after)));
                     return true;
                 }
                 case Keys.Back:

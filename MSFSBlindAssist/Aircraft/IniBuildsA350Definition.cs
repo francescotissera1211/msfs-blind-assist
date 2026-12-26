@@ -401,9 +401,9 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             ? A350.Display.A350RmpPage.Read(capture) : null;
     }
 
-    /// <summary>The tune's own confirmation says whether it took: the stock mirror following it is its echo, as a window's set is. VHF 3
-    /// has no mirror.</summary>
-    private void NoteOwnTune(int line = 1)
+    /// <summary>The tune's own confirmation (a tuning panel's sentence, the RMP window's read-back of the line) says whether it took: the
+    /// stock mirror following it is its echo, as a window's set is. VHF 3 has no mirror.</summary>
+    internal void NoteOwnTune(int line = 1)
     {
         if (line > 2)
             return;
