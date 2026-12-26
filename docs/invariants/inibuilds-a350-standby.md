@@ -48,12 +48,14 @@ that switched off. No variable says it, so `StandbyUnit` tells them apart by wha
 
 - MODE switches only unit 2 off, so one dark gauge beside a lit one, with `INI_BRIGHTNESS_ISIS_SND` at 0, is unit 2, whatever was believed.
   A unit without power draws dark too, but its light is not 0.
+- Turned down to 0 by its own minus key unit 2 goes on drawing (22 presses, live 2026-12-26), so while its light came down that way
+  (`NoteSecondLight`: to 0 from below `DimmedFrom`, where MODE takes it off at once) a dark gauge changes no belief: it is unit 1 failing.
 - Until that is seen the unit on the flight display, the other on the navigation display, is taken for unit 1, once, as they start. BA
   started while MODE has them swapped is wrong until MODE next switches unit 2 off.
 - Built without unit 2 (`NotFittedSentence`), the gauge that lights is unit 1.
 - A flight load forgets it (`OnSimContextReset`).
 
-Tests: `A350StandbyMenuTests` (`The_unit_mode_switches_off_is_the_second` and the three after it).
+Tests: `A350StandbyMenuTests` (`The_unit_mode_switches_off_is_the_second` and the four after it).
 
 ## A350-63
 

@@ -27,7 +27,8 @@ public partial class IniBuildsA350Definition
 
     /// <summary>A unit's own gauge, or null while the two are not told apart. MODE switches only unit 2 off, so one dark gauge beside a lit
     /// one, with unit 2's light at 0, is unit 2, whatever was believed. Until that is seen, the unit first seen on the flight display while
-    /// the other is on the navigation display is taken for unit 1, as they start. Built without unit 2, the gauge that lights is unit 1.</summary>
+    /// the other is on the navigation display is taken for unit 1, as they start. Built without unit 2, the gauge that lights is unit 1.
+    /// <para>Turned down to 0 by its minus key unit 2 still draws, so its light tells nothing while it is so (<see cref="NoteSecondLight"/>).</para></summary>
     private A350DisplayPanel? StandbyUnit(int unit)
     {
         A350DrawCapture? first = Pfd?.Latest("ISIS", 0), second = Pfd?.Latest("ISIS", 1);
@@ -37,12 +38,28 @@ public partial class IniBuildsA350Definition
             bool firstDark = first == null || DrewDark(StandbyUnits[0], first), secondDark = second == null || DrewDark(StandbyUnits[1], second);
             if (firstDark != secondDark)
             {
-                if (alone || LightOf(2) is < 0.001) _isisIndex = firstDark ? 1 : 0;
+                if (alone || LightOf(2) is < 0.001 && !(_secondDimmed && _isisIndex >= 0)) _isisIndex = firstDark ? 1 : 0;
             }
             else if (!firstDark && _isisIndex < 0 && PictureOf(StandbyUnits[0]) is { } one && PictureOf(StandbyUnits[1]) is { } two && one != two)
                 _isisIndex = one == A350StandbyPicture.Flight ? 0 : 1;
         }
         return _isisIndex is var isis && isis < 0 ? null : StandbyUnits[unit == 1 ? isis : 1 - isis];
+    }
+
+    /// <summary>A light that comes to 0 from below this came down by the minus key (0.05 a press; a held key's steps can fall between two
+    /// deliveries), from above it by MODE, which takes it off at once.</summary>
+    private const double DimmedFrom = 0.3;
+
+    private static readonly string SecondLightKey = A350PanelLamps.InputKey(StandbyLights[1]);
+    private double? _secondLight;           // unit 2's light as last delivered
+    private volatile bool _secondDimmed;    // it is at 0 by its minus key: the unit still draws
+
+    /// <summary>Unit 2's light as the stream delivers it: how it came to 0 tells whether MODE switched the unit off.</summary>
+    private void NoteSecondLight(double value)
+    {
+        if (value >= 0.001) _secondDimmed = false;
+        else if (_secondLight is >= 0.001 and < DimmedFrom) _secondDimmed = true;
+        _secondLight = value;
     }
 
     private double? LightOf(int unit) => _sim is { } sim ? Cached(sim, KeyForInput(StandbyLights[unit - 1])) : null;

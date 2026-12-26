@@ -1115,6 +1115,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         // A seed still pending counts this delivery as evidence for or against the cache having settled (all the A350's own).
         if (_seedGate.Armed && _seedKeys.Contains(varName))
             _seedGate.NoteValue(varName, value, ownedByAircraft: true);
+        if (varName == SecondLightKey) NoteSecondLight(value);
         if (HandleTakeoffCallouts(varName, value, announcer))
             return true;
         if (HandleLeverDelivery(varName, value, announcer))

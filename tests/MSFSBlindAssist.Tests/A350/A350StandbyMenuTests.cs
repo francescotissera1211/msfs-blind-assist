@@ -323,6 +323,32 @@ public class A350StandbyMenuTests
         Assert.False(def.SndFeed().Dark!(0));
     }
 
+    // Turned down to 0 by its own minus key the second unit still draws (live 2026-12-26): the first failing then is not taken for it.
+    // Once MODE has put its light on and off again, the dark one is the second as ever.
+    [Fact]
+    public async Task A_first_unit_that_fails_beside_a_dimmed_second_stays_the_first()
+    {
+        Units("isis_alt_bug_300", "snd_ground");
+        var def = await Fitted();
+        Assert.False(def.StandbyFeed(1).Dark!(0));
+        void Light(double value)
+        {
+            _light["INI_BRIGHTNESS_ISIS_SND"] = value;
+            Assert.True(def.ProcessSimVarUpdate(def.KeyForInput("INI_BRIGHTNESS_ISIS_SND"), value, _speech));
+        }
+        foreach (double value in new[] { 1, 0.6, 0.15, 0 }) Light(value);
+        _drawn[("ISIS", 1)] = Fixture("isis1_after_mode_key");
+        for (int i = 0; i < 4; i++) await def.Delay(500);
+        Assert.True(def.StandbyFeed(1).Dark!(0));
+        Assert.False(def.SndFeed().Dark!(0));
+
+        Light(1);
+        Light(0);
+        for (int i = 0; i < 4; i++) await def.Delay(500);
+        Assert.False(def.StandbyFeed(1).Dark!(0));
+        Assert.True(def.SndFeed().Dark!(0));
+    }
+
     // The other unit's change is a sighted pilot's to see as well: from the first state to the second the pressed unit itself changes nothing.
     [Theory]
     [InlineData("A350_ISIS_MODE_1")]
