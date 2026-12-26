@@ -1117,7 +1117,8 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             NotePickReached(varName, value);
             // A stepped ND knob's delivery while a run (or its echo) goes is the pick's own way there: never spoken.
             return row.Control?.Kind == A350Kinds.Spring || _setTwins.ContainsKey(varName) || IsTwinPick(varName, value)
-                || IsSteppedQuiet(varName) || IsUnitPickEcho(varName) || IsUnitSaidByItsAltimeter(varName);
+                || IsSteppedQuiet(varName) || IsUnitPickEcho(varName) || IsUnitSaidByItsAltimeter(varName)
+                || varName == SdPageKey && A350Levers.SdPageWord(value) == null;   // no page yet: 0 while a flight is left or loaded
         }
         if (_lampBoard.Handles(varName))
             HandleLampDelivery(varName, value, announcer);
