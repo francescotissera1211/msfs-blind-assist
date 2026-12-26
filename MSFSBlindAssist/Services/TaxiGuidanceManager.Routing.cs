@@ -3309,18 +3309,40 @@ public partial class TaxiGuidanceManager
             ? new List<(double Lat, double Lon)>(carriedStub) : null;
         route.RunwayEntryStubAlsoOn = carriedEntryStub != null
             ? new List<string>(carriedEntryStub.RunwayEntryStubAlsoOn) : new List<string>();
-        if (truncateAt >= 0 && truncateAt < route.Segments.Count - 1)
+        bool cutsTail = truncateAt >= 0 && truncateAt < route.Segments.Count - 1;
+        if (cutsTail || (truncateAt >= 0 && route.RunwayEntryStub == null))
         {
             // Keep what is cut: the entry stub the lineup tone follows onto the runway.
             var stub = new List<(double Lat, double Lon)>();
+            double tailMeters = 0;
             for (int i = truncateAt; i < route.Segments.Count; i++)
+            {
                 if (route.Segments[i].ToNode is { } sn) stub.Add((sn.Latitude, sn.Longitude));
+                if (i > truncateAt) tailMeters += route.Segments[i].DistanceMeters;
+            }
             // Kept only when it really arrives on the destination runway's pavement: a route that
             // "reaches" the runway at a node far to its side (KVPS 12: 900 m off) has a tail that
             // leads AWAY from the runway, and following it would take the pilot away too.
             var alsoOn = RunwaysOnEntryStub(stub.Count >= 2 ? stub : null, destDesignator, out bool reachesRunway);
+            // A tail that stops short of the runway (OTHH 34R via A: the destination node lies 7 m
+            // beside the pavement), or none at all because the destination node IS the hold, is
+            // continued along the entry's own taxiway to the pavement.
+            if (!reachesRunway && destDesignator != null && _graph != null
+                && Navigation.EntryStubOnward.Find(_graph, route, destDesignator, tailMeters) is { } onward)
+            {
+                foreach (var n in onward) stub.Add((n.Latitude, n.Longitude));
+                alsoOn = RunwaysOnEntryStub(stub, destDesignator, out reachesRunway);
+                double stubMeters = 0;
+                for (int i = 1; i < stub.Count; i++)
+                    stubMeters += TaxiGraph.FastDistanceMeters(stub[i - 1].Lat, stub[i - 1].Lon, stub[i].Lat, stub[i].Lon);
+                _guidanceLog.Info($"Entry stub continued along the taxiway: hold node {route.Segments[truncateAt].ToNode?.NodeId}, " +
+                    $"cut tail {tailMeters:F0} m, on to node {onward[^1].NodeId}, {stubMeters:F0} m in all, reaches {destinationName}: {reachesRunway}");
+            }
             route.RunwayEntryStub = reachesRunway ? stub : null;
             route.RunwayEntryStubAlsoOn = reachesRunway ? alsoOn : new List<string>();
+        }
+        if (cutsTail)
+        {
             route.Segments.RemoveRange(truncateAt + 1, route.Segments.Count - truncateAt - 1);
             double total = 0;
             foreach (var s in route.Segments) total += s.DistanceMeters;

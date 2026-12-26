@@ -3062,6 +3062,8 @@ List<Finding> FlyTaxi(World w, TaxiPlan? plan, bool withClearance, bool trace)
             {
                 if (a.Contains("Hold short", StringComparison.OrdinalIgnoreCase) || a.Contains("Hold position", StringComparison.OrdinalIgnoreCase)) lastHoldSpeech = a;
                 if (trace) Console.WriteLine($"  {t,6:F1}s SPEAK {a}");
+                if (a.StartsWith("Entering Runway", StringComparison.Ordinal) && Environment.GetEnvironmentVariable("VP_STUBSTATS") == "1")
+                    Console.WriteLine($"ENTER hdg {hdg:F0} |{a}| {w.Icao} {plan.Describe}");
                 if (a.Contains("Route changed", StringComparison.OrdinalIgnoreCase) || a.Contains("Off route.", StringComparison.Ordinal)) recalcs++;
 #if !OLDAPP
                 if (a.Contains("Route changed", StringComparison.OrdinalIgnoreCase)) routeChangedSaid = true;
