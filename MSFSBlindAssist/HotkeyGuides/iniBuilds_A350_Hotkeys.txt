@@ -38,7 +38,8 @@ state beside its name wherever the cockpit shows one: its light On or Off, its l
 Knots"); an FCU knob's push and pull show no mode, the mode call-out says it ("Speed Mode:
 Managed"). Each EFIS panel's baro unit is a two-position selector, a combo showing "in Hg"
 or "hPa", the unit that side shows. A display power key (Display Power panel) shows its
-screen's state: On, Off, Starting (its safety test, up to 30 seconds) or Failed. On the A350 a baro
+screen's state: On, Off, Starting (its safety test, up to 30 seconds) or Failed. Each display's
+brightness and contrast keys (Display Brightness panel) show the level, 5 percent a press. On the A350 a baro
 knob's push selects STD and its pull QNH (the A320's are the other way round). The runway
 condition (Autobrake panel) is one choice from 6 dry to 1 ice: the knob opens its menu on
 the SD, steps to it and closes it. The HUD is an option on the tablet's Settings page,
