@@ -27,6 +27,7 @@ internal sealed class ListTypeAhead : IMessageFilter
     /// <summary>A pause this long starts a new word, as in Windows' lists.</summary>
     internal const int PauseMs = 1000;
 
+    private const int WmKeyDown = 0x0100, WmSysKeyDown = 0x0104, WmLButtonDown = 0x0201;
     private const int WmChar = 0x0102, WmReflectCommand = 0x2111, CbSetCurSel = 0x014E;
     private const int CbnSelChange = 1, CbnSelEndOk = 9;
 
@@ -81,6 +82,11 @@ internal sealed class ListTypeAhead : IMessageFilter
 
     public bool PreFilterMessage(ref Message m)
     {
+        // Out of the box, or pressed: the next letter starts a new entry, also in the box last typed in. (Tab, Enter and Escape
+        // reach a form as keys going down, never as characters.)
+        if (m.Msg is WmSysKeyDown or WmLButtonDown
+            || m.Msg == WmKeyDown && (m.HWnd != _control || (Keys)(int)m.WParam is Keys.Tab or Keys.Enter or Keys.Escape))
+            _typed = "";
         if (m.Msg != WmChar || Control.FromHandle(m.HWnd) is not ListControl control || !TakesWords(control)) return false;
         char typed = (char)m.WParam;
         long now = _clock();

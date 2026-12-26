@@ -36,6 +36,13 @@ public class ListTypeAheadTests
             var m = Message.Create(control.Handle, 0x0102, c, 0);
             return _filter.PreFilterMessage(ref m);
         }).ToArray();
+
+        /// <summary>A message that is no letter (a key going down, a click): Tab, Enter and Escape reach a form as these alone.</summary>
+        public bool Send(Control control, int message, Keys key = Keys.None)
+        {
+            var m = Message.Create(control.Handle, message, (nint)(int)key, 0);
+            return _filter.PreFilterMessage(ref m);
+        }
     }
 
     private static void OnForm(Control control, Action<Typist> test)
@@ -131,9 +138,41 @@ public class ListTypeAheadTests
             typist.Wait(ListTypeAhead.PauseMs * 5);                 // however long the pilot listened
             Assert.Equal(new[] { false }, typist.Type(box, "S"));   // Windows goes on to the next
             Assert.Equal(new[] { false }, typist.Type(box, "s"));
-            typist.Type(box, "\t");                                 // the box left and entered again: a new entry
+        });
+    }
+
+    [Theory]
+    [InlineData(0x0100, Keys.Tab, false)]
+    [InlineData(0x0100, Keys.Enter, false)]
+    [InlineData(0x0100, Keys.Escape, false)]
+    [InlineData(0x0100, Keys.Space, true)]    // a key in another control: the Add Step button gives the box the focus again
+    [InlineData(0x0104, Keys.D, false)]       // Alt+letter
+    [InlineData(0x0201, Keys.None, false)]    // a click
+    public void Leaving_the_box_starts_a_new_entry(int message, Keys key, bool elsewhere)
+    {
+        var box = With(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, Taxiways);
+        OnForm(box, typist =>
+        {
+            typist.Type(box, "S");
+            box.SelectedIndex = 1;
+            using var button = new Button();
+            Assert.False(typist.Send(elsewhere ? button : box, message, key));
             Assert.Equal(new[] { true }, typist.Type(box, "S"));
             Assert.Equal(3, box.SelectedIndex);
+        });
+    }
+
+    [Theory]
+    [InlineData(Keys.S)]
+    [InlineData(Keys.Down)]
+    public void A_key_in_the_box_itself_does_not(Keys key)
+    {
+        var box = With(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, Taxiways);
+        OnForm(box, typist =>
+        {
+            typist.Type(box, "S");
+            Assert.False(typist.Send(box, 0x0100, key));
+            Assert.Equal(new[] { false }, typist.Type(box, "S"));
         });
     }
 
