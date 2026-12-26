@@ -619,6 +619,17 @@ public static class RolloutExitGate
     }
 
     /// <summary>
+    /// May the undershoot scan offer this exit instead of the one the pilot planned? Not when the two are known to leave
+    /// the runway on OPPOSITE sides: the pilot chose the side their stand is on, and the other one costs a crossing of
+    /// the runway just landed on (OMDB 30L, 2026-12-26: K8 on the left planned, M11 on the right offered 128 ft before
+    /// it). A side the graph could not determine refuses nothing.
+    /// </summary>
+    public static bool IsOnThePlannedSide(LandingExit candidate, LandingExit planned)
+        => string.IsNullOrEmpty(candidate.ExitSide)
+           || string.IsNullOrEmpty(planned.ExitSide)
+           || string.Equals(candidate.ExitSide, planned.ExitSide, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Is the route the handoff just built one the aircraft can actually follow from where
     /// it is standing?
     ///

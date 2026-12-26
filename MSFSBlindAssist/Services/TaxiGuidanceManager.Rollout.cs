@@ -1694,6 +1694,10 @@ public partial class TaxiGuidanceManager
                     if (e.ExitAngleDegrees > 0.0 && e.ExitAngleDegrees > 90.0)
                         continue;
 
+                    // Skip an exit on the other side of the runway from the planned one.
+                    if (!Navigation.RolloutExitGate.IsOnThePlannedSide(e, _rolloutExit))
+                        continue;
+
                     // Skip an exit this rollout already failed to route to: offered again it fails again,
                     // every cooldown, while the pilot keeps the planned exit.
                     if (_rolloutUnroutableExitNodes.Contains(e.NodeId))

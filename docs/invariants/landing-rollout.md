@@ -61,6 +61,10 @@ Corrected 2026-10-08: the one-line form said such an exit is "skipped for the ro
 
 - The undershoot retarget scan needs a speed-proportional minimum lead distance, not "nearest within 1000ft" — the naive version retargeted to an exit impossible to make at the aircraft's speed. → [taxi-guidance.md](../taxi-guidance.md)
 
+## ROL-44
+
+- The undershoot scan never offers an exit known to leave the runway on the other side from the planned one (`RolloutExitGate.IsOnThePlannedSide`). The pilot chose the side their stand is on; the other side saves a few seconds of roll and costs a crossing of the runway just landed on. Seen at OMDB 30L on 2026-12-26 (`landing_exit.log` 15:42:13): K8, a high-speed exit on the left at 2,451 m, was planned, and at 40 kt, 995 ft before it, the scan took M11, on the RIGHT at 2,412 m, 39 m earlier. The aircraft then waited 7 minutes at the runway for three arrivals before it could cross back. An exit whose side the graph could not determine (`LandingExit.ExitSide` blank, on either of the two) is still offered, as in `MatchEarlyVacateExit`: refusing it would strand the airports with thin navdata. Only the EARLIER retarget is bound: after a missed exit any exit still ahead is better than none, so `NextDownfieldExit` takes either side. → [taxi-guidance.md](../taxi-guidance.md)
+
 ## ROL-18
 
 - The rollout announce latches (e.g. `_rolloutApproach900Announced`) must be reset at all four reset sites (`BeginLandingRollout`, `BeginLandingRolloutNoGraph`, `EnterRunwayEndCountdown`, `StopGuidance`). → [taxi-guidance.md](../taxi-guidance.md)
