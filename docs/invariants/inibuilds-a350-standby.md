@@ -5,10 +5,14 @@ The rules in `.claude/rules/inibuilds-a350-standby.md`, with what was measured. 
 ## A350-62
 
 The two standby units (the ISIS, unit 1, and the SND, unit 2) each draw one of two pictures, the flight display or the
-navigation display, and their MODE key swaps them. Measured live on 2026-12-24 at a gate; the recordings are the fixtures
-`v2_isis_*` and `v2_snd_*`. The gauge ("ISIS", 1) is what unit 1 draws; the gauges "SFD" and "SND" are taken as the two pictures
-themselves (pressing the SND's MODE changed nothing in "SND", 2026-11-03), so unit 2 is read as the picture unit 1 does not show
-(`StandbyGauge`). That was not yet recorded with the pictures swapped.
+navigation display. Measured live on 2026-12-24 and 2026-12-26 at a gate; the recordings are the fixtures `v2_isis_*` and `v2_snd_*`.
+The gauges "SFD" and "SND" are the two pictures themselves, whichever unit shows them. The two "ISIS" gauges are the two units ([A350-69]).
+
+- **MODE** is one cycle of three states, stepped by either unit's key (11 presses): unit 1 the flight display and unit 2 dark; each its own
+  picture; the two pictures swapped. From the first to the second state unit 1 itself changes nothing, so after MODE the other unit's
+  change is said too ("SND shows the standby navigation display", "SND is dark").
+- **Minus and plus** turn their own unit's light, 5 percent a press however long it is held (`StandbyLights`): the level is said. The draw
+  does not change with it, not even at 0 percent.
 
 - **The menu** is drawn at y 265, at x 23 on the flight display and x 63 on the navigation display. While it is up on the flight
   display, the heading scale, the position and their sources are not drawn. A line's name and value are two texts on one place, the value padded
@@ -33,9 +37,23 @@ themselves (pressing the SND's MODE changed nothing in "SND", 2026-11-03), so un
   says each change; unchanged, the menu line that stays, else "pressed".
 - **The altitude bug** is a short cyan stroke on the tape at x 238 to 254, read against the tape's labels (70 px each 500 ft). The speed bugs
   (100 and 103 knots) were not on the part of the tape drawn at a standstill, so their shape is not known and not read.
-- **Minus and plus** changed nothing recorded, in the menu or out of it; the cockpit's titles for them are "-" and "+". What they do is not known.
 
 Tests: `A350StandbyMenuTests`.
+
+## A350-69
+
+Which of the two "ISIS" gauges is which unit changes from one load to the next: index 1 was unit 1 on 2026-12-24, index 0 on 2026-12-26,
+proven by the units' own MENU keys. While the reader took index 1 for unit 1, the ISIS window read the second unit, and "dark" while MODE had
+that switched off. No variable says it, so `StandbyUnit` tells them apart by what they draw:
+
+- MODE switches only unit 2 off, so one dark gauge beside a lit one, with `INI_BRIGHTNESS_ISIS_SND` at 0, is unit 2, whatever was believed.
+  A unit without power draws dark too, but its light is not 0.
+- Until that is seen the unit on the flight display, the other on the navigation display, is taken for unit 1, once, as they start. BA
+  started while MODE has them swapped is wrong until MODE next switches unit 2 off.
+- Built without unit 2 (`NotFittedSentence`), the gauge that lights is unit 1.
+- A flight load forgets it (`OnSimContextReset`).
+
+Tests: `A350StandbyMenuTests` (`The_unit_mode_switches_off_is_the_second` and the three after it).
 
 ## A350-63
 

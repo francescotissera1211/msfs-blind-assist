@@ -51,7 +51,7 @@ public sealed class A350PfdMonitor : IDisposable
     public static readonly IReadOnlyList<(string Gauge, int Index)> Quiet = new[]
     {
         ("FCU", 0), ("RMP", 1), ("RMP", 2), ("SND", 0), ("BAT", 0), ("HUD", 0), ("HUD", 1),
-        ("ISIS", 1),   // the captain's standby unit, whichever picture it draws (its index is the unit's number)
+        ("ISIS", 0), ("ISIS", 1),   // the two standby units, in either order (IniBuildsA350Definition.StandbyUnit)
     };
 
     public static readonly TimeSpan WantedFor = TimeSpan.FromSeconds(10), QuietEvery = TimeSpan.FromSeconds(15);

@@ -838,6 +838,13 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             _lampInputKeys.Add(A350PanelLamps.InputKey(name));
         }
 
+        // The two standby units' light, which tells the unit MODE switched off and which minus and plus turn, consumed silently.
+        foreach (var name in StandbyLights.Where(v => !_keyByName.ContainsKey(v)))
+        {
+            Register(A350PanelLamps.InputKey(name), name, name, null);
+            _lampInputKeys.Add(A350PanelLamps.InputKey(name));
+        }
+
         // What the First Officer reads where nothing above streams it (A350StateEvaluator), consumed silently.
         foreach (var (name, unit) in MSFSBlindAssist.FirstOfficer.A350.A350StateEvaluator.Inputs.Where(i => !_keyByName.ContainsKey(i.Name)))
         {

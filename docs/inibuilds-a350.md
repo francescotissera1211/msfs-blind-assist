@@ -64,7 +64,7 @@ Six `DU_A350` display units draw the flight, engine and FMS displays:
   lower unit off: the MFDs are on no unit. OIS ON CENTER (captain): the captain's outer unit shows 10 / 7. DISPLAY CYCLE
   (first officer, its AVAIL light lit): the first officer's outer unit shows 8 / 11. VIEW OFFSIDE changes no unit.
 - **The other gauges** draw on their own: the FCU, the three RMPs, the BAT display, the two standby pictures (`SFD`, `SND`), the
-  captain's standby unit as `ISIS` 1 (its index is the unit's number, whichever picture it draws), the two HUDs, and on 2.0.0 the refuel panel's `REFUEL_PANEL` (450 by 180).
+  two standby units as `ISIS` 0 and 1 (in either order, one load to the next: [A350-62]), the two HUDs, and on 2.0.0 the refuel panel's `REFUEL_PANEL` (450 by 180).
 
 ## The display service, by screen
 

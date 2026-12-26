@@ -9,18 +9,51 @@ namespace MSFSBlindAssist.Aircraft;
 /// key gives it, for their windows and for the read-back of their keys ([A350-62]).</summary>
 public partial class IniBuildsA350Definition
 {
-    /// <summary>The captain's unit's own gauge: its index is the unit's number.</summary>
-    private static readonly A350DisplayPanel IsisUnit = A350DisplayPanel.OfGauge("ISIS", "A350_DISP_ISIS", "ISIS", 1, A350StandbyDisplays.Read);
+    /// <summary>The two units' own gauges. Their index says nothing of the unit: the aircraft lists them in either order (2026-12-26).</summary>
+    private static readonly A350DisplayPanel[] StandbyUnits =
+        Enumerable.Range(0, 2).Select(i => A350DisplayPanel.OfGauge("ISIS", "A350_DISP_ISIS", "ISIS", i, A350StandbyDisplays.Read)).ToArray();
 
-    /// <summary>The gauge that shows what a unit draws now. Unit 1 has a gauge of its own, and before its first draw the flight picture's
-    /// is read. Unit 2 draws the other of the two pictures, whose gauges ("SFD", "SND") keep theirs wherever MODE puts them.</summary>
+    /// <summary>The units' light, unit 1's and unit 2's: their minus and plus keys turn it, and MODE switches unit 2 off with its own at 0.</summary>
+    internal static readonly string[] StandbyLights = { "INI_BRIGHTNESS_ISIS_SFD", "INI_BRIGHTNESS_ISIS_SND" };
+
+    private volatile int _isisIndex = -1;   // which of StandbyUnits is unit 1; -1 while not told apart
+
+    /// <summary>The flight display's gauge or the navigation display's: each keeps its picture, whichever unit shows it.</summary>
+    private A350DisplayPanel PictureGauge(A350StandbyPicture picture) =>
+        DisplayPanels.First(d => d.Key == (picture == A350StandbyPicture.Flight ? SfdDisplay : SndDisplayKey));
+
+    private A350StandbyPicture? PictureOf(A350DisplayPanel unit) =>
+        Pfd?.Latest(unit.Gauge!, unit.Index) is { } drawn && !DrewDark(unit, drawn) ? A350StandbyDisplays.Picture(drawn) : null;
+
+    /// <summary>A unit's own gauge, or null while the two are not told apart. MODE switches only unit 2 off, so one dark gauge beside a lit
+    /// one, with unit 2's light at 0, is unit 2, whatever was believed. Until that is seen, the unit first seen on the flight display while
+    /// the other is on the navigation display is taken for unit 1, as they start. Built without unit 2, the gauge that lights is unit 1.</summary>
+    private A350DisplayPanel? StandbyUnit(int unit)
+    {
+        A350DrawCapture? first = Pfd?.Latest("ISIS", 0), second = Pfd?.Latest("ISIS", 1);
+        bool alone = NotFittedSentence(PictureGauge(A350StandbyPicture.Navigation)) != null;
+        if (alone || first != null && second != null)
+        {
+            bool firstDark = first == null || DrewDark(StandbyUnits[0], first), secondDark = second == null || DrewDark(StandbyUnits[1], second);
+            if (firstDark != secondDark)
+            {
+                if (alone || LightOf(2) is < 0.001) _isisIndex = firstDark ? 1 : 0;
+            }
+            else if (!firstDark && _isisIndex < 0 && PictureOf(StandbyUnits[0]) is { } one && PictureOf(StandbyUnits[1]) is { } two && one != two)
+                _isisIndex = one == A350StandbyPicture.Flight ? 0 : 1;
+        }
+        return _isisIndex is var isis && isis < 0 ? null : StandbyUnits[unit == 1 ? isis : 1 - isis];
+    }
+
+    private double? LightOf(int unit) => _sim is { } sim ? Cached(sim, KeyForInput(StandbyLights[unit - 1])) : null;
+
+    /// <summary>The gauge that shows what a unit draws now: its own, or before that has a draw the gauge of the picture it should show, the
+    /// one the other unit does not.</summary>
     private A350DisplayPanel StandbyGauge(int unit)
     {
-        var own = Pfd?.Latest(IsisUnit.Gauge!, IsisUnit.Index);
-        if (unit == 1 && own != null) return IsisUnit;
-        bool swapped = own != null && !DrewDark(IsisUnit, own) && A350StandbyDisplays.Picture(own) == A350StandbyPicture.Navigation;
-        string key = unit == 1 || swapped ? SfdDisplay : SndDisplayKey;
-        return DisplayPanels.First(d => d.Key == key);
+        if (StandbyUnit(unit) is { } own && Pfd?.Latest(own.Gauge!, own.Index) != null) return own;
+        bool swapped = StandbyUnit(3 - unit) is { } other && PictureOf(other) == HomePicture(unit);
+        return PictureGauge(swapped ? HomePicture(3 - unit) : HomePicture(unit));
     }
 
     /// <summary>A unit's window feed: what the unit draws, and a first line while MODE has given it the other unit's picture.</summary>
@@ -30,13 +63,14 @@ public partial class IniBuildsA350Definition
         {
             var gauge = StandbyGauge(unit);
             var fresh = await FreshPanelCaptureAsync(gauge);
-            // The unit's own gauge failing leaves the picture's, which draws the same while MODE has swapped nothing.
-            return fresh is { Ok: false } && gauge == IsisUnit ? await FreshPanelCaptureAsync(DisplayPanels.First(d => d.Key == SfdDisplay)) : fresh;
+            // The unit's own gauge failing leaves the picture's, which draws the same.
+            return fresh is { Ok: false } && StandbyUnits.Contains(gauge)
+                ? await FreshPanelCaptureAsync(PictureGauge(PictureOf(gauge) ?? HomePicture(unit))) : fresh;
         },
         _ => IsDark(StandbyGauge(unit)),
         (capture, _) => A350StandbyDisplays.Read(capture))
     {
-        Said = _ => PanelCapture(StandbyGauge(unit)) is { } drawn && !DrewDark(IsisUnit, drawn)
+        Said = _ => StandbyGauge(unit) is var gauge && PanelCapture(gauge) is { } drawn && !DrewDark(gauge, drawn)
             && A350StandbyDisplays.Picture(drawn) is var picture && picture != HomePicture(unit) ? Shows(picture) : null,
         Crash = CrashSentence,
         Refused = DisplaysRefused,
@@ -59,10 +93,9 @@ public partial class IniBuildsA350Definition
     private string? IsisKnobTaken()
     {
         if (Pfd is not { } pfd) return null;
-        if (pfd.Latest(IsisUnit.Gauge!, IsisUnit.Index) is { } own && !DrewDark(IsisUnit, own)
-            && A350StandbyDisplays.Picture(own) == A350StandbyPicture.Navigation) return A350BaroEntry.IsisShowsNavigation;
+        if (StandbyUnit(1) is { } own && PictureOf(own) == A350StandbyPicture.Navigation) return A350BaroEntry.IsisShowsNavigation;
         // The flight picture's gauge, drawn every other tick, tells the menu sooner than the unit's own, drawn now and then.
-        return PanelCapture(DisplayPanels.First(d => d.Key == SfdDisplay)) is { } sfd && A350StandbyDisplays.Menu(sfd) != null
+        return PanelCapture(PictureGauge(A350StandbyPicture.Flight)) is { } sfd && A350StandbyDisplays.Menu(sfd) != null
             ? A350BaroEntry.IsisMenuOpen : null;
     }
 
@@ -87,43 +120,63 @@ public partial class IniBuildsA350Definition
 
     /// <summary>A key of a standby unit sent: its result is said once the unit's screen shows it, the menu line first. True when that
     /// is the press's confirmation; false when "&lt;name&gt; pressed" is still owed now: nothing is drawn to read back, or no menu
-    /// is up and the key (LS/DIR TO, minus, plus) opens none.</summary>
+    /// is up and the key (LS/DIR TO) opens none.</summary>
     private bool ReadStandbyKeyBack(int unit, A350PlacedRow row, ScreenReaderAnnouncer announcer)
     {
+        bool Is(string key) => row.Key.StartsWith("A350_ISIS_" + key, StringComparison.Ordinal);
         if (StandbyNow(unit) is not { } before) return false;
-        bool shows = row.Key.StartsWith("A350_ISIS_MENU", StringComparison.Ordinal) || row.Key.StartsWith("A350_ISIS_MODE", StringComparison.Ordinal)
-            || row.Key.StartsWith("A350_ISIS_KNOB", StringComparison.Ordinal) && before.Baro != null;
+        double? light = Is("MINUS") || Is("PLUS") ? LightOf(unit) : null;
+        bool shows = Is("MENU") || Is("MODE") || Is("KNOB") && before.Baro != null || light != null;
         bool owed = before.Menu != null || shows || _standbyPress.TryGetValue(unit, out var last) && last.Owed;
         int press = ++_standbySeq;
         _standbyPress[unit] = (press, owed);
-        _ = StandbyKeyAsync(unit, SaidName(row.Key, row.Name), before, press, owed, announcer);
+        _ = StandbyKeyAsync(unit, SaidName(row.Key, row.Name), before, Is("MODE") ? StandbyNow(3 - unit) : null, light, press, owed, announcer);
         return owed;
     }
 
     /// <summary>Follows a unit's screen after a key and says each change of what its keys work; unchanged to the end, the menu line that
     /// stays, else "&lt;name&gt; pressed". Not only the first change: with keys pressed close together an earlier one's result
-    /// shows first. A newer key of the unit takes over.</summary>
-    private async Task StandbyKeyAsync(int unit, string name, StandbyShown before, int press, bool owed, ScreenReaderAnnouncer announcer)
+    /// shows first. A newer key of the unit takes over. MODE (<paramref name="other"/>) changes the other unit's picture too, or only
+    /// that; minus and plus (<paramref name="light"/>) their unit's light.</summary>
+    private async Task StandbyKeyAsync(int unit, string name, StandbyShown before, StandbyShown? other, double? light, int press, bool owed,
+        ScreenReaderAnnouncer announcer)
     {
         bool Stale() => _disposed || _standbyPress.GetValueOrDefault(unit).Press != press;
+        void Say(string said)
+        {
+            announcer.Announce(said);
+            owed = false;
+            _standbyPress[unit] = (press, false);
+        }
         try
         {
             for (int waited = 0; waited < StandbyWaitMs; waited += StandbyPollMs)
             {
                 // Pressed again at each look: the monitor then draws the unit on every tick of the wait.
-                Pfd?.Pressed(IsisUnit.Gauge!, IsisUnit.Index);
-                if (unit == 2 && StandbyGauge(2) is { Key: SndDisplayKey } snd) Pfd?.Pressed(snd.Gauge!, snd.Index);
+                var gauge = StandbyGauge(unit);
+                Pfd?.Pressed(gauge.Gauge!, gauge.Index);
+                if (other != null && StandbyGauge(3 - unit) is var second) Pfd?.Pressed(second.Gauge!, second.Index);
                 await Delay(StandbyPollMs);
                 if (Stale()) return;
-                if (StandbyNow(unit) is not { } now || now == before) continue;
-                string? said = Change(name, before, now);
-                before = now;
-                if (said == null) continue;
-                announcer.Announce(said);
-                owed = false;
-                _standbyPress[unit] = (press, false);
+                if (StandbyNow(unit) is { } now && now != before)
+                {
+                    string? said = Change(name, before, now);
+                    before = now;
+                    if (said != null) Say(said);
+                }
+                if (other != null && StandbyNow(3 - unit) is { } its && its != other)
+                {
+                    if (its.Picture != other.Picture)
+                        Say((unit == 1 ? "SND " : "ISIS ") + (its.Picture is { } picture ? Shows(picture).TrimEnd('.').Replace("Shows", "shows") : "is dark"));
+                    other = its;
+                }
+                if (light != null && LightOf(unit) is { } level && level != light)
+                {
+                    light = level;
+                    Say(Brightness(level));
+                }
             }
-            if (owed) announcer.Announce(before.Menu ?? $"{name} pressed");
+            if (owed) announcer.Announce(light is { } stays ? Brightness(stays) : before.Menu ?? $"{name} pressed");
         }
         catch (Exception ex)
         {
@@ -134,6 +187,8 @@ public partial class IniBuildsA350Definition
             if (_standbyPress.GetValueOrDefault(unit).Press == press) _standbyPress.Remove(unit);
         }
     }
+
+    private static string Brightness(double light) => FormattableString.Invariant($"Brightness {Math.Round(light * 100):F0} percent");
 
     /// <summary>What a key changed on a unit's screen, in one sentence; null for nothing a key does.</summary>
     private static string? Change(string name, StandbyShown before, StandbyShown now)

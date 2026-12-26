@@ -175,7 +175,8 @@ public class A350StandbyMenuTests
         var def = new IniBuildsA350Definition
         {
             CanLand = _ => true, Send = (_, rpn) => _sent.Add(rpn), ReRead = (_, _) => { }, IsMuted = _ => false,
-            Cached = (_, key) => key == A350Options.For("AIRLINER_ISIS_MENU_2")!.Key ? 1 : key.Contains("KOHLSMAN", StringComparison.Ordinal) ? 1013.25 : 0,
+            Cached = (_, key) => key == A350Options.For("AIRLINER_ISIS_MENU_2")!.Key ? _fitted : key.Contains("KOHLSMAN", StringComparison.Ordinal) ? 1013.25
+                : _light.FirstOrDefault(l => key.EndsWith(l.Key, StringComparison.Ordinal)) is { Key: not null } light ? light.Value : 0,
         };
         def.Attach(_sim);
         def.Pfd = A350PfdMonitorTests.Showing(_ => null, _ => false, _ => { }, () => _now, gauges: (g, i) => _drawn.GetValueOrDefault((g, i)));
@@ -197,15 +198,28 @@ public class A350StandbyMenuTests
         return def;
     }
 
+    /// <summary>The two units' light ("ISIS_SFD" unit 1's, "ISIS_SND" unit 2's), which the minus and plus keys turn.</summary>
+    private readonly Dictionary<string, double> _light = new() { ["INI_BRIGHTNESS_ISIS_SFD"] = 1, ["INI_BRIGHTNESS_ISIS_SND"] = 1 };
+
+    /// <summary>The index unit 1 has among the two "ISIS" gauges: the aircraft lists them in either order, one load to the next.</summary>
+    private int _first = 1;
+    private double _fitted = 1;
+
     private void Units(string isis, string snd)
     {
-        _drawn[("ISIS", 1)] = _drawn[("SFD", 0)] = Fixture(isis);
-        _drawn[("SND", 0)] = Fixture(snd);
+        _drawn[("ISIS", _first)] = _drawn[("SFD", 0)] = Fixture(isis);
+        _drawn[("ISIS", 1 - _first)] = _drawn[("SND", 0)] = Fixture(snd);
     }
 
-    private void Swap()
+    private void Swap() =>
+        (_drawn[("ISIS", 0)], _drawn[("ISIS", 1)]) = (_drawn[("ISIS", 1)], _drawn[("ISIS", 0)]);
+
+    /// <summary>MODE's first state: unit 1 shows the flight display, unit 2 is dark and its light reads 0.</summary>
+    private void SecondDark()
     {
-        _drawn[("ISIS", 1)] = _drawn[("SND", 0)];
+        _drawn[("ISIS", _first)] = _drawn[("SFD", 0)];
+        _drawn[("ISIS", 1 - _first)] = Fixture("isis1_after_mode_key");
+        _light["INI_BRIGHTNESS_ISIS_SND"] = 0;
     }
 
     private void Press(IniBuildsA350Definition def, string row)
@@ -214,9 +228,12 @@ public class A350StandbyMenuTests
         def.HandleUIVariableSet(row, 1, def.GetVariables()[row], _sim, _speech);
     }
 
-    [Fact]
-    public async Task Each_window_shows_what_its_unit_draws_also_after_mode()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]   // 2026-12-26, the A350-900 ULR: the ISIS window read the second unit, and "dark" with that switched off by MODE
+    public async Task Each_window_shows_what_its_unit_draws_also_after_mode(int first)
     {
+        _first = first;
         Units("isis_alt_bug_300", "snd_ground");
         var def = await Fitted();
         Assert.Contains("Altitude bug: 300 feet, cyan", def.StandbyFeed(1).Read(def.StandbyFeed(1).Latest(0)!, 0));
@@ -238,8 +255,121 @@ public class A350StandbyMenuTests
     {
         Units("isis_meters", "snd_ground");
         _drawn.Remove(("ISIS", 1));
+        _drawn.Remove(("ISIS", 0));
         var def = await Fitted();
         Assert.Contains("Altitude in meters: -55, green", def.StandbyFeed(1).Read(def.StandbyFeed(1).Latest(0)!, 0));
+        Assert.Contains("Ground speed: 0, green", def.SndFeed().Read(def.SndFeed().Latest(0)!, 0));
+    }
+
+    // MODE's three states (2026-12-26): the second unit dark, each its own picture, the two swapped. The dark one is the second unit.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    public async Task The_unit_mode_switches_off_is_the_second(int first)
+    {
+        _first = first;
+        Units("isis_alt_bug_300", "snd_ground");
+        SecondDark();
+        var def = await Fitted();
+        Assert.False(def.StandbyFeed(1).Dark!(0));
+        Assert.Contains("Altitude bug: 300 feet, cyan", def.StandbyFeed(1).Read(def.StandbyFeed(1).Latest(0)!, 0));
+        Assert.True(def.SndFeed().Dark!(0));
+    }
+
+    // Started while the pictures are swapped, the two units cannot be told apart yet; the first time one goes dark they are.
+    [Fact]
+    public async Task A_wrong_first_belief_is_put_right_when_the_second_unit_goes_dark()
+    {
+        Units("isis_alt_bug_300", "snd_ground");
+        Swap();
+        var def = await Fitted();
+        Assert.Contains("Altitude bug: 300 feet, cyan", def.StandbyFeed(1).Read(def.StandbyFeed(1).Latest(0)!, 0));
+        SecondDark();
+        for (int i = 0; i < 4; i++) await def.Delay(500);
+        Assert.False(def.StandbyFeed(1).Dark!(0));
+        Assert.True(def.SndFeed().Dark!(0));
+    }
+
+    // Built without the second unit, whose gauge draws nothing or is not there: MODE then turns the ISIS itself dark, and it is said so.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(0, false)]
+    public async Task Without_the_second_unit_the_lit_one_is_the_isis(int first, bool secondDraws)
+    {
+        _first = first;
+        _fitted = 0;
+        Units("isis_alt_bug_300", "snd_ground");
+        if (secondDraws) _drawn[("ISIS", 1 - first)] = Fixture("isis1_after_mode_key");
+        else _drawn.Remove(("ISIS", 1 - first));
+        var def = await Fitted();
+        Assert.False(def.StandbyFeed(1).Dark!(0));
+        _drawn[("ISIS", first)] = Fixture("isis1_after_mode_key");
+        for (int i = 0; i < 4; i++) await def.Delay(500);
+        Assert.True(def.StandbyFeed(1).Dark!(0));
+    }
+
+    // A unit without power draws dark too; its light is not 0, so it is not taken for the second.
+    [Fact]
+    public async Task A_first_unit_without_power_stays_the_first()
+    {
+        Units("isis_alt_bug_300", "snd_ground");
+        var def = await Fitted();
+        Assert.False(def.StandbyFeed(1).Dark!(0));
+        _drawn[("ISIS", 1)] = Fixture("isis1_after_mode_key");
+        for (int i = 0; i < 4; i++) await def.Delay(500);
+        Assert.True(def.StandbyFeed(1).Dark!(0));
+        Assert.False(def.SndFeed().Dark!(0));
+    }
+
+    // The other unit's change is a sighted pilot's to see as well: from the first state to the second the pressed unit itself changes nothing.
+    [Theory]
+    [InlineData("A350_ISIS_MODE_1")]
+    [InlineData("A350_ISIS_MODE_2")]
+    public async Task Mode_says_what_it_does_to_either_unit(string row)
+    {
+        Units("isis_alt_bug_300", "snd_ground");
+        SecondDark();
+        var def = await Fitted();
+        _atTick = t =>
+        {
+            if (t != 3) return;
+            _drawn[("ISIS", 1 - _first)] = _drawn[("SND", 0)];
+            _light["INI_BRIGHTNESS_ISIS_SND"] = 1;
+        };
+        Press(def, row);
+        Assert.Equal(new[] { row.EndsWith('2') ? "Shows the standby navigation display" : "SND shows the standby navigation display" }, _speech.All);
+    }
+
+    [Fact]
+    public async Task Mode_says_the_second_unit_goes_dark()
+    {
+        Units("isis_alt_bug_300", "snd_ground");
+        var def = await Fitted();
+        Assert.Null(def.SndFeed().Said!(0));
+        Swap();
+        for (int i = 0; i < 4; i++) await def.Delay(500);
+        _tick = 0;
+        _atTick = t => { if (t == 3) SecondDark(); };
+        Press(def, "A350_ISIS_MODE_1");
+        Assert.Equal(2, _speech.All.Count);
+        Assert.Contains("SND is dark", _speech.All);
+        Assert.Contains(_speech.All, s => s.StartsWith("Shows the standby flight display", StringComparison.Ordinal));
+    }
+
+    // The minus and plus keys turn their unit's light, 5 percent a press (2026-12-26).
+    [Theory]
+    [InlineData("A350_ISIS_MINUS_1", "INI_BRIGHTNESS_ISIS_SFD", 0.95, "Brightness 95 percent")]
+    [InlineData("A350_ISIS_MINUS_2", "INI_BRIGHTNESS_ISIS_SND", 0.45, "Brightness 45 percent")]
+    [InlineData("A350_ISIS_PLUS_1", "INI_BRIGHTNESS_ISIS_SFD", 1, "Brightness 100 percent")]   // at its end: the level that stays
+    public async Task Minus_and_plus_say_the_units_brightness(string row, string light, double after, string said)
+    {
+        Units("isis_alt_bug_300", "snd_ground");
+        var def = await Fitted();
+        _atTick = t => { if (t == 2) _light[light] = after; };
+        Press(def, row);
+        Assert.Equal(new[] { said }, _speech.All);
     }
 
     [Theory]
@@ -249,7 +379,6 @@ public class A350StandbyMenuTests
     [InlineData("A350_ISIS_MENU_1", "isis_menu_spd_bug_100", "isis_alt_bug_300", "Menu closed")]
     [InlineData("A350_ISIS_KNOB_BUTTON_1", "isis_alt_bug_300", "isis_alt_bug_qnh_inches", "Baro: 30.19, cyan")]
     [InlineData("A350_ISIS_MODE_1", "isis_alt_bug_300", "snd_ground", "Shows the standby navigation display")]
-    [InlineData("A350_ISIS_MODE_1", "isis_alt_bug_300", "isis1_after_mode_key", "Mode pressed, its screen is dark")]
     public async Task A_key_of_the_isis_says_what_its_screen_then_shows(string row, string before, string after, string said)
     {
         Units(before, "snd_ground");
@@ -264,7 +393,7 @@ public class A350StandbyMenuTests
     {
         Units("isis_alt_bug_300", "snd_ground");
         var def = await Fitted();
-        _atTick = t => { if (t == 2) _drawn[("SND", 0)] = Fixture("snd_menu_insert_wpt"); };
+        _atTick = t => { if (t == 2) _drawn[("ISIS", 0)] = _drawn[("SND", 0)] = Fixture("snd_menu_insert_wpt"); };
         Press(def, "A350_ISIS_MENU_2");
         Assert.Equal(new[] { "Menu: INSERT WPT" }, _speech.All);
     }
@@ -275,7 +404,7 @@ public class A350StandbyMenuTests
     {
         Units("isis_alt_bug_300", "snd_menu_insert_wpt");
         var def = await Fitted();
-        _atTick = t => { if (t == 2) _drawn[("SND", 0)] = Fixture("snd_plan_three_waypoints"); };
+        _atTick = t => { if (t == 2) _drawn[("ISIS", 0)] = _drawn[("SND", 0)] = Fixture("snd_plan_three_waypoints"); };
         Press(def, "A350_ISIS_MENU_2");
         Assert.Equal(new[] { "Menu closed" }, _speech.All);
     }
@@ -307,7 +436,6 @@ public class A350StandbyMenuTests
 
     [Theory]
     [InlineData("A350_ISIS_LS_1", "LS/DIR TO pressed")]
-    [InlineData("A350_ISIS_PLUS_1", "Plus pressed")]
     [InlineData("A350_ISIS_MENU_1", "Menu pressed")]
     [InlineData("A350_ISIS_KNOB_2#INC", "Set/sel knob increase pressed")]
     public async Task A_key_that_shows_nothing_says_pressed_once(string row, string said)
