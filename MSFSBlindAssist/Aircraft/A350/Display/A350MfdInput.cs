@@ -342,6 +342,7 @@ public sealed class A350MfdInput
     private async Task<bool> PressAllAsync(int side, IReadOnlyList<string> keys, CancellationToken ct)
     {
         var ask = _taken;
+        bool answered = false;   // once it was, an ask with no answer is a simulator standing still, not one that cannot be asked
         foreach (var key in keys)
         {
             SendKey(side, key);
@@ -354,11 +355,14 @@ public sealed class A350MfdInput
             if (ask != null)
             {
                 bool? taken = false;
-                for (int n = 0; n < KeyAsks && taken == false; n++)
+                for (int n = 0, unanswered = 0; n < KeyAsks && taken == false; n++)
                 {
                     await _delay(KeyAskMs, ct).ConfigureAwait(false);
                     taken = await ask(side, key, ct).ConfigureAwait(false);
+                    if (taken != null) answered = true;
+                    else if (answered && ++unanswered < A350Rmp.UnansweredAsks) taken = false;
                 }
+                if (taken == null && answered) taken = false;
                 if (taken == true) continue;
                 if (taken == false)
                 {
