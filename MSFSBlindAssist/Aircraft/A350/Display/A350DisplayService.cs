@@ -270,26 +270,35 @@ public sealed class A350DisplayService : IDisposable
     private static readonly TimeSpan FirstLookAgain = TimeSpan.FromSeconds(3), LastLookAgain = TimeSpan.FromSeconds(30);
     private static readonly int UnitCount = Enum.GetValues<A350Unit>().Length;
 
+    /// <summary>The looks a gauge is given, over some three minutes: one still missing then is one this A350 is built without (the first
+    /// officer's standby display is an option), and the looks for it would go on all flight. The display units are every A350's.</summary>
+    internal const int GaugeLooks = 8;
+
     // The worker thread's own.
     private bool _unitMissing;
-    private readonly HashSet<(string, int)> _gaugesMissing = new();
+    private readonly Dictionary<(string Gauge, int Index), int> _gaugesMissing = new();   // with the looks that did not bring it
     private DateTime? _nextLook;     // null: the next request looks
     private TimeSpan _lookAgain = FirstLookAgain;
 
     /// <summary>Whether a request looks for the A350 once more although it is there: some of its displays are missing, in a flight, and the
-    /// last look for them was long enough ago (each wait twice the one before, up to <see cref="LastLookAgain"/>).</summary>
+    /// last look for them was long enough ago (each wait twice the one before, up to <see cref="LastLookAgain"/>). A gauge is looked for
+    /// <see cref="GaugeLooks"/> times a flight.</summary>
     private bool LookAgainForMissing()
     {
-        if (!_unitMissing && _gaugesMissing.Count == 0)
+        bool flight = !_unitMissing && _gaugesMissing.Count == 0 || A350Flight();
+        if (!flight) _gaugesMissing.Clear();   // the next flight's A350 may have them
+        var gauges = _gaugesMissing.Where(g => g.Value < GaugeLooks).Select(g => g.Key).ToList();
+        if (!flight || !_unitMissing && gauges.Count == 0)
         {
             _nextLook = null;
             _lookAgain = FirstLookAgain;
             return false;
         }
         var now = Clock();
-        if (now < _nextLook || !A350Flight()) return false;
-        Log.Info("A350Display", "some displays are missing (" + (_unitMissing ? "display units" : string.Join(", ", _gaugesMissing.Select(g => $"{g.Item1}#{g.Item2}")))
+        if (now < _nextLook) return false;
+        Log.Info("A350Display", "some displays are missing (" + (_unitMissing ? "display units" : string.Join(", ", gauges.Select(g => $"{g.Gauge}#{g.Index}")))
             + "): looking for the A350 again");
+        foreach (var gauge in gauges) _gaugesMissing[gauge]++;
         _nextLook = now + _lookAgain;
         _lookAgain = _lookAgain * 2 < LastLookAgain ? _lookAgain * 2 : LastLookAgain;
         return true;
@@ -805,7 +814,7 @@ public sealed class A350DisplayService : IDisposable
     private void NoteDraw(string gauge, int index, A350DrawCapture cap, bool retrying)
     {
         // Failed and not torn: the component knows no such gauge, or not yet (LookAgainForMissing).
-        if (gauge != UnitClass && !cap.Ok && !cap.Torn) _gaugesMissing.Add((gauge, index));
+        if (gauge != UnitClass && !cap.Ok && !cap.Torn) _gaugesMissing.TryAdd((gauge, index), 0);
         else _gaugesMissing.Remove((gauge, index));
         _stats.Drew(gauge, index, cap.Milliseconds, cap.Ok, cap.Texts.Count(t => t.Text.Any(char.IsControl)));
         if (!cap.Ok && _stats.LogFailure(gauge, index, cap.Error!, DateTime.UtcNow))
