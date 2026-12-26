@@ -396,7 +396,7 @@ public sealed class A350RmpWindow : Form
                 bool? taken = await A350Rmp.TakenAsync(_keysAskable ? ask : null, rmp, key, Delay, _keysAnswered);
                 if (taken == null) _keysAskable = false;
                 else _keysAnswered = true;
-                if (taken == false) KeysNotTaken();
+                if (taken == false) KeysNotTaken(A350Rmp.IsEntryKey(key));
             });
         if (then != null)
             _work.Enqueue(() =>
@@ -421,15 +421,18 @@ public sealed class A350RmpWindow : Form
 
     /// <summary>Ends the run [A350-68]: what was typed is over, so the next character starts a fresh entry and any other key first clears
     /// what the RMP took of it, and it is said, as the digits were echoed; nothing waits any longer for what the unsent keys would have
-    /// changed.</summary>
-    private void KeysNotTaken()
+    /// changed. A page key is no part of an entry (the CLR presses ahead of it were taken): it ends the run alone.</summary>
+    private void KeysNotTaken(bool ofAnEntry)
     {
         _keyRun++;
-        _entry.Break();
         _keyWait++;
         _asked = null;
-        _brokenAt = Clock();
-        if (!IsDisposed) _announcer.AnnounceImmediate(A350Rmp.KeysNotTakenSaid);
+        if (ofAnEntry)
+        {
+            _entry.Break();
+            _brokenAt = Clock();
+        }
+        if (!IsDisposed) _announcer.AnnounceImmediate(ofAnEntry ? A350Rmp.KeysNotTakenSaid : A350Rmp.KeyNotTakenSaid);
     }
 
     /// <summary>When the entry was ended, or a character typed on after that last came; null once the pilot has paused.</summary>

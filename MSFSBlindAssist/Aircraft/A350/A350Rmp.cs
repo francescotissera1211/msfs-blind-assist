@@ -52,6 +52,13 @@ public static class A350Rmp
     /// <summary>What an entry ended by a key the aircraft did not take says, as the KCCU's does (<see cref="Display.A350MfdInput.KeysNotTakenSaid"/>).</summary>
     public const string KeysNotTakenSaid = "The aircraft is not taking the RMP's keys: the entry was not finished. Type it again.";
 
+    /// <summary>The same for a key pressed with nothing typed (a page key with the aircraft's software stopped).</summary>
+    public const string KeyNotTakenSaid = "The aircraft is not taking the RMP's keys.";
+
+    /// <summary>Whether <paramref name="key"/> can be part of a typed entry: a digit, CLR, LOAD or a line's own keys, never a page key.</summary>
+    public static bool IsEntryKey(string key) =>
+        key is "CLR" or "LOAD" || (key.Length == 1 && char.IsAsciiDigit(key[0])) || key.StartsWith("LSK", StringComparison.Ordinal) || key.StartsWith("ADK", StringComparison.Ordinal);
+
     /// <summary>Waits after a key was sent until the aircraft has taken it [A350-68]: the keys of one update it takes in its own order, the
     /// line's key before the digits, so in a slow frame a frequency was loaded without its last digit. False when it does not take it: send no
     /// more of that entry. Null, after the fixed gap, when it cannot be told (<paramref name="taken"/> null, or never an answer yet:
