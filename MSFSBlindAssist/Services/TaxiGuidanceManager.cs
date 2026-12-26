@@ -2831,13 +2831,10 @@ public partial class TaxiGuidanceManager : IDisposable
 
         // Rolling tail-first: the tone judges the nose, so it stays silent, and nothing of the route is reached or
         // left backwards. The runway guard goes on: it reads the aircraft's own motion (BackwardsMovement).
-        bool sayBackwards = _backwards.Step(lat, lon, headingTrue, groundSpeedKts, MSFSBlindAssist.Utils.SimClock.UtcNow);
-        if (sayBackwards)
+        if (_backwards.Step(lat, lon, headingTrue, groundSpeedKts, MSFSBlindAssist.Utils.SimClock.UtcNow, GsxPushbackProvider))
         {
-            bool gsxPushes = GsxPushbackProvider?.Invoke() == true;
-            _guidanceLog.Info(FormattableString.Invariant(
-                $"Moving backwards at {groundSpeedKts:F1} kt, heading {headingTrue:F0}, GSX pushback: {gsxPushes}."));
-            if (!gsxPushes) AnnounceInstruction("Moving backwards.");
+            _guidanceLog.Info(FormattableString.Invariant($"Moving backwards at {groundSpeedKts:F1} kt, heading {headingTrue:F0}."));
+            AnnounceInstruction("Moving backwards.");
         }
         if (_backwards.IsBackwards)
         {

@@ -26,8 +26,9 @@ public sealed class BackwardsMovement
     /// <summary>The aircraft rolls tail-first now: the steering tone would point the wrong way.</summary>
     public bool IsBackwards { get; private set; }
 
-    /// <summary>One position frame. True once a roll backwards has lasted <see cref="SayAfterSec"/>: the frame to say it in.</summary>
-    public bool Step(double lat, double lon, double headingTrue, double gsKts, DateTime utc)
+    /// <summary>One position frame. True once a roll backwards has lasted <see cref="SayAfterSec"/>: the frame to say it in. Never while
+    /// <paramref name="gsxPushes"/>, and the time starts as GSX ends: a roll that outlasts its pushback is said.</summary>
+    public bool Step(double lat, double lon, double headingTrue, double gsKts, DateTime utc, Func<bool>? gsxPushes = null)
     {
         if (_history.Count > 0)
         {
@@ -50,7 +51,9 @@ public sealed class BackwardsMovement
         }
         _lastUtc = utc;
         _sinceUtc ??= utc;
-        if (_said || (utc - _sinceUtc.Value).TotalSeconds < SayAfterSec) return false;
+        if (_said) return false;
+        if (gsxPushes?.Invoke() == true) _sinceUtc = utc;
+        if ((utc - _sinceUtc.Value).TotalSeconds < SayAfterSec) return false;
         _said = true;
         return true;
     }

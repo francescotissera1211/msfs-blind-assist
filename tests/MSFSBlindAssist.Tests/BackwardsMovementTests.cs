@@ -25,9 +25,34 @@ public class BackwardsMovementTests
             double m = kts * 0.514444 * dt;
             _lat += m * Math.Cos(track * Math.PI / 180) / 111_200;
             _lon += m * Math.Sin(track * Math.PI / 180) / (111_320 * Math.Cos(Lat0 * Math.PI / 180));
-            if (_movement.Step(_lat, _lon, heading, kts, T0.AddSeconds(_t))) said.Add(_t);
+            if (_movement.Step(_lat, _lon, heading, kts, T0.AddSeconds(_t), () => _gsxPushes)) said.Add(_t);
         }
         return said;
+    }
+
+    private bool _gsxPushes;
+
+    // The simulator's own tug pulling on after GSX has ended its pushback, without a stop between: GSX's part is silent, the rest is said.
+    [Fact]
+    public void A_roll_that_outlasts_the_gsx_pushback_is_said_once_gsx_has_ended()
+    {
+        _gsxPushes = true;
+        Assert.Empty(Roll(60, 338, 158, 2.3));
+        Assert.True(_movement.IsBackwards);
+        _gsxPushes = false;
+        double ended = _t;
+        Assert.InRange(Assert.Single(Roll(30, 338, 158, 2.3)) - ended, 1.0, 3.0);
+    }
+
+    // GSX taking over a roll already said is no new roll.
+    [Fact]
+    public void A_roll_already_said_is_not_said_again_after_gsx_pushed()
+    {
+        Assert.Single(Roll(10, 338, 158, 2.3));
+        _gsxPushes = true;
+        Assert.Empty(Roll(10, 338, 158, 2.3));
+        _gsxPushes = false;
+        Assert.Empty(Roll(10, 338, 158, 2.3));
     }
 
     [Fact]
