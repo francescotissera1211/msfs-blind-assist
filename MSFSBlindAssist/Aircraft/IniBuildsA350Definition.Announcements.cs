@@ -208,6 +208,12 @@ public partial class IniBuildsA350Definition
         string? phrase = A350FcuCallouts.Phrase(window.Name, Read);
         if (phrase == null)
         {
+            // A heading the aircraft had turned to and the window shows no more: never said, and news when it shows it again.
+            if (_aircraftTurns.Remove(window.Key))
+            {
+                RebaselineFcuValue(window.Key, null);
+                _windowPhrase.Remove(window.Key);
+            }
             if (DropHeldPreset(window.Key))
                 _windowPhrase.Remove(window.Key);   // it went to dashes: the same preset turned to later is news
             return;

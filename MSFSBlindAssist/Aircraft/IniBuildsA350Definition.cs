@@ -405,10 +405,39 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
     /// stock mirror following it is its echo, as a window's set is. VHF 3 has no mirror.</summary>
     internal void NoteOwnTune(int line = 1)
     {
-        if (line > 2)
-            return;
-        ArmWindowEcho(A350RadioCallouts.ActiveKey(line));
-        ArmWindowEcho(A350RadioCallouts.StandbyKey(line));
+        foreach (string key in A350RadioCallouts.KeysOf(line))
+        {
+            if (!WindowEchoActive(key))
+                _radiosKept.Remove(key);   // of a tune long over
+            ArmWindowEcho(key);
+        }
+    }
+
+    /// <summary>VHF frequencies that changed while a window's tune was their echo, each as it was before: said after all when that window
+    /// never read the line back (<see cref="NoteTuneReadBack"/>).</summary>
+    private readonly Dictionary<string, double> _radiosKept = new(StringComparer.Ordinal);
+
+    /// <summary>The RMP window's read-back of <paramref name="line"/> is over. Not <paramref name="said"/> (the window closed at once, its
+    /// Side box moved, nothing drawn): what the call-outs kept back is said now, and what still comes as it arrives.</summary>
+    internal void NoteTuneReadBack(int line, bool said, ScreenReaderAnnouncer announcer)
+    {
+        foreach (string key in A350RadioCallouts.KeysOf(line))
+        {
+            bool kept = _radiosKept.Remove(key, out double before);
+            if (said)
+                continue;
+            _windowEcho.Remove(key);
+            if (kept && _radios.TryGetValue(key, out double now) && Math.Abs(now - before) > 0.0004)
+                SayRadio(key, now, announcer);
+        }
+    }
+
+    /// <summary>A VHF frequency's or the squawk's call-out, by its Ctrl+M row.</summary>
+    private void SayRadio(string key, double value, ScreenReaderAnnouncer announcer)
+    {
+        bool squawk = key == A350RadioCallouts.SquawkKey;
+        if ((squawk || A350RadioCallouts.InVhfBand(value)) && !IsMuted(key) && !_disposed)
+            announcer.Announce(squawk ? A350RadioCallouts.Squawk((int)Math.Round(value)) : A350RadioCallouts.Frequency(key, value));
     }
 
     /// <summary>From the last key to a read of the RMP's screen, and how many such reads.</summary>
@@ -1160,14 +1189,16 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             if (squawk ? (int)Math.Round(value) == (int)Math.Round(before) : Math.Abs(value - before) <= 0.0004)
                 return true;
             if (WindowEchoActive(varName))
+            {
+                _radiosKept.TryAdd(varName, before);
                 return true;
+            }
             if (squawk && (int)Math.Round(value) == _windowSquawk && Clock() <= _windowSquawkUntil)
             {
                 _windowSquawk = -1;
                 return true;
             }
-            if ((squawk || A350RadioCallouts.InVhfBand(value)) && !IsMuted(varName) && !_disposed)
-                announcer.Announce(squawk ? A350RadioCallouts.Squawk((int)Math.Round(value)) : A350RadioCallouts.Frequency(varName, value));
+            SayRadio(varName, value, announcer);
             return true;
         }
         // A door, as the A380's: said once per transition, never while the seed settles (the new flight's state).
