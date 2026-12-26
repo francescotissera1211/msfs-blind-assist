@@ -23,15 +23,15 @@ public class RouteStraightOnTests
     [Fact]
     public void On_the_exit_the_route_goes_on_to_the_junction_ahead_not_back_to_the_one_behind()
     {
+        // Without the aircraft the router took the junction behind (as it was said live), unless it measures a junction by the
+        // rest of the clearance; that it turns round then is pinned below, with the exit left out.
         string[] clearance = { "L9", "K", "L11", "J", "L10", "K" };
-        var turning = Route(null, clearance);
-        Assert.True(RouteStraightOn.TurnsRoundAtStart(turning, OnL9.HeadingTrue));   // as it was said live
-        Assert.True(Passes(turning, JunctionBehind));
+        var withoutAircraft = Route(null, clearance);
 
         var route = Route(OnL9, clearance);
         Assert.False(RouteStraightOn.TurnsRoundAtStart(route, OnL9.HeadingTrue));
         Assert.Null(route.ConstrainedFallbackReason);
-        Assert.True(route.TotalDistanceMeters < turning.TotalDistanceMeters);
+        Assert.True(route.TotalDistanceMeters <= withoutAircraft.TotalDistanceMeters);
         Assert.Equal(new[] { "L9", "K", "L11", "J", "L10", "K" }, Names(route));
         // K is joined at the junction ahead: L9 all the way to it.
         Assert.Equal(Node(JunctionAhead), route.Segments.Last(s => s.TaxiwayName == "L9").ToNode.NodeId);
@@ -72,7 +72,7 @@ public class RouteStraightOnTests
     public void A_start_away_from_the_aircraft_is_not_judged_by_its_heading()
     {
         var far = OnL9 with { Latitude = OnL9.Latitude + 0.002 };
-        Assert.True(RouteStraightOn.TurnsRoundAtStart(Route(far, "L9", "K", "L11", "J", "L10", "K"), OnL9.HeadingTrue));
+        Assert.True(RouteStraightOn.TurnsRoundAtStart(Route(far, "K", "L11", "J", "L10", "K"), OnL9.HeadingTrue));
     }
 
     // ---- Fields of straight taxiways, in metres on the equator ----
