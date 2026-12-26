@@ -31,8 +31,9 @@ public static class A350FcuCallouts
     /// <c>INI_EMER_DESCENT</c> stays 0 throughout.</summary>
     public const double EmerDescentPitchMode = 33;
 
-    /// <summary>How long the heading window must stand still, while the aircraft turns it, before its value is said once.</summary>
-    public const int AircraftTurnSettleMs = 3000;
+    /// <summary>How long the heading window must stand still, while the aircraft turns it, before its value is said once. The
+    /// automatic descent of UAE841 (2026-12-26) moved it a degree or two every 3 to 7 s: at 3 s of standing, ten headings in 90 s.</summary>
+    public const int AircraftTurnSettleMs = 8000;
 
     /// <summary>Whether a window's change is the aircraft turning it: the heading window while EMER DES flies (engaged from NAV it
     /// turned the selected heading a degree a second until ALT*: 160 to 130, 122 to 98). Said once settled, never per degree.</summary>

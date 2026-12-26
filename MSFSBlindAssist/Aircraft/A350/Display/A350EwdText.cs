@@ -28,7 +28,7 @@ public static class A350EwdText
             : A350Mailbox.Read(box).Where(l => l.Kind == "text").Select(A350Mailbox.Said).ToList();
         var o = new List<string> { "Engine display:" };
         if (engineDark) o.Add(engineWords ?? IniBuildsA350Definition.DarkScreen);
-        else o.AddRange(A350SdPage.ReadEngineBlock(view.Engine));
+        else o.AddRange(A350SdPage.ReadEngineBlock(view.Engine).Concat(view.EngineFrames ?? Array.Empty<string>()));
         if (mailbox.Count > 0)
         {
             o.Add("Mailbox:");
