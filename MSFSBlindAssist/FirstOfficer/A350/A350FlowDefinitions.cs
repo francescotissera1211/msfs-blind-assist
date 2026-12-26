@@ -271,7 +271,9 @@ public static class A350FlowDefinitions
         RelatedChecklistGroupIds = new[] { "APPROACH_CL" },
         Steps = new()
         {
-            Captain("AP_AUTOBRAKE", "Set the landing autobrake: Instrument section, Autobrake panel"),
+            // In flight the A/BRK light is the landing setting's: RTO's goes off by itself just after lift-off (2026-12-26).
+            Skip(Captain("AP_AUTOBRAKE", "Set the landing autobrake: Instrument section, Autobrake panel", "Landing autobrake"),
+                s => s.IsOn(A350StateEvaluator.AutoBrakeArmedField)),
             Also(Done(Skip(SW("AP_SEATBELTS", "Seat belts: ON", "A350_SIGNS_SEAT_BELTS", 0), s => s.IsPosition("A350_SIGNS_SEAT_BELTS", 0)), "AP_SEATBELTS"), "APC_SEATBELT"),
             Done(Skip(Multi("AP_LS", "LS buttons: ON", ("A350_EFIS_LS_LEFT", 1), ("A350_EFIS_LS_RIGHT", 1)), s => s.IsOn("A350_EFIS_LS_LEFT") && s.IsOn("A350_EFIS_LS_RIGHT")), "AP_LS"),
             Done(Multi("AP_EFISMODE", "EFIS mode: LS", ("A350_EFIS_MODE_LEFT", 0), ("A350_EFIS_MODE_RIGHT", 0)), "AP_EFISMODE"),
@@ -446,9 +448,9 @@ public static class A350FlowDefinitions
         FailurePolicy = onTimeout,
     };
 
-    private static Step Captain(string id, string label) => new()
+    private static Step Captain(string id, string label, string? spoken = null) => new()
     {
-        Id = id, Label = label,
+        Id = id, Label = label, SpokenLabel = spoken,
         ActionType = FlowStepActionType.CaptainReminder,
         ReminderText = label,
     };
