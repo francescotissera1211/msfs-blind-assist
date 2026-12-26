@@ -1089,6 +1089,43 @@ public class A350MfdPageTests
         Assert.Equal(5, lines.Count(l => l.StartsWith("ALT", StringComparison.Ordinal)));   // four levels and the cruise level: the heading is no line of its own
     }
 
+    // Once CRZ is on a later waypoint the aircraft draws that waypoint's plain levels on every tab, first, under CLB's boxes: the boxes hide them
+    // on the glass, and they read as lines of their own ("450", "FL; 300, dimmed", live 2026-12-26).
+    [Fact]
+    public void A_text_drawn_under_a_filled_box_is_not_read()
+    {
+        var lines = Page("v2_mfd_wind_clb_after_crz").ToList();
+        int first = lines.IndexOf("ALT 1: FL 450, cyan");
+        Assert.True(first >= 0, string.Join(" | ", lines));
+        Assert.Equal(new[] { "ALT 1: FL 450, cyan", "T.WIND 1: 309°, cyan", "T.WIND 1: 094 KT, cyan", "ALT 2: FL 340, cyan" }, lines.Skip(first).Take(4));
+        Assert.Contains("ALT 4: 10000 FT, cyan", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("390") || l.Contains("300") || l.EndsWith("green", StringComparison.Ordinal));
+    }
+
+    // Which IRS's data the page shows: its key is filled lighter, with the cursor on another key too (live 2026-12-26).
+    [Fact]
+    public void The_key_of_what_the_page_shows_says_selected()
+    {
+        var lines = Page("v2_mfd_position_irs3_frozen");
+        Assert.True(lines.Contains("IRS 3 button, selected"), string.Join(" | ", lines));
+        Assert.Contains("IRS 1 button", lines);
+        Assert.Contains("IRS 2 button", lines);
+        Assert.Contains("UNFREEZE * IRS DATA button", lines);
+        Assert.Single(lines, l => l.EndsWith("button, selected", StringComparison.Ordinal));
+    }
+
+    // The company's take-off data: FLEX's temperature, a plain text right of its check box, read as VR's ("VR: 139 KT, +72", live 2026-12-26).
+    [Fact]
+    public void A_value_beside_a_check_box_reads_under_its_name()
+    {
+        var lines = Page("v2_mfd_to_cpny_received").ToList();
+        Assert.True(lines.Contains("VR: 139 KT, green"), string.Join(" | ", lines));
+        int flex = lines.FindIndex(l => l.StartsWith("FLEX check box, checked", StringComparison.Ordinal));
+        Assert.True(flex >= 0, string.Join(" | ", lines));
+        Assert.Equal("FLEX: +72, green", lines[flex + 1]);
+        Assert.Single(lines, l => l.Contains("+72"));
+    }
+
     [Fact]
     public void The_window_moves_to_a_menu_as_it_opens_and_only_then()
     {
