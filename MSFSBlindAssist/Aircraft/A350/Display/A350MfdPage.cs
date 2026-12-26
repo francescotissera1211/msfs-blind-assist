@@ -1934,7 +1934,8 @@ public static class A350MfdPage
     /// (a label with values both sides, RAD NAV's CLASS, takes both); any other row by its colour runs.</summary>
     private static string Row(IReadOnlyList<DrawnCell> row)
     {
-        var tokens = Tokens(row);
+        // PERF's EO MAX is the name of its row in amber too, as it is drawn with an engine out: "EO MAX FL; 282" (UAE841, live 2026-12-26).
+        var tokens = Tokens(row.Select(c => c is { Text: "EO MAX", Colour: "amber" } ? c with { Colour = "white" } : c).ToList());
         var values = tokens.Where(t => t.Colour is not ("white" or "grey" or "black")).ToList();
         // Values with no label, a column apart, are two values: SURV STATUS & SWITCHING's TURB 1 in the SYS 1 box and TURB 2 in
         // the SYS 2 box, 383 px apart, read "TURB 1 TURB 2" as one (2.0.0). Empty ones too: SEC1/WHAT IF's time and fuel, white
