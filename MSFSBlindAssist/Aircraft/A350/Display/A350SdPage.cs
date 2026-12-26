@@ -701,6 +701,8 @@ public static class A350SdPage
             Bus("AC 1 A", 82), Bus("AC 1 B", 232), Bus("AC 2 B", 534), Bus("AC 2 A", 686),
             Row(797, "%", ("APU generator load", 413)), Row(824, "V", ("APU generator voltage", 413)),
             Row(852, "HZ", ("APU generator frequency", 413)),
+            // With the RAT out, its load and voltage under its name (v2_sd_elac_rat_out: deployed at the stand, nothing turns it).
+            Row(508, null, ("RAT load", 423)), Row(535, null, ("RAT voltage", 423)),
             Row(814, null, ("Generator 1A load", 119), ("Generator 1B load", 272), ("Generator 2B load", 573), ("Generator 2A load", 726)),
             Row(829, null, ("Generator 1A", 79), ("Generator 1B", 232), ("Generator 2B", 533), ("Generator 2A", 686)),
             Row(841, null, ("Generator 1A voltage", 119), ("Generator 1B voltage", 272), ("Generator 2B voltage", 573), ("Generator 2A voltage", 726)),
