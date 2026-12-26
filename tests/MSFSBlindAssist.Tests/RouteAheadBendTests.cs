@@ -44,10 +44,10 @@ public class RouteAheadBendTests
     [Fact]
     public void The_corners_of_one_bend_are_one_bend_to_its_last_corner()
     {
-        var bend = RouteAhead.BendAt(OthhWl(), 1, SharpDeg);
+        var bend = RouteAhead.BendAt(OthhWl(), 0, SharpDeg);
 
-        Assert.Equal(7, bend.LastIndex);                  // the corner onto the last piece of WL
-        Assert.Equal(-159.0, bend.TotalDegrees, 1.0);     // 328 round to 169
+        Assert.Equal((7, "WL"), (bend.LastIndex, bend.Onto));   // the corner onto the last piece of WL; W2 is a second change
+        Assert.Equal(-169.0, bend.TotalDegrees, 1.0);           // 338 round to 169
     }
 
     [Fact]
@@ -58,8 +58,9 @@ public class RouteAheadBendTests
 
         var bend = RouteAhead.BendAt(route, 1, SharpDeg);
 
-        Assert.Equal(3, bend.LastIndex);
-        Assert.Equal(66.0, bend.TotalDegrees, 1.0);
+        Assert.Equal((0, 3), (bend.FirstIndex, bend.LastIndex));
+        Assert.Equal(83.0, bend.TotalDegrees, 1.0);
+        Assert.Equal("", bend.Onto);                      // it stays on W2
     }
 
     [Fact]
@@ -101,26 +102,74 @@ public class RouteAheadBendTests
     }
 
     [Fact]
-    public void A_bend_ends_at_a_hold_short_and_at_a_change_of_taxiway()
+    public void A_bend_ends_at_a_hold_short()
     {
         var held = Route(("A", 60, 0), ("A", 20, 330), ("A", 20, 300), ("A", 60, 270));
         held[1].IsHoldShortPoint = true;
-        var changing = Route(("A", 60, 0), ("A", 20, 330), ("B", 20, 300), ("B", 60, 270));
 
         Assert.Equal(0, RouteAhead.BendAt(held, 0, SharpDeg).LastIndex);
-        Assert.Equal(0, RouteAhead.BendAt(changing, 0, SharpDeg).LastIndex);
     }
 
-    // The change of taxiway 6 m after the third corner is part of that corner's junction (JunctionMergeMetres), so the
-    // corner's own notice is the only one that can name taxiway B: the bend ends before it.
-    [Fact]
-    public void A_bend_ends_before_a_corner_whose_junction_goes_onto_another_taxiway()
-    {
-        var route = Route(("A", 60, 0), ("A", 20, 335), ("A", 20, 310), ("A", 6, 285), ("B", 60, 283));
+    // OTHH, W4 onto J, 90 degrees to the right in five corners, the last one onto J (harness trace, 2026-12-26). It was "Curving
+    // right.", "In 80 metres, slight right." and, for the last corner, "In 60 metres, continue onto taxiway J."
+    private static List<TaxiRouteSegment> OthhW4OntoJ() => Route(
+        ("W4", 80, 248), ("W4", 8, 248), ("W4", 48, 249), ("W4", 49, 249), ("W4", 19, 261), ("W4", 18, 280), ("W4", 19, 301),
+        ("W4", 18, 320), ("J", 39, 338), ("J", 20, 338));
 
-        Assert.True(RouteAhead.ContinuesEarlierJunction(route, 3));
-        Assert.Equal("B", RouteAhead.TaxiwayOnto(route, 2));
-        Assert.Equal(1, RouteAhead.BendAt(route, 0, SharpDeg).LastIndex);
+    [Fact]
+    public void A_bend_onto_another_taxiway_is_one_bend_that_names_it()
+    {
+        var bend = RouteAhead.BendAt(OthhW4OntoJ(), 5, SharpDeg);   // the first corner of 20 degrees or more
+
+        Assert.Equal((3, 7), (bend.FirstIndex, bend.LastIndex));    // the slighter corners before it included
+        Assert.Equal(89.0, bend.TotalDegrees, 1.0);
+        Assert.Equal("J", bend.Onto);
+        Assert.Equal(37.0, bend.LeadMetres, 0.5);                   // the bend begins that far before the junction
+    }
+
+    [Fact]
+    public void Only_the_corners_still_ahead_begin_a_bend()
+    {
+        var bend = RouteAhead.BendAt(OthhW4OntoJ(), 5, SharpDeg, from: 5);
+
+        Assert.Equal(5, bend.FirstIndex);
+        Assert.Equal(58.0, bend.TotalDegrees, 1.0);
+        Assert.Equal(0.0, bend.LeadMetres);
+    }
+
+    [Fact]
+    public void A_bend_goes_onto_one_other_taxiway_only()
+    {
+        // B's own corner, then the next change, which keeps its own notice.
+        var route = Route(("A", 60, 0), ("A", 20, 330), ("B", 20, 300), ("C", 60, 270));
+
+        var bend = RouteAhead.BendAt(route, 0, SharpDeg);
+
+        Assert.Equal((1, "B"), (bend.LastIndex, bend.Onto));
+    }
+
+    [Fact]
+    public void A_change_of_taxiway_after_the_last_corner_keeps_its_own_notice()
+    {
+        var straightOn = Route(("A", 60, 0), ("A", 20, 330), ("A", 20, 300), ("B", 60, 300));
+
+        var bend = RouteAhead.BendAt(straightOn, 0, SharpDeg);
+
+        Assert.Equal((1, ""), (bend.LastIndex, bend.Onto));
+    }
+
+    // The change of taxiway 6 m after the third corner is part of that corner's junction (JunctionMergeMetres): the bend names
+    // taxiway B and goes on to that point, so it has no notice of its own, after a slight corner either.
+    [Theory]
+    [InlineData(285)]
+    [InlineData(295)]
+    public void A_bend_goes_on_to_a_change_of_taxiway_at_its_last_corner(double last)
+    {
+        var route = Route(("A", 60, 0), ("A", 20, 335), ("A", 20, 310), ("A", 6, last), ("B", 60, last - 2));
+
+        var bend = RouteAhead.BendAt(route, 0, SharpDeg);
+
+        Assert.Equal((3, "B"), (bend.LastIndex, bend.Onto));
     }
 
     [Fact]
@@ -130,7 +179,8 @@ public class RouteAheadBendTests
         string source = File.ReadAllText(Path.Combine(RepoRoot(),
             "MSFSBlindAssist", "Services", "TaxiGuidanceManager.Announcements.cs"));
 
-        Assert.Contains("RouteAhead.BendAt(_route.Segments, junction.Index, SHARP_TURN_ANGLE_DEG)", source);
+        Assert.Contains("RouteAhead.BendAt(_route.Segments, junction.Index, SHARP_TURN_ANGLE_DEG, from: _currentSegmentIndex)", source);
+        Assert.Contains("if (bend.Onto.Length > 0) taxiStr = $\" onto taxiway {bend.Onto}\";", source);
         Assert.Contains("_saidBend = new RouteAhead.SaidBend(_route, junction.Index, bend.LastIndex);", source);
         Assert.Contains("if (_saidBend?.HasLaterCorner(_route, junction.Index) == true) return;", source);
         Assert.Matches(@"if \(_saidBend\?\.IsAheadOrUnderWay\(_route, _currentSegmentIndex\) != true\)\s*TryAnnounceCurve", source);
@@ -159,6 +209,7 @@ public class RouteAheadBendTests
     {
         Assert.True(RouteAhead.NoticeTellsTheCurve(OntoM(), 0, 1, side: 1, SharpDeg));
         Assert.True(RouteAhead.NoticeTellsTheCurve(OntoM(), 1, 1, side: 1, SharpDeg));
+        Assert.True(RouteAhead.NoticeTellsTheCurve(OthhW4OntoJ(), 2, 5, side: 1, SharpDeg));      // its first corners are the bend's own
     }
 
     [Fact]

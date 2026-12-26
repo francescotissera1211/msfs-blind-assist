@@ -301,19 +301,28 @@ public static class RouteAhead
     private const double BendCornerDegrees = 8.0;
 
     /// <summary>
-    /// The bend that starts at the junction at the end of segment <paramref name="index"/>: every following
-    /// corner to the same side, at most <see cref="BendGapMetres"/> after the one before, on the same taxiway.
-    /// <c>LastIndex</c> is the segment that ends at its last corner, <c>TotalDegrees</c> how far the route turns
-    /// over the whole bend (right positive). The navdata draws a curve as corners of about 20 degrees every
-    /// 20 m, and each had a turn notice of its own: OTHH's WL, 160 degrees to the left, was "In 40 metres,
-    /// left." six times in 33 seconds (2026-12-26). A sharp corner (<paramref name="sharpDegrees"/> or more)
-    /// and a change of taxiway keep their own notice, and a bend never runs past a hold short.
+    /// A bend (<see cref="BendAt"/>): the segments that end at its first and its last corner, how far the route turns over
+    /// the whole of it (right positive), the taxiway it goes onto ("" if it stays on its own), and how far before the
+    /// junction asked about it begins.
     /// </summary>
-    public static (int LastIndex, double TotalDegrees) BendAt(
-        IReadOnlyList<TaxiRouteSegment> segments, int index, double sharpDegrees)
+    public readonly record struct Bend(int FirstIndex, int LastIndex, double TotalDegrees, string Onto, double LeadMetres);
+
+    /// <summary>
+    /// The bend round the junction at the end of segment <paramref name="index"/>: every corner to the same side, at most
+    /// <see cref="BendGapMetres"/> after the one before; before the junction only the corners from segment
+    /// <paramref name="from"/> on (the ones still ahead), too slight to be junctions themselves. The navdata draws a curve as
+    /// corners of about 20 degrees every 20 m, and each had a turn notice of its own: OTHH's WL, 160 degrees to the left,
+    /// was "In 40 metres, left." six times in 33 seconds (2026-12-26). It may go onto one other taxiway, which its notice
+    /// then names: OTHH's W4 onto J, 90 degrees to the right, ended in "continue onto taxiway J.". A sharp corner
+    /// (<paramref name="sharpDegrees"/> or more) and a second change of taxiway keep their own notice, and a bend never runs
+    /// past a hold short.
+    /// </summary>
+    public static Bend BendAt(IReadOnlyList<TaxiRouteSegment> segments, int index, double sharpDegrees, int from = 0)
     {
         double total = segments[index + 1].TurnAngleDegrees;
-        int last = index;
+        int first = index, last = index;
+        double lead = 0.0;
+        string taxiway = OtherTaxiwayOnto(segments, index);
         // A corner is judged on the route like every junction (TurnAngleAt), not on its one navdata piece: a small
         // left kink 4 m before a sharp right is part of the right turn, and two kinks a few metres apart one sharp corner.
         bool OfTheBend(int at, double turn)
@@ -323,28 +332,50 @@ public static class RouteAhead
                 && Math.Abs(turn) < sharpDegrees && Math.Abs(around) < sharpDegrees;
         }
         if (Math.Abs(total) < BendCornerDegrees || !OfTheBend(index, total) || segments[index].IsHoldShortPoint)
-            return (last, total);
+            return new Bend(first, last, total, taxiway, lead);
+
         double gap = 0.0;
+        for (int j = index - 1; j >= from; j--)
+        {
+            gap += segments[j + 1].DistanceMeters;
+            double turn = segments[j + 1].TurnAngleDegrees;
+            if (gap > BendGapMetres || segments[j].IsHoldShortPoint || IsJunctionPoint(segments, j)) break;
+            if (Math.Abs(turn) < BendCornerDegrees) continue;
+            if (!OfTheBend(j, turn)) break;
+            total += turn;
+            first = j;
+            lead += gap;
+            gap = 0.0;
+        }
+
+        gap = 0.0;
+        string passed = taxiway;   // the change of taxiway met so far: the bend's own once a corner follows it
         for (int j = index + 1; j + 1 < segments.Count; j++)
         {
             gap += segments[j].DistanceMeters;
-            var onto = segments[j + 1];
             if (gap > BendGapMetres || segments[j].IsHoldShortPoint) break;
-            if (!string.IsNullOrEmpty(onto.TaxiwayName)
-                && !onto.TaxiwayName.Equals(TaxiwayBefore(segments, j), StringComparison.OrdinalIgnoreCase)) break;
-            double turn = onto.TurnAngleDegrees;
+            // Also a change less than JunctionMergeMetres after a corner: it is part of that corner's junction, so the bend
+            // goes on to it.
+            string onto = OtherTaxiwayOnto(segments, j);
+            if (onto.Length > 0 && passed.Length > 0 && !onto.Equals(passed, StringComparison.OrdinalIgnoreCase)) break;
+            if (onto.Length > 0) passed = onto;
+            double turn = segments[j + 1].TurnAngleDegrees;
             if (Math.Abs(turn) < BendCornerDegrees) continue;
             if (!OfTheBend(j, turn)) break;
-            // A change of taxiway less than JunctionMergeMetres on is part of this corner's junction and never has a
-            // notice of its own (ContinuesEarlierJunction): the corner's own notice is the one that names it.
-            string junctionOnto = TaxiwayOnto(segments, j);
-            if (junctionOnto.Length > 0
-                && !junctionOnto.Equals(TaxiwayBefore(segments, j), StringComparison.OrdinalIgnoreCase)) break;
             total += turn;
-            last = j;
+            last = onto.Length > 0 ? RunEnd(segments, j) : j;
+            taxiway = passed;
             gap = 0.0;
         }
-        return (last, total);
+        return new Bend(first, last, total, taxiway, lead);
+    }
+
+    /// <summary>The taxiway the junction at the end of segment <paramref name="index"/> goes onto
+    /// (<see cref="TaxiwayOnto"/>) where that is another one than before it, else "".</summary>
+    private static string OtherTaxiwayOnto(IReadOnlyList<TaxiRouteSegment> segments, int index)
+    {
+        string onto = TaxiwayOnto(segments, index);
+        return onto.Equals(TaxiwayBefore(segments, index), StringComparison.OrdinalIgnoreCase) ? "" : onto;
     }
 
     /// <summary>
@@ -366,15 +397,15 @@ public static class RouteAhead
     /// <summary>
     /// Whether the notice of the junction at the end of segment <paramref name="junctionIndex"/>, not said yet, will tell the
     /// whole curve ahead: a bend of <paramref name="sharpDegrees"/> or more to that side (<paramref name="side"/>, right
-    /// positive) begins there and the route is straight up to it. "Curving right." one second before "In 80 metres, right bend
-    /// onto taxiway M, 60 degrees." (OMDB K7, 2026-12-26) was a second word for one turn.
+    /// positive) lies there and the route is straight up to its first corner. "Curving right." one second before "In 80 metres,
+    /// right bend onto taxiway M, 60 degrees." (OMDB K7, 2026-12-26) was a second word for one turn.
     /// </summary>
     public static bool NoticeTellsTheCurve(
         IReadOnlyList<TaxiRouteSegment> segments, int currentIndex, int junctionIndex, int side, double sharpDegrees)
     {
-        for (int k = currentIndex + 1; k <= junctionIndex; k++)
-            if (Math.Abs(segments[k].TurnAngleDegrees) >= BendCornerDegrees) return false;   // it curves before the junction already
-        var bend = BendAt(segments, junctionIndex, sharpDegrees);
+        var bend = BendAt(segments, junctionIndex, sharpDegrees, from: currentIndex);
+        for (int k = currentIndex + 1; k <= bend.FirstIndex; k++)
+            if (Math.Abs(segments[k].TurnAngleDegrees) >= BendCornerDegrees) return false;   // it curves before the bend already
         return bend.LastIndex > junctionIndex && Math.Sign(bend.TotalDegrees) == side && Math.Abs(bend.TotalDegrees) >= sharpDegrees;
     }
 

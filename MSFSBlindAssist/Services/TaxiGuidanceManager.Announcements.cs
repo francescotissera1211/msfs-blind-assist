@@ -261,13 +261,19 @@ public partial class TaxiGuidanceManager
         // until the callout was gone for good. Hand the gate WAYPOINT_CAPTURE_RADIUS_M as
         // its clear radius so it measures to the point where AdvanceSegment actually fires,
         // not to the junction.
-        if (toJunctionM < approachDist && !advanceSaid
+        // A bend the navdata draws as a row of corners has one notice, with how far the whole bend turns, measured to
+        // where it begins: corners too slight to be junctions can come before this one. Its later corners stay silent
+        // (above).
+        var bend = RouteAhead.BendAt(_route.Segments, junction.Index, SHARP_TURN_ANGLE_DEG, from: _currentSegmentIndex);
+        bool cornersFollow = bend.LastIndex > junction.Index;
+        double toBendM = cornersFollow ? Math.Max(0.0, toJunctionM - bend.LeadMetres) : toJunctionM;
+        if (toBendM < approachDist && !advanceSaid
             && !(junctionAhead && _lastGroundSpeedKts < ADVANCE_NOTICE_AHEAD_MIN_KTS) &&
             !StartWarningChatterGate.ShouldHold(
                 MSFSBlindAssist.Utils.SimClock.UtcNow, _startChatterSuppressUntil,
                 toJunctionM, WAYPOINT_CAPTURE_RADIUS_M, _lastGroundSpeedKts))
         {
-            string distStr = toJunctionM > 15 ? $"In {FormatDistance(toJunctionM)}, " : "";
+            double toTurnM = toJunctionM;
             // Direction is computed from the aircraft's CURRENT heading toward the
             // turning segment's bearing — see ComputeTurnVerbalFromHeading. This makes
             // the verbal cue match the steering tone (which is also heading-based)
@@ -289,13 +295,11 @@ public partial class TaxiGuidanceManager
                 ? $", {(int)Math.Round(turnAngle / 10.0) * 10} degrees"
                 : "";
 
-            // A bend the navdata draws as a row of corners has this one notice, at its first corner, with how
-            // far the whole bend turns; its later corners stay silent (above). Not where the word above says the
-            // other side (the aircraft does not point along the route yet) or, in a slight bend, no side at all.
-            var bend = RouteAhead.BendAt(_route.Segments, junction.Index, SHARP_TURN_ANGLE_DEG);
+            // The bend's notice, unless the word above says the other side (the aircraft does not point along the route
+            // yet) or, in a slight bend, no side at all.
             string bendSide = bend.TotalDegrees < 0 ? "left" : "right";
             bool wordOnBendSide = turnStr.EndsWith(bendSide, StringComparison.Ordinal);
-            if (bend.LastIndex > junction.Index && (wordOnBendSide || turnStr == "continue"))
+            if (cornersFollow && (wordOnBendSide || turnStr == "continue"))
             {
                 if (Math.Abs(bend.TotalDegrees) >= SHARP_TURN_ANGLE_DEG)
                 {
@@ -304,9 +308,15 @@ public partial class TaxiGuidanceManager
                     angleStr = $", {(int)Math.Round(Math.Abs(bend.TotalDegrees) / 10.0) * 10} degrees";
                     wordOnBendSide = true;
                 }
-                if (wordOnBendSide) _saidBend = new RouteAhead.SaidBend(_route, junction.Index, bend.LastIndex);
+                if (wordOnBendSide)
+                {
+                    _saidBend = new RouteAhead.SaidBend(_route, junction.Index, bend.LastIndex);
+                    toTurnM = toBendM;
+                    if (bend.Onto.Length > 0) taxiStr = $" onto taxiway {bend.Onto}";
+                }
             }
 
+            string distStr = toTurnM > 15 ? $"In {FormatDistance(toTurnM)}, " : "";
             AnnounceInstruction($"{distStr}{sharpStr}{turnStr}{taxiStr}{angleStr}.");
             _approachJunctionRoute = _route;
             _approachJunctionIndex = junction.Index;
