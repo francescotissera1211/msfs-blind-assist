@@ -163,6 +163,16 @@ public class A350LeversTests
         Assert.DoesNotContain(page, row.ValueDescriptions.Keys);
     }
 
+    // Live 2026-12-26: 0, no page, came while a flight was left and the next one loaded: "System display page: 0.0". The aircraft's
+    // own page follows seconds later and is said.
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(17, true)]
+    [InlineData(11, false)]   // left to MainForm, which says "System display page: Door"
+    [InlineData(13, false)]
+    public void A_number_that_names_no_page_is_not_said(double page, bool silent) =>
+        Assert.Equal(silent, new MSFSBlindAssist.Aircraft.IniBuildsA350Definition().ProcessSimVarUpdate("A350_SD_PAGE", page, new SpeechCapture()));
+
     /// <summary>The pitch trim switches trim the THS while held, each alone or both together (live 2026-10-27): two
     /// nudges move both together, never a combo left trimming.</summary>
     [Theory]
