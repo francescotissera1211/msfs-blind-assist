@@ -96,6 +96,15 @@ public class A350FailedSensorTests
         Assert.DoesNotContain(Isis("below_zero"), l => l.Contains("flag", StringComparison.Ordinal));
     }
 
+    // The navigation picture counts down too after an ISIS failure ends (OTHH, 2026-12-26): it read "INIT s, red".
+    [Fact]
+    public void The_standby_navigation_displays_countdown_says_its_seconds()
+    {
+        var snd = A350GroundDisplays.ReadSnd(A350Fixtures.Capture("v2_snd_initializing.json"));
+        Assert.Contains("INIT 66 s, red", snd);
+        Assert.Single(snd, l => l.Contains("INIT", StringComparison.Ordinal));
+    }
+
     // The navigation picture draws the same flag before the IRs align (OTHH, 2026-12-26): it read "HDG, black", last.
     [Fact]
     public void The_standby_navigation_displays_heading_flag_says_its_boxes_colour()
