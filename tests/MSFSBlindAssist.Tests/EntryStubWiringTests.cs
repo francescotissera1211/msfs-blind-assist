@@ -33,8 +33,9 @@ public class EntryStubWiringTests
     public void Both_reach_verdicts_take_the_stub_into_account()
     {
         Assert.Equal(2, Regex.Matches(Routing, @"RunwayReachGate\.Evaluate\(").Count);
-        Assert.Matches(@"WithEntryStub\(RunwayReachGate\.Evaluate\([^;]+RUNWAY_REACH_MAX_WALK_M\), route\.RunwayEntryStub != null\);", Routing);
-        Assert.Matches(@"WithEntryStub\(RunwayReachGate\.Evaluate\([^;]+RUNWAY_REACH_MAX_WALK_M\), newRoute\.RunwayEntryStub != null\);", Routing);
+        Assert.Matches(@"WithEntryStub\(RunwayReachGate\.Evaluate\([^;]+RUNWAY_REACH_MAX_WALK_M\), EntryStubMeetsRunwayNearEntry\(route, destinationName, destinationNodeId\)\);", Routing);
+        Assert.Matches(@"WithEntryStub\(RunwayReachGate\.Evaluate\([^;]+RUNWAY_REACH_MAX_WALK_M\), EntryStubMeetsRunwayNearEntry\(newRoute, _destinationName, _destinationNodeId\)\);", Routing);
+        Assert.Contains("MeetsRunwayNearEntry(_graph, route.RunwayEntryStub, designator, _lineupHeadingTrue, entry);", Routing);
     }
 
     [Theory]

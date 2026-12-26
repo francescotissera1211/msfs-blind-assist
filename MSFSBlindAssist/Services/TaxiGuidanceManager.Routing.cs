@@ -1254,7 +1254,7 @@ public partial class TaxiGuidanceManager
                         RouteEndIsRunwayHold(preTruncationEndNode, destinationName),
                     preTruncationEndNode != null,
                     () => RouteEndWalkToRunwayMeters(preTruncationEndNode!, destinationName),
-                    RUNWAY_REACH_MAX_WALK_M), route.RunwayEntryStub != null);
+                    RUNWAY_REACH_MAX_WALK_M), EntryStubMeetsRunwayNearEntry(route, destinationName, destinationNodeId));
 
                 _routeReachesRunway = reach.Verdict == RunwayReachVerdict.Reaches;
                 _routeEndsFarFromRunway = RunwayReachGate.EndsFarFromRunway(
@@ -2715,7 +2715,7 @@ public partial class TaxiGuidanceManager
                 recalcEndNode != null && RouteEndIsRunwayHold(recalcEndNode, _destinationName),
                 recalcEndNode != null,
                 () => RouteEndWalkToRunwayMeters(recalcEndNode!, _destinationName),
-                RUNWAY_REACH_MAX_WALK_M), newRoute.RunwayEntryStub != null);
+                RUNWAY_REACH_MAX_WALK_M), EntryStubMeetsRunwayNearEntry(newRoute, _destinationName, _destinationNodeId));
             _routeReachesRunway = reach.Verdict == RunwayReachVerdict.Reaches;
             _routeEndsFarFromRunway = RunwayReachGate.EndsFarFromRunway(
                 reach, RouteEndCrossTrackMeters(recalcEndNode));
@@ -3388,6 +3388,16 @@ public partial class TaxiGuidanceManager
                 // point A2 …" — the pilot hears the stop is the line they named.
                 ? $"{destinationName} at holding point {_holdingPointName}"
                 : destinationName;
+    }
+
+    /// <summary>Whether the route's entry stub settles that it reaches its runway ([STR-19]).</summary>
+    private bool EntryStubMeetsRunwayNearEntry(TaxiRoute route, string destinationName, int destinationNodeId)
+    {
+        string? designator = destinationName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)
+            ? destinationName.Substring(7).Trim() : null;
+        Database.Models.TaxiNode? entry = null;
+        if (destinationNodeId != 0) _graph?.Nodes.TryGetValue(destinationNodeId, out entry);
+        return Navigation.EntryStubOnward.MeetsRunwayNearEntry(_graph, route.RunwayEntryStub, designator, _lineupHeadingTrue, entry);
     }
 
     /// <summary>

@@ -56,7 +56,9 @@ public static class EntryStubOnward
     /// </summary>
     /// <param name="route">The whole route, before anything is cut off it.</param>
     /// <param name="holdIndex">The segment that ends at the hold; what follows it is the cut-off tail.</param>
-    /// <param name="entry">The route's destination node, which its entry onto the runway is measured from.</param>
+    /// <param name="entry">The route's destination node, which its entry onto the runway is measured from; the
+    /// route's own end when the route never comes to that node (one ended on the last cleared taxiway, N2 600 m
+    /// down the runway): that is the entry the pilot asked for.</param>
     public static IReadOnlyList<(double Lat, double Lon)>? Find(TaxiGraph graph, TaxiRoute route, int holdIndex,
         string destDesignator, double takeoffHeadingTrue, TaxiNode? entry)
     {
@@ -71,6 +73,7 @@ public static class EntryStubOnward
             if (s.FromNode != null) used.Add(s.FromNode.NodeId);
             if (s.ToNode != null) used.Add(s.ToNode.NodeId);
         }
+        if (entry != null && !used.Contains(entry.NodeId)) entry = last.ToNode;
 
         var destination = new List<RunwayShape>();
         var others = new List<RunwayShape>();
@@ -92,13 +95,6 @@ public static class EntryStubOnward
             if (ReachesPavement(s.FromNode, s.ToNode, destination, others, ref onOtherAtEnd, out _) == null) return null;
         }
 
-        double DownRunway((double Lat, double Lon) p)
-        {
-            if (entry == null) return 0.0;
-            double off = NavigationCalculator.CalculateBearing(entry.Latitude, entry.Longitude, p.Lat, p.Lon) - takeoffHeadingTrue;
-            return TaxiGraph.FastDistanceMeters(entry.Latitude, entry.Longitude, p.Lat, p.Lon) * Math.Cos(off * Math.PI / 180.0);
-        }
-
         // Dijkstra over (node, the node it was entered from), as a turn depends on both.
         IReadOnlyList<(double Lat, double Lon)>? reversed = null;
         var queue = new PriorityQueue<Step, double>();
@@ -108,7 +104,7 @@ public static class EntryStubOnward
         {
             if (step.Edge is { } edgePoint)
             {
-                if (DownRunway(edgePoint) > MaxDownRunwayMeters) continue;
+                if (entry != null && DownRunway(entry, edgePoint, takeoffHeadingTrue) > MaxDownRunwayMeters) continue;
                 var points = PointsOf(step);
                 var arrival = new List<(double Lat, double Lon)> { (last.FromNode.Latitude, last.FromNode.Longitude), (last.ToNode.Latitude, last.ToNode.Longitude) };
                 arrival.AddRange(points);
@@ -139,6 +135,44 @@ public static class EntryStubOnward
             }
         }
         return reversed;
+    }
+
+    /// <summary>
+    /// Whether an entry stub comes onto the destination runway's pavement no more than
+    /// <see cref="MaxDownRunwayMeters"/> farther down it than the route's destination node: only then does having one
+    /// settle that the route reaches its runway (<see cref="RunwayReachGate.WithEntryStub"/>). A cut-off tail can touch
+    /// the runway far down it on its way to a node beside it, and that route's warning must stand.
+    /// </summary>
+    /// <param name="stub">From the hold on; one that never touches the recorded pavement (it ends just before the
+    /// runway's recorded end, [STR-20]) is measured to its last point.</param>
+    public static bool MeetsRunwayNearEntry(TaxiGraph? graph, IReadOnlyList<(double Lat, double Lon)>? stub,
+        string? destDesignator, double takeoffHeadingTrue, TaxiNode? entry)
+    {
+        if (graph == null || stub is not { Count: >= 2 } || string.IsNullOrEmpty(destDesignator)) return false;
+        if (entry == null) return true;
+        var destination = graph.RunwayCenterlines
+            .Where(line => line != null && RouteRunwayCrossings.CenterlineHasDesignator(line, destDesignator))
+            .Select(line => RunwayShape.For(line)).ToList();
+        for (int i = 1; i < stub.Count; i++)
+        {
+            var (a, b) = (stub[i - 1], stub[i]);
+            int steps = Math.Max(1, (int)Math.Ceiling(TaxiGraph.FastDistanceMeters(a.Lat, a.Lon, b.Lat, b.Lon) / SampleMeters));
+            for (int k = 1; k <= steps; k++)
+            {
+                double t = (double)k / steps;
+                var p = (Lat: a.Lat + (b.Lat - a.Lat) * t, Lon: a.Lon + (b.Lon - a.Lon) * t);
+                if (destination.Any(s => s.Contains(p.Lat, p.Lon, 0.0)))
+                    return DownRunway(entry, p, takeoffHeadingTrue) <= MaxDownRunwayMeters;
+            }
+        }
+        return DownRunway(entry, stub[^1], takeoffHeadingTrue) <= MaxDownRunwayMeters;
+    }
+
+    /// <summary>How many metres farther down the runway, in the takeoff direction, the point is than the entry.</summary>
+    private static double DownRunway(TaxiNode entry, (double Lat, double Lon) p, double takeoffHeadingTrue)
+    {
+        double off = NavigationCalculator.CalculateBearing(entry.Latitude, entry.Longitude, p.Lat, p.Lon) - takeoffHeadingTrue;
+        return TaxiGraph.FastDistanceMeters(entry.Latitude, entry.Longitude, p.Lat, p.Lon) * Math.Cos(off * Math.PI / 180.0);
     }
 
     private sealed record Step(TaxiNode Node, TaxiNode From, Step? Previous, bool OnOtherRunway, double Meters)

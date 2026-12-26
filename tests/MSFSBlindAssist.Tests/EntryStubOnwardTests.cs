@@ -136,6 +136,32 @@ public class EntryStubOnwardTests
         Assert.NotNull(EntryStubOnward.Find(graph, route, 0, "18", 180.0, route.Segments[^1].ToNode));
     }
 
+    // Second review 2026-12-26: the limit was measured from the destination node also for a route that never came to it. A clearance
+    // ending on N2, 600 m down the runway, ends there because the pilot asked for it, and its way on was refused.
+    [Fact]
+    public void A_route_ended_on_a_taxiway_far_down_the_runway_is_measured_from_its_own_end()
+    {
+        var graph = Field(Line(At(100, 700), At(60, 700), "A"), Line(At(60, 700), At(0, 700), "A"));
+        var route = Route(graph, At(100, 700), At(60, 700));
+        AssertPath(EntryStubOnward.Find(graph, route, 0, "36", 0.0, NodeAt(graph, Hold))!, At(0, 700));
+    }
+
+    // And a tail that touches the runway far down it settled, just by being there, that the route reached its runway: the warning
+    // about the node 450 m aside was no longer spoken.
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(240, true)]
+    [InlineData(260, false)]
+    public void Only_a_stub_that_meets_the_runway_near_the_entry_settles_that_it_is_reached(double north, bool near)
+    {
+        var graph = Field(Line(Hold, At(0, 100), "A"));
+        var entry = NodeAt(graph, Hold);
+        var stub = new[] { At(100, north), At(60, north), At(0, north) };
+        Assert.Equal(near, EntryStubOnward.MeetsRunwayNearEntry(graph, stub, "36", 0.0, entry));
+        Assert.True(EntryStubOnward.MeetsRunwayNearEntry(graph, stub, "18", 180.0, entry));
+        Assert.False(EntryStubOnward.MeetsRunwayNearEntry(graph, null, "36", 0.0, entry));
+    }
+
     // The lineup tone hands over 8 m before the stub's end, which must not be before the pavement's edge.
     [Theory]
     [InlineData(21)]
