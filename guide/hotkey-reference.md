@@ -440,7 +440,7 @@ Q and A read in metres when the FCU's METRIC ALT button is on.
 ### RMP window (Input Ctrl+Shift+R) {#hk-a350-rmp}
 
 - **Ctrl+1** to **Ctrl+3** — Pick the radio line.
-- Digits and the point — Typed into the RMP's keypad as you type; the leading 1 and the point are optional. **Backspace** deletes the last digit and says what is left.
+- Digits — Typed into the RMP's keypad as you type; the leading 1 and the point are optional. **Backspace** deletes the last digit and says what is left.
 - **Enter** — Load the frequency as the line's standby and read the line back.
 - **Alt+1** to **Alt+3** — Swap that line's standby in and read it back.
 - **Alt+T**, then four digits from 0 to 7 — Set the squawk (**Escape** cancels).

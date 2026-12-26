@@ -11,13 +11,12 @@ public static class A350Rmp
     /// <summary>The page keys, in the panel's order.</summary>
     public static readonly IReadOnlyList<string> Pages = new[] { "VHF", "HF", "TEL", "SQWK", "MENU", "NAV" };
 
-    /// <summary>The keypad key a typed character presses, or null.</summary>
-    public static string? KeyFor(char c) => c switch
-    {
-        >= '0' and <= '9' => c.ToString(),
-        '.' => "PERIOD",
-        _ => null,
-    };
+    /// <summary>The keypad key a typed character presses, or null. A typed point presses none: the aircraft puts the point itself and never
+    /// takes the keypad's own on any page (2.0.0, live 2026-12-26), so waiting for it to be taken ended "118.075" at "118".</summary>
+    public static string? KeyFor(char c) => c is >= '0' and <= '9' ? c.ToString() : null;
+
+    /// <summary>The keypad keys a typed text presses, its point left out (<see cref="KeyFor"/>).</summary>
+    public static IEnumerable<string> KeysFor(string typed) => typed.Select(KeyFor).OfType<string>();
 
     public static string LineSelectKey(int line) => "LSK" + line;
 
@@ -116,12 +115,12 @@ public static class A350Rmp
             string text = typed.Contains('.') || typed.Length != 5 ? typed : typed[..3] + "." + typed[3..];
             if (!text.All(c => char.IsAsciiDigit(c) || c == '.') || !double.TryParse(text, System.Globalization.NumberStyles.Float, culture, out double mhz) || mhz is < 108 or > 117.95)
                 return null;
-            return mhz.ToString("000.00", culture).Select(c => KeyFor(c)!).ToList();
+            return KeysFor(mhz.ToString("000.00", culture)).ToList();
         }
         // The keypad's own digits alone: a digit of another script is one to char.IsDigit and none to the parse, which threw.
         if (typed.Length is 0 or > 3 || !typed.All(char.IsAsciiDigit) || int.Parse(typed, culture) > 360)
             return null;
-        return typed.PadLeft(3, '0').Select(c => KeyFor(c)!).ToList();
+        return KeysFor(typed.PadLeft(3, '0')).ToList();
     }
 
     /// <summary>A squawk for the stock XPNDR_SET (BCD, one octal digit a nibble), or null unless four digits 0-7. The

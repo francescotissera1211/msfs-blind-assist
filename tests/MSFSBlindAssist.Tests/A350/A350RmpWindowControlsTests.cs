@@ -217,6 +217,20 @@ public class A350RmpWindowControlsTests
         Assert.True(Press(window, Keys.D1));
     }
 
+    // From a page button too: "Line 1" was said, the frequency typed next went nowhere, and Enter pressed VHF again (OTHH, 2026-12-26).
+    [Fact]
+    public void A_line_picked_from_a_button_takes_the_digits_typed_next()
+    {
+        var sent = new List<string>();
+        using var window = Build(sent);
+        var keys = window.Controls.OfType<FlowLayoutPanel>().Last();
+        window.ActiveControl = keys.Controls[0];
+        Assert.IsType<Button>(keys.Controls[0]);
+        Assert.True(Press(window, Keys.Control | Keys.D1));
+        Assert.Same(window.DisplayList, window.ActiveControl);
+        Assert.True(Press(window, Keys.D1));
+    }
+
     private static async Task Until(Func<bool> met)
     {
         var limit = DateTime.UtcNow.AddSeconds(20);

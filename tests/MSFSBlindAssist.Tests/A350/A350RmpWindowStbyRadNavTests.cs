@@ -222,10 +222,10 @@ public class A350RmpWindowStbyRadNavTests
 
     // A frequency: its left-hand key empties it, then the digits; a course: its right-hand key, then three digits.
     [Theory]
-    [InlineData("v2_rmp1_nav_lsk1.json", 0, "110.9", new[] { "ADK1", "1", "1", "0", "PERIOD", "9", "0" })]
-    [InlineData("v2_rmp1_nav_ls_adk1.json", 0, "11090", new[] { "ADK1", "1", "1", "0", "PERIOD", "9", "0" })]
+    [InlineData("v2_rmp1_nav_lsk1.json", 0, "110.9", new[] { "ADK1", "1", "1", "0", "9", "0" })]
+    [InlineData("v2_rmp1_nav_ls_adk1.json", 0, "11090", new[] { "ADK1", "1", "1", "0", "9", "0" })]
     [InlineData("v2_rmp1_nav_lsk1.json", 1, "298", new[] { "LSK1", "2", "9", "8" })]
-    [InlineData("v2_rmp1_nav_lsk2.json", 2, "115.20", new[] { "ADK2", "1", "1", "5", "PERIOD", "2", "0" })]
+    [InlineData("v2_rmp1_nav_lsk2.json", 2, "115.20", new[] { "ADK2", "1", "1", "5", "2", "0" })]
     [InlineData("v2_rmp1_nav_lsk2.json", 3, "70", new[] { "LSK2", "0", "7", "0" })]
     public async Task A_value_typed_on_a_field_goes_to_that_fields_key(string page, int line, string typed, string[] keys)
     {
