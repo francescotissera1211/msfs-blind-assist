@@ -84,11 +84,43 @@ public class A350RmpTuningTests
     public async Task A_tune_whose_key_is_not_taken_loads_nothing()
     {
         var def = Definition();
+        _screens[2] = new[] { Vhf(1, "118.750", "118___") };   // what stands: the half-typed entry, no frequency to read back
         def.RmpKeyTaken = (_, _, key) => Task.FromResult<bool?>(key != "7");
         Assert.True(Type(def, A350RmpTuning.StandbyKey(2, 1), "118.705"));
         await Settled(() => _speech.All.Count > 0);
         Assert.Equal(A350Rmp.Press(2, "7"), _sent[^1]);
-        Assert.Single(_speech.All);
+        // Never "sent to VHF 1", and the RMP was read (review 2026-12-26).
+        Assert.Equal("118.705 not set on VHF 1: the aircraft is not taking the RMP's keys", Assert.Single(_speech.All));
+    }
+
+    // An activation key it never takes leaves the active alone; a swap says so of the active.
+    [Fact]
+    public async Task A_swap_whose_key_is_not_taken_says_the_keys_were_not_taken()
+    {
+        var def = Definition();
+        def.RmpKeyTaken = (_, _, key) => Task.FromResult<bool?>(key != "ADK1");
+        Assert.True(def.HandleUIVariableSet(A350RmpTuning.SwapKey(2, 1), 1, def.GetVariables()[A350RmpTuning.SwapKey(2, 1)], _sim, _speech));
+        await Settled(() => _speech.All.Count > 0);
+        Assert.Equal("VHF 1 not swapped: the aircraft is not taking the RMP's keys", Assert.Single(_speech.All));
+    }
+
+    // A tune of 17 keys outlasts the echo's window when each waits for its frame: the radio call-out then said the standby beside the
+    // read-back (review 2026-12-26). The window is armed again at each key.
+    [Fact]
+    public async Task The_stock_mirror_stays_the_tunes_echo_however_long_its_keys_take()
+    {
+        var def = Definition(ms => { _now += ms; return Task.CompletedTask; });
+        long start = _now;
+        int asks = 0, lapsed = 0;
+        def.RmpKeyTaken = (_, _, _) =>
+        {
+            if (!def.WindowEchoActive(A350RadioCallouts.StandbyKey(1))) lapsed++;
+            return Task.FromResult<bool?>(++asks % 10 == 0);   // some 400 ms a key
+        };
+        Assert.True(Type(def, A350RmpTuning.StandbyKey(2, 1), "118.705"));
+        await Settled(() => _speech.All.Count > 0);
+        Assert.True(_now - start > 2 * IniBuildsA350Definition.WindowEchoMs);
+        Assert.Equal(0, lapsed);
     }
 
     // Where the state cannot be read the keys go at the fixed pace, as before, and are not asked for again in that run.

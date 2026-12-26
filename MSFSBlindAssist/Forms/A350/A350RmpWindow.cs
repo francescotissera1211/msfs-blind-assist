@@ -356,19 +356,37 @@ public sealed class A350RmpWindow : Form
 
     private void Press(int rmp, IEnumerable<string> keys, Func<Task>? then = null)
     {
-        var ask = _keyTaken;
-        bool stopped = false;   // a key the aircraft did not take ends these keys; what reads them back still runs
+        int run = _keyRun;
         foreach (var key in keys)
             _work.Enqueue(async () =>
             {
-                if (stopped) return;
+                if (run != _keyRun) return;
                 _send(A350Rmp.Press(rmp, key));
-                bool? taken = await A350Rmp.TakenAsync(ask, rmp, key, Task.Delay);
-                stopped = taken == false;
-                if (taken == null) ask = null;
+                bool? taken = await A350Rmp.TakenAsync(_keysAskable ? _keyTaken : null, rmp, key, Delay);
+                if (taken == null) _keysAskable = false;
+                if (taken == false) KeysNotTaken();
             });
-        if (then != null) _work.Enqueue(then);
+        if (then != null) _work.Enqueue(() => run == _keyRun ? then() : Task.CompletedTask);
         if (!_pumping) _ = PumpAsync();
+    }
+
+    /// <summary>The run of keys the queued ones belong to: each typed character is a press of its own, so a key the aircraft did not take
+    /// ends every key queued behind it, the line's key too, not its own press's alone (review 2026-12-26: the rest loaded a frequency short
+    /// of a digit).</summary>
+    private int _keyRun;
+
+    /// <summary>Whether the keys can be asked for; once not, the keys queued go at the fixed pace, and the next run asks again.</summary>
+    private bool _keysAskable = true;
+
+    /// <summary>Ends the run [A350-68]: what was typed is forgotten, so the next character starts a fresh entry, and it is said, as the
+    /// digits were echoed; nothing waits any longer for what the unsent keys would have changed.</summary>
+    private void KeysNotTaken()
+    {
+        _keyRun++;
+        _entry.Forget();
+        _keyWait++;
+        _asked = null;
+        if (!IsDisposed) _announcer.AnnounceImmediate(A350Rmp.KeysNotTakenSaid);
     }
 
     private async Task PumpAsync()
@@ -384,7 +402,11 @@ public sealed class A350RmpWindow : Form
             // Best-effort: the next key starts a new pump; each distinct failure once a window.
             if (_failures.Add(ex.Message)) Utils.Logging.Log.Warn("A350Display", "RMP window keys: " + ex);
         }
-        finally { _pumping = false; }
+        finally
+        {
+            _pumping = false;
+            _keysAskable = true;
+        }
     }
 
     /// <summary>A tune from a tuning panel or the Surroundings window emptied RMP <paramref name="rmp"/>'s entry with its own CLR

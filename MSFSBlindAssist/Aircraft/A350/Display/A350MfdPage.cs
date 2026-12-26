@@ -199,6 +199,14 @@ public static class A350MfdPage
                 if (cells[k] is { Colour: "amber", Y: > SurvBodyTop and < SurvBodyBottom } c && c.Text.Any(char.IsLetter)   // a value is no function
                     && !selectors.Any(b => c.X >= b.X && c.X <= b.X + b.W && c.Y >= b.Y - 50 && c.Y < b.Y))
                     cells[k] = c with { Text = c.Text + Inop, Colour = SurvHeadings.Contains(c.Text) ? "white" : "green" };
+            // DEFAULT SETTINGS stands in a frame titled SURV, right of the TCAS box: the title reads with its key ("SELECT SURV DEFAULT
+            // SETTINGS?", the aircraft asks), not on a row of its own among TCAS's boxes (live 2026-12-26).
+            if (cells.FirstOrDefault(c => c.Text == "DEFAULT" && c.Y > SurvBodyTop) is { } key
+                && cells.FirstOrDefault(c => c.Text == "SURV" && c.Y > SurvBodyTop && c.Y < key.Y && Math.Abs(c.X - key.X) <= 30) is { } frame)
+            {
+                cells[cells.IndexOf(key)] = key with { Text = "SURV DEFAULT" };
+                cells.Remove(frame);
+            }
         }
         // The green dot speed's label is no text but a drawn green circle (PERF T.O, live): the screen's text made from a shape,
         // a cell before every element (place -1), never hidden by a pop-up.
