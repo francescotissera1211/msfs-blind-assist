@@ -442,16 +442,11 @@ public partial class TaxiGuidanceManager : IDisposable
     private int _approachJunctionIndex = -1;
     private TaxiRoute? _turnImminentJunctionRoute;
     private int _turnImminentJunctionIndex = -1;
-    // The bend whose one notice was said at its first corner (RouteAhead.BendAt): the corners after
-    // _bendFirstIndex up to _bendLastIndex say nothing of their own.
-    private TaxiRoute? _bendRoute;
-    private int _bendFirstIndex = -1;
-    private int _bendLastIndex = -1;
 
     private void ResetJunctionCallouts()
     {
-        _approachJunctionRoute = _turnImminentJunctionRoute = _bendRoute = null;
-        _approachJunctionIndex = _turnImminentJunctionIndex = _bendFirstIndex = _bendLastIndex = -1;
+        _approachJunctionRoute = _turnImminentJunctionRoute = null;
+        _approachJunctionIndex = _turnImminentJunctionIndex = -1;
     }
     // Yaw-episode tracker driving the "Straighten." rollout cue. The original
     // design armed off the route's per-junction TurnAngleDegrees — DEAD ON REAL

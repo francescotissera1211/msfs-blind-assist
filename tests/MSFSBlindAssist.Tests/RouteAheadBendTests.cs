@@ -98,7 +98,7 @@ public class RouteAheadBendTests
             "MSFSBlindAssist", "Services", "TaxiGuidanceManager.Announcements.cs"));
 
         Assert.Contains("RouteAhead.BendAt(_route.Segments, junction.Index, SHARP_TURN_ANGLE_DEG)", source);
-        Assert.Contains("if (ReferenceEquals(_bendRoute, _route) && junction.Index > _bendFirstIndex && junction.Index <= _bendLastIndex)", source);
+        Assert.Contains("if (IsInSaidBend(junction.Index)) return;", source);
     }
 
     private static string RepoRoot()
