@@ -674,7 +674,7 @@ public class A350MfdEveryPageTests
             "IRS 1: NAV, 0.1 NM, green",
             "IRS 2: NAV, 0.1 NM, green",
             "IRS 3: NAV, 0.3 NM, green",
-            "IRS 1 button",
+            "IRS 1 button, selected",
             "IRS 2 button",
             "IRS 3 button",
             "FREEZE * IRS DATA button",
