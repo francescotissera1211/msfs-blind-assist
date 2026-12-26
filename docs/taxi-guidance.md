@@ -4794,6 +4794,8 @@ On success the summary names the lead-in explicitly — *"Route to Runway 23 via
 - Unconstrained routes (no user taxiway sequence): `FindNearestNodeInDirection` is still used; lead-in logic is bypassed entirely.
 - `TryRecalculateRoute`: always uses the heading-aware `FindNearestNodeInDirection`; the lead-in is a `LoadRoute`-only feature.
 
+**Parked on a stand (2026-12-26).** `FindNearestNodeInDirection` answers with the aircraft's own stand when it is parked on it (`TaxiGraph.StandParkedOn`): the stand's node within 5 m, or up to 30 m behind the tail with the stand's lead-in behind it too. The search ahead skips a node under the aircraft, and ahead of a parked aircraft are the terminal and the stands next door: at OTHH C8 a route began on C6's lead-in, and one to C6 could not be built. Census over 56 airports (fs2024, nose-in, 8 m past the point): 7,673 of 11,911 stands began at another stand, now 40. A stand being passed has its lead-in across the nose and does not count.
+
 **Verification:** verified in-sim — the CYYZ GB/GC stand → runway 23 via A, H departure (2026-06-17). The route now starts at the apron node nearest the aircraft, and the lead-in follows the AJ taxiway onto A — the steering-tone target tracks the AJ centreline within ~3 m — instead of the earlier ~64 m straight beeline across the grass north of AJ; the route summary names the lead-in. The pure helper math (`TaxiLeadIn.Extract` / `IsAcceptable` / `Clause`) is small and self-contained in `Navigation/TaxiLeadIn.cs`.
 
 ### Route start on a runway [RTE-37]
