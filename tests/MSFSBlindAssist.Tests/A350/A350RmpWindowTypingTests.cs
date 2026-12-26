@@ -30,6 +30,39 @@ public class A350RmpWindowTypingTests
         Assert.Equal(new[] { "1", "2", "1", "point", "5" }, speech.Interrupts);
     }
 
+    // Review 2026-12-26: every character is a press of its own, so a digit the aircraft never took ended only itself: the later digits and
+    // the line's key still went, and loaded a frequency short of it. What was typed after it is not sent, it is said, and the next
+    // character starts a fresh entry.
+    [Fact]
+    public async Task A_key_not_taken_ends_the_whole_entry_and_says_so()
+    {
+        var page = A350Fixtures.Capture("v2_rmp1_vhf.json");
+        var speech = new SpeechCapture();
+        var sent = new List<string>();
+        var seven = new TaskCompletionSource<bool?>();
+        using var window = new A350RmpWindow(_ => page, _ => Task.FromResult<A350DrawCapture?>(page), _ => false,
+            rpn => { lock (sent) sent.Add(rpn); }, speech, keyTaken: (_, key) => key == "7" ? seven.Task : Task.FromResult<bool?>(true))
+            { Delay = _ => Task.CompletedTask };
+        var processKey = typeof(A350RmpWindow).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        processKey.Invoke(window, new object[] { new Message(), Keys.F5 });
+        foreach (char c in "118705")
+            window.TypeCharacter(c);
+        processKey.Invoke(window, new object[] { new Message(), Keys.Enter });
+        await Until(() => { lock (sent) return sent.Count > 0 && sent[^1] == A350Rmp.Press(1, "7"); });
+        seven.SetResult(false);
+        await Until(() => speech.All.Contains(A350Rmp.KeysNotTakenSaid));
+        lock (sent)
+        {
+            Assert.Equal(A350Rmp.Press(1, "7"), sent[^1]);   // neither 0 and 5 nor the line's key
+            sent.Clear();
+        }
+        Assert.Single(speech.All, A350Rmp.KeysNotTakenSaid);
+        window.TypeCharacter('1');
+        var fresh = A350RmpEntry.FreshKeys(1).Append("1").Select(k => A350Rmp.Press(1, k)).ToList();
+        await Until(() => { lock (sent) return sent.Count == fresh.Count; });
+        lock (sent) Assert.Equal(fresh, sent);
+    }
+
     // Whole-branch review (2026-11-13): a page key's read-back took the RMP from the side box when it ran, after the keys were
     // sent. With another RMP picked meanwhile, the key went to RMP 1 and RMP 2's screen was read as what it changed. The
     // read-back is of the RMP the key went to, and with another picked it reads nothing.

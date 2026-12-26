@@ -46,6 +46,9 @@ public static class A350Rmp
     /// seconds.</summary>
     private const int KeyAskMs = 40, KeyAsks = 25;
 
+    /// <summary>What an entry ended by a key the aircraft did not take says, as the KCCU's does (<see cref="Display.A350MfdInput.KeysNotTakenSaid"/>).</summary>
+    public const string KeysNotTakenSaid = "The aircraft is not taking the RMP's keys: the entry was not finished. Type it again.";
+
     /// <summary>Waits after a key was sent until the aircraft has taken it [A350-68]: the keys of one update it takes in its own order, the
     /// line's key before the digits, so in a slow frame a frequency was loaded without its last digit. False when it does not take it: send no
     /// more of that entry. Null, after the fixed gap, when it cannot be told (<paramref name="taken"/> null, or its answer).</summary>

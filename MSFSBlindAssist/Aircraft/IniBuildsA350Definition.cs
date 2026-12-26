@@ -337,22 +337,29 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
 
     /// <summary>Presses <paramref name="keys"/> on RMP <paramref name="rmp"/>, each once the aircraft took the one before, then reads VHF
     /// <paramref name="line"/>'s slot off its screen until <paramref name="done"/> holds or the reads run out; null when stopped (checked
-    /// before each key) or never read. Lines 1 and 2's stock mirrors are its echo throughout (<see cref="NoteOwnTune"/>).
-    /// <paramref name="seen"/> is given each screen read.</summary>
+    /// before each key), never read or a key was not taken, which <paramref name="notTaken"/> is told. Lines 1 and 2's stock mirrors are its
+    /// echo throughout (<see cref="NoteOwnTune"/>). <paramref name="seen"/> is given each screen read.</summary>
     private async Task<double?> PressRmpKeysAsync(SimConnectManager sim, int rmp, int line, IReadOnlyList<string> keys, bool active,
-        Func<double?, bool> done, Func<bool> stopped, Action<IReadOnlyList<A350.Display.RmpLine>>? seen = null)
+        Func<double?, bool> done, Func<bool> stopped, Action<IReadOnlyList<A350.Display.RmpLine>>? seen = null, Action? notTaken = null)
     {
-        NoteOwnTune(line);
         RmpTuned?.Invoke(rmp);   // before the first key: its CLR presses empty the RMP's entry
-        Func<int, string, Task<bool?>>? ask = (r, k) => RmpKeyTaken(sim, r, k);
+        Func<int, string, Task<bool?>>? ask = (r, k) =>
+        {
+            NoteOwnTune(line);   // at each ask: the keys, each waiting for the last, outlast one echo window
+            return RmpKeyTaken(sim, r, k);
+        };
         foreach (string key in keys)
         {
             if (stopped())
                 return null;
+            NoteOwnTune(line);
             Send(sim, A350Rmp.Press(rmp, key));
             bool? taken = await A350Rmp.TakenAsync(ask, rmp, key, Delay);
             if (taken == false)
-                break;   // the rest would load an entry short of a digit; the read-back says what stands
+            {
+                notTaken?.Invoke();   // the rest would load an entry short of a digit
+                return null;
+            }
             if (taken == null)
                 ask = null;
         }
@@ -442,13 +449,14 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
             before = Mirror(swap ? A350RadioCallouts.ActiveKey(line) : A350RadioCallouts.StandbyKey(line));
             expected = swap ? Mirror(A350RadioCallouts.StandbyKey(line)) : frequencyHz;
             var keys = frequencyHz is int hz ? A350Rmp.ComTuningKeys(hz, false, line) : A350Rmp.SwapKeys(line);
+            bool taken = true;
             string? shown = null;   // the active as the last read drew it: a swap into the datalink mode shows DATA, no frequency
             double? after = await PressRmpKeysAsync(sim, rmp, line, keys, swap,
                 read => expected is double e ? Services.Com1Tuning.Holds(read, (int)e) : read != null, Stopped,
-                lines => shown = A350.Display.A350RmpPage.VhfShown(lines, line, active: true));
+                lines => shown = A350.Display.A350RmpPage.VhfShown(lines, line, active: true), () => taken = false);
             if (Stopped())
                 return;
-            announcer.Announce(frequencyHz is int asked
+            announcer.Announce(!taken ? A350RmpTuning.KeysNotTaken(line, frequencyHz) : frequencyHz is int asked
                 ? A350RmpTuning.ReadBack(line, false, asked, before, after)
                 : A350RmpTuning.SwapReadBack(line, expected, before, after, shown));
         }
