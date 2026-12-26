@@ -215,8 +215,8 @@ public class A350SdPageTests
         // _hyd_both_failed, _hyd_wheel_on_line, _hyd_scrolled, _limitations_all_prims_failed), and the twenty of A350SdGaugesTests
         // (four WHEEL pages of the flight of 2026-12-24, the rest set at the gate on 2026-12-25), and of 2026-12-26 ENG with igniters
         // firing (_eng1relight2, a relight in the air; _eng_start2_b), STATUS with an engine shut down (_status_eng1off) and ELEC AC with
-        // the RAT out (_elac_rat_out).
-        Assert.Equal(148, files.Count);
+        // the RAT out (_elac_rat_out), and the ash cloud's flight: a procedure opened from ABN PROC (_ashproc, _proc_deactivate).
+        Assert.Equal(150, files.Count);
         var bare = new List<string>();
         foreach (var file in files)
         {
