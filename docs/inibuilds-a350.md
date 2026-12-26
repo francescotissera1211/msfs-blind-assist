@@ -553,13 +553,12 @@ OISes' four windows have their own keys too; the FAP and the printer are opened 
 - **A failure's mark.** The tablet colors an armed failure's list yellow (class `armed`) and an active one's red
   (`failure-active`); the list says it after its mode, "Dynamic, armed" or "Instant, active", active winning
   (`A.failureMark`, the item's `valueNote`; the list view, whose list is a box, says it at the end of the name,
-  "GEN 1A FAULT, armed"). Taken from the tablet's style sheet: no page with either state has been captured, so the
-  words are unheard in the sim.
+  "GEN 1A FAULT, armed"). Taken from the tablet's style sheet; both heard in the sim on 2026-12-25 (OTHH, every group).
 
 ## The cabin panel and the printer
 
 The cabin panel is `ini-fap-a350` on 2.0.0; its agent and window are the 1.2.8 ones, opened from the windows list (Input
-Ctrl+Shift+F, entry FAP), and its pages have not been walked on 2.0.0. The printer is read from the printer's paper over the
+Ctrl+Shift+F, entry FAP), and its pages were walked on 2.0.0 on 2026-12-26 (OTHH, the A350-900 ULR). The printer is read from the printer's paper over the
 Coherent debugger (`A350Printout`, `A350PrinterWatch`, `A350PrinterWindow`); 2.0.0 keeps two printer paintings. A printer
 that cannot be read says so in the window's box while nothing was read yet, and on F5. Its two
 status lights read `INI_PRINTER_STATUS_1` and `_2`, both 0 with the printer idle on AC; what each tells is not measured.
@@ -666,8 +665,6 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   its toolbar text without a button. Said as "Sim paused" and "Sim unpaused" (`A350PauseAlerts`).
 - **The crash window**: wired ([A350-35]), but not yet heard in the app: a crash with the app reading it.
 - **The refuel panel**: no panel or reader built.
-- **The cabin panel**: its pages not walked on 2.0.0; the printer's titles and its status lights not checked against a
-  2.0.0 print.
-- **Tablet**: a failure armed or active.
+- **The printer**: its titles and its status lights not checked against a 2.0.0 print.
 - **Pauses**: the autopilot-disconnect protection's pause.
 - **Panels**: the 18 typed rows the sweep did not drive.
