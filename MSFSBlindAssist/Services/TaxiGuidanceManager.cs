@@ -4508,6 +4508,8 @@ public partial class TaxiGuidanceManager : IDisposable
         if (pick == null || pick.Value.NodeId == _lastIncursionWarnedNodeId)
             return;
         string rwy = pick.Value.SpokenName;
+        // Spoken by the runway end the route was announced with; the judgements below keep the scenery's name.
+        string said = RouteRunwayCrossings.AsTheRouteNames(_route, _route?.DestinationName, rwy);
         var pickNode = _graph.Nodes[pick.Value.NodeId];
         if (pick.Value.OnRoute && inIncursionCooldown)
             return;
@@ -4527,8 +4529,8 @@ public partial class TaxiGuidanceManager : IDisposable
                 AbsLateralFromRunwayMeters(pickNode.Latitude, pickNode.Longitude, _rolloutRunway.StartLat, _rolloutRunway.StartLon, _rolloutRunwayHeadingTrue));
             if (!vacatingOwnRunway)
                 SpeakNow(PlannedLineIsACrossing(pick.Value.NodeId)
-                    ? $"Crossing {rwy}."
-                    : $"Passing the {rwy} hold line.");
+                    ? $"Crossing {said}."
+                    : $"Passing the {said} hold line.");
         }
         else if (_route != null && IsTrackingRoute(lat, lon))
         {
@@ -4551,11 +4553,11 @@ public partial class TaxiGuidanceManager : IDisposable
         }
         else if (inIncursionCooldown)
         {
-            QueueSpeech($"Warning: approaching {rwy}, off route.");
+            QueueSpeech($"Warning: approaching {said}, off route.");
         }
         else
         {
-            SpeakNow($"Warning: approaching {rwy}, off route.");
+            SpeakNow($"Warning: approaching {said}, off route.");
         }
         _lastIncursionWarnedNodeId = pick.Value.NodeId;
         _lastIncursionWarningTime = MSFSBlindAssist.Utils.SimClock.UtcNow;

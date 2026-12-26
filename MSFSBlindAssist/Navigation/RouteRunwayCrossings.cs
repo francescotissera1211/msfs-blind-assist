@@ -206,6 +206,38 @@ public static class RouteRunwayCrossings
     }
 
     /// <summary>
+    /// A scenery hold line's name with each runway called by the END the route was announced with: the route's own
+    /// runway events (<see cref="TaxiRouteRunwayEvent.Designator"/>), or the runway it goes to. The scenery names a
+    /// line after the runway end nearer to it, so the pilot was held short of 30L and then told "Crossing runway 12R
+    /// at K7." at the same line (OMDB, 2026-12-26). Only the designator changes, the place stays; a runway the route
+    /// was not told with, or one it named by this very end, keeps the scenery's name.
+    /// </summary>
+    public static string AsTheRouteNames(TaxiRoute? route, string? destinationName, string sceneryName)
+    {
+        return RunwayToken.Replace(sceneryName, m =>
+        {
+            string end = NormalizeDesignator(m.Groups[1].Value);
+            string other = Reciprocal(end);
+            bool toldTheOther = false;
+            if (route?.RunwayEvents is { } events)
+                foreach (var e in events)
+                {
+                    string told = NormalizeDesignator(e.Designator);
+                    if (told == end) return m.Value;
+                    toldTheOther |= told == other;
+                }
+            if (destinationName is not null
+                && destinationName.TrimStart().StartsWith("Runway ", StringComparison.OrdinalIgnoreCase))
+            {
+                string told = NormalizeDesignator(StripRunwayPrefix(destinationName));
+                if (told == end) return m.Value;
+                toldTheOther |= told == other;
+            }
+            return toldTheOther ? m.Value[..^m.Groups[1].Length] + other : m.Value;
+        });
+    }
+
+    /// <summary>
     /// Label policy for the stop an automatic runway hold places
     /// (<see cref="InsertRunwayHoldShorts"/>). Returns the
     /// label to write, or null to KEEP the existing label. Rules:
