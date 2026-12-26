@@ -1298,15 +1298,9 @@ public static class A350GroundDisplays
         return ((h - SfdPitchZeroY) / SfdPitchPxPerDegree, -turn * 180 / Math.PI);
     }
 
-    /// <summary>The standby flight display: speed and altitude (its tapes), pitch and bank (its ladder), baro, heading (its scale,
-    /// read at the index), position and its source; flags as drawn.</summary>
-    public static IReadOnlyList<string> ReadSfd(A350DrawCapture capture)
+    /// <summary>A standby display's flags, each black on a filled box in the flag's colour, said as "HDG flag, amber".</summary>
+    private static void StandbyFlags(A350DrawCapture capture, IReadOnlyList<DrawnCell> cells, HashSet<DrawnCell> used, List<string> o)
     {
-        var cells = Cells(capture.Texts);
-        var used = new HashSet<DrawnCell>();
-        var o = new List<string>();
-        // Its flags, each black on a filled box in the flag's colour (OTHH, 2026-12-25: HDG on amber with the IRs failed, ATT, SPD and ALT
-        // while it aligns), and its alignment's countdown, INIT with its seconds in red.
         foreach (var flag in capture.Texts.Where(t => !t.Clipped && t.ColourName == "black" && t.Text.Trim().Length > 1 && t.Text.All(char.IsLetter))
             .OrderBy(t => t.Y).ThenBy(t => t.X))
         {
@@ -1317,6 +1311,18 @@ public static class A350GroundDisplays
             used.UnionWith(cells.Where(c => c.Text == flag.Text.Trim() && c.X == flag.X && c.Y == flag.Y));
             o.Add($"{flag.Text.Trim()} flag, {A350Rgba.NameOf(box.Colour)}");
         }
+    }
+
+    /// <summary>The standby flight display: speed and altitude (its tapes), pitch and bank (its ladder), baro, heading (its scale,
+    /// read at the index), position and its source; flags as drawn.</summary>
+    public static IReadOnlyList<string> ReadSfd(A350DrawCapture capture)
+    {
+        var cells = Cells(capture.Texts);
+        var used = new HashSet<DrawnCell>();
+        var o = new List<string>();
+        // Its flags (HDG with the IRs failed, ATT, SPD and ALT while it aligns: OTHH, 2026-12-25), and its alignment's countdown, INIT
+        // with its seconds in red.
+        StandbyFlags(capture, cells, used, o);
         if (cells.FirstOrDefault(c => c.Text == "INIT") is { } init)
         {
             var count = cells.Where(c => c.Colour == init.Colour && Math.Abs(c.Y - init.Y) <= 2 && c.X >= init.X).OrderBy(c => c.X).ToList();
@@ -1425,6 +1431,7 @@ public static class A350GroundDisplays
         var cells = Cells(capture.Texts);
         var used = new HashSet<DrawnCell>();
         var o = new List<string>();
+        StandbyFlags(capture, cells, used, o);   // HDG on amber until an IR gives a heading (OTHH, 2026-12-26)
         var gs = cells.FirstOrDefault(c => c.Text == "GS");
         var gsValue = gs == null ? null : cells.FirstOrDefault(c => c != gs && Math.Abs(c.Y - gs.Y) <= 6 && c.X > gs.X && c.X - gs.X < 60);
         if (gs != null && gsValue != null)
