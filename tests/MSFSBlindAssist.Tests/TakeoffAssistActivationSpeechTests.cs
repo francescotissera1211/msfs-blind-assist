@@ -35,10 +35,19 @@ public class TakeoffAssistActivationSpeechTests
     public void A_pressed_activation_interrupts_as_before()
         => Assert.Equal(new[] { Active }, Activate(queued: null).Interrupts);
 
+    private const string Warning = "Warning: heading 341, runway heading 336. Turn left to align before rolling.";
+
     [Fact]
-    public void A_wrong_heading_interrupts_whoever_activated_it()
-        => Assert.Equal(new[] { "Warning: heading 341, runway heading 336. Turn left to align before rolling." },
-            Activate(queued: true, heading: 341).Interrupts);
+    public void A_wrong_heading_at_line_up_is_said_after_hold_position_too()
+    {
+        var speech = Activate(queued: true, heading: 341);
+        Assert.Equal(new[] { Active, Warning }, speech.All);
+        Assert.Empty(speech.Interrupts);
+    }
+
+    [Fact]
+    public void A_wrong_heading_after_a_press_interrupts_as_before()
+        => Assert.Equal(new[] { Active, Warning }, Activate(queued: null, heading: 341).Interrupts);
 
     // The wiring, from the source text: MainForm cannot be built in a test.
     [Fact]

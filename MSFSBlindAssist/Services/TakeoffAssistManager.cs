@@ -221,8 +221,8 @@ public class TakeoffAssistManager : IDisposable
     /// <param name="currentLon">Current aircraft longitude</param>
     /// <param name="currentHeadingMagnetic">Current magnetic heading in degrees</param>
     /// <param name="magVar">Magnetic variation in degrees (East positive, West negative)</param>
-    /// <param name="queued">Whether the activation sentence waits for what is being said: the line-up's own activation follows
-    /// "Lined up, … Hold position.", which it must not cut off. The heading warning interrupts either way.</param>
+    /// <param name="queued">Whether the activation sentence and the heading warning after it wait for what is being said: the
+    /// line-up's own activation follows "Lined up, … Hold position.", which neither may cut off.</param>
     public void Toggle(double currentLat, double currentLon, double currentHeadingMagnetic, double magVar, bool queued = false)
     {
         void SayActive(string text)
@@ -288,7 +288,7 @@ public class TakeoffAssistManager : IDisposable
                         int rwyHdg = (int)Math.Round(referenceRunwayHeadingMagnetic.Value);
                         int curHdg = (int)Math.Round(currentHeadingMagnetic);
                         string turn = headingDiff > 0 ? "left" : "right";
-                        announcer.AnnounceImmediate(
+                        SayActive(
                             $"Warning: heading {curHdg}, runway heading {rwyHdg}. " +
                             $"Turn {turn} to align before rolling.");
                     }
