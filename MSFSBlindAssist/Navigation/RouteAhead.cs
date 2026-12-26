@@ -363,6 +363,21 @@ public static class RouteAhead
             => ReferenceEquals(Route, route) && currentIndex <= Last;
     }
 
+    /// <summary>
+    /// Whether the notice of the junction at the end of segment <paramref name="junctionIndex"/>, not said yet, will tell the
+    /// whole curve ahead: a bend of <paramref name="sharpDegrees"/> or more to that side (<paramref name="side"/>, right
+    /// positive) begins there and the route is straight up to it. "Curving right." one second before "In 80 metres, right bend
+    /// onto taxiway M, 60 degrees." (OMDB K7, 2026-12-26) was a second word for one turn.
+    /// </summary>
+    public static bool NoticeTellsTheCurve(
+        IReadOnlyList<TaxiRouteSegment> segments, int currentIndex, int junctionIndex, int side, double sharpDegrees)
+    {
+        for (int k = currentIndex + 1; k <= junctionIndex; k++)
+            if (Math.Abs(segments[k].TurnAngleDegrees) >= BendCornerDegrees) return false;   // it curves before the junction already
+        var bend = BendAt(segments, junctionIndex, sharpDegrees);
+        return bend.LastIndex > junctionIndex && Math.Sign(bend.TotalDegrees) == side && Math.Abs(bend.TotalDegrees) >= sharpDegrees;
+    }
+
     /// <summary>The taxiway the route is on up to the end of segment <paramref name="index"/>: the last name it had, "" if none.</summary>
     public static string TaxiwayBefore(IReadOnlyList<TaxiRouteSegment> segments, int index)
     {

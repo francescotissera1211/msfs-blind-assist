@@ -415,8 +415,26 @@ public partial class TaxiGuidanceManager
             Math.Abs(_lastRouteHeadingErrorDeg) >= CURVE_ANNOUNCE_MAX_OPPOSING_ERROR_DEG)
             return;
 
+        // Nor just before the notice that tells this very curve ("In 80 metres, right bend onto taxiway M, 60 degrees.").
+        // Unlatched: should that notice never come, the cue still speaks once the junction is behind.
+        if (NoticeToComeTellsTheCurve(sign, distToTargetM)) return;
+
         _curveAnnouncedSign = sign;
         AnnounceInstruction(sign < 0 ? "Curving left." : "Curving right.");
+    }
+
+    /// <summary>Whether the advance notice of the next junction is still to be said and will tell the curve to
+    /// <paramref name="sign"/>'s side (<see cref="RouteAhead.NoticeTellsTheCurve"/>). Never for the last hop onto a
+    /// runway, whose junction has no notice.</summary>
+    private bool NoticeToComeTellsTheCurve(int sign, double distToTargetM)
+    {
+        if (_route == null
+            || RouteAhead.NextJunction(_route.Segments, _currentSegmentIndex, distToTargetM,
+                APPROACH_ANNOUNCE_MAX_M * SHARP_TURN_APPROACH_FACTOR, TURN_WORD_APPROACH_M) is not { } junction) return false;
+        if (ReferenceEquals(_approachJunctionRoute, _route) && _approachJunctionIndex == junction.Index) return false;
+        if (_isRunwayLineup && !_routeEndsFarFromRunway
+            && RouteAhead.RunEnd(_route.Segments, junction.Index) + 1 == _route.Segments.Count - 1) return false;
+        return RouteAhead.NoticeTellsTheCurve(_route.Segments, _currentSegmentIndex, junction.Index, sign, SHARP_TURN_ANGLE_DEG);
     }
 
     /// <summary>

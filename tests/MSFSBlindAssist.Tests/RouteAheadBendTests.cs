@@ -150,6 +150,37 @@ public class RouteAheadBendTests
         Assert.False(said.IsAheadOrUnderWay(null, 6));
     }
 
+    // Straight on, then onto M through four corners of 15 degrees to the right.
+    private static List<TaxiRouteSegment> OntoM(double before = 0) => Route(
+        ("K", 60, 0), ("K", 60, before), ("M", 20, before + 15), ("M", 20, before + 30), ("M", 20, before + 45), ("M", 60, before + 60));
+
+    [Fact]
+    public void A_curve_the_next_notice_will_tell_is_not_told_before_it()
+    {
+        Assert.True(RouteAhead.NoticeTellsTheCurve(OntoM(), 0, 1, side: 1, SharpDeg));
+        Assert.True(RouteAhead.NoticeTellsTheCurve(OntoM(), 1, 1, side: 1, SharpDeg));
+    }
+
+    [Fact]
+    public void A_curve_the_next_notice_will_not_tell_keeps_its_own_word()
+    {
+        Assert.False(RouteAhead.NoticeTellsTheCurve(OntoM(), 0, 1, side: -1, SharpDeg));          // the other side
+        Assert.False(RouteAhead.NoticeTellsTheCurve(OntoM(before: 15), 0, 1, side: 1, SharpDeg)); // it curves before the junction
+        var slight = Route(("K", 60, 0), ("K", 60, 0), ("M", 20, 15), ("M", 60, 30));
+        Assert.False(RouteAhead.NoticeTellsTheCurve(slight, 0, 1, side: 1, SharpDeg));            // too little for "right bend"
+        var one = Route(("K", 60, 0), ("K", 60, 0), ("M", 60, 70));
+        Assert.False(RouteAhead.NoticeTellsTheCurve(one, 0, 1, side: 1, SharpDeg));               // one corner: no curve
+    }
+
+    [Fact]
+    public void The_curve_cue_waits_for_that_notice_without_being_latched()
+    {
+        string source = File.ReadAllText(Path.Combine(RepoRoot(),
+            "MSFSBlindAssist", "Services", "TaxiGuidanceManager.Announcements.cs"));
+
+        Assert.Matches(@"if \(NoticeToComeTellsTheCurve\(sign, distToTargetM\)\) return;\s*_curveAnnouncedSign = sign;", source);
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
