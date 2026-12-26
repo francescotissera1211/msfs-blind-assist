@@ -188,6 +188,60 @@ public class TaxiRouterCrossingClearanceTests
         Assert.Equal(NodeAt(g, 0.0077, 0.0008), route!.Segments[^1].ToNode.NodeId);
     }
 
+    [Fact]
+    public void An_entry_the_pilot_picked_is_never_exchanged_for_the_last_taxiways_own()
+    {
+        var g = BuildField(EntranceOnTheFarSide(), OneRunway());
+        var route = new TaxiRouter(g) { EntryPicked = true }.FindConstrainedPath(NodeAt(g, 0.004, 0.010),
+            NodeAt(g, 0.0081, 0.0004), new List<string> { "J", "L" }, destinationIsRunway: true);
+        Assert.Contains("M1", NamesDriven(route));
+        Assert.Equal(NodeAt(g, 0.0081, 0.0004), route!.Segments[^1].ToNode.NodeId);
+    }
+
+    // Once the aircraft is on L, "L" is all that is left of the clearance: at its start, and past the junction with K.
+    [Theory]
+    [InlineData(0.004, 0.0005)]
+    [InlineData(0.0070, 0.0005)]
+    [InlineData(0.004, 0.010)]
+    public void The_only_taxiway_left_of_a_clearance_keeps_its_own_entry_too(double fromLat, double fromLon)
+    {
+        var g = BuildField(EntranceOnTheFarSide(), OneRunway());
+        var route = new TaxiRouter(g).FindConstrainedPath(NodeAt(g, fromLat, fromLon), NodeAt(g, 0.0081, 0.0004),
+            new List<string> { "L" }, destinationIsRunway: true);
+        Assert.Equal("L", NamesDriven(route)[^1]);
+        Assert.DoesNotContain("K", NamesDriven(route));
+        Assert.Equal(NodeAt(g, 0.0077, 0.0008), route!.Segments[^1].ToNode.NodeId);
+        Assert.Equal(route.Segments.Count, route.Segments.Select(s => s.ToNode.NodeId).Distinct().Count());
+    }
+
+    [Fact]
+    public void A_last_taxiway_that_meets_the_runway_far_down_it_does_not_replace_the_start_asked_for()
+    {
+        // The same field with J, L, K and L2 a kilometre further east: L meets the runway there, the lineup point is at its start.
+        var paths = EntranceOnTheFarSide().Select(p => p.Name == "M1" ? p
+            : P(p.StartLat, p.StartLon < 0.0003 ? p.StartLon : p.StartLon + 0.009, p.EndLat,
+                p.EndLon < 0.0003 ? p.EndLon : p.EndLon + 0.009, p.Name)).ToList();
+        var g = BuildField(paths, OneRunway());
+        var route = new TaxiRouter(g).FindConstrainedPath(NodeAt(g, 0.004, 0.019), NodeAt(g, 0.0081, 0.0004),
+            new List<string> { "J", "L" }, destinationIsRunway: true);
+        Assert.Equal(NodeAt(g, 0.0081, 0.0004), route!.Segments[^1].ToNode.NodeId);
+    }
+
+    [Fact]
+    public void The_route_never_ends_short_of_the_hold_line_of_the_last_taxiway()
+    {
+        var paths = EntranceOnTheFarSide(lMeetsTheRunway: false);
+        paths.Add(P(0.0070, 0.0005, 0.0077, 0.0008, "L"));
+        var toTheLine = P(0.0077, 0.0008, 0.00772, 0.0012, "L");
+        toTheLine.EndType = "HS";
+        paths.Add(toTheLine);
+        paths.Add(P(0.00772, 0.0012, 0.0080, 0.0015, "L"));
+        var g = BuildField(paths, OneRunway());
+        var route = new TaxiRouter(g).FindConstrainedPath(NodeAt(g, 0.004, 0.010), NodeAt(g, 0.0081, 0.0004),
+            new List<string> { "J", "L" }, destinationIsRunway: true);
+        Assert.Equal(NodeAt(g, 0.00772, 0.0012), route!.Segments[^1].ToNode.NodeId);
+    }
+
     // The other half of OTHH "W1, J, L": W1 meets J by a curve each way. L lies to the west; the mapped way to the lineup
     // point leaves J to the east, over the runway. The curve was picked by that way, so the route went round the eastern
     // curve and turned back 160 degrees on J.

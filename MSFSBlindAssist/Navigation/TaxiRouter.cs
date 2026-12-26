@@ -30,6 +30,13 @@ public class TaxiRouter
     internal HashSet<int> BlockedNodes { get; } = new();
 
     /// <summary>
+    /// The pilot picked where the runway is entered (an intersection or a named holding point), and the
+    /// destination node is that entry: the route goes there, never to the last cleared taxiway's own
+    /// entry instead ([RTE-47]).
+    /// </summary>
+    internal bool EntryPicked { get; init; }
+
+    /// <summary>
     /// Finds the shortest path between two nodes with no taxiway constraints.
     /// </summary>
     public TaxiRoute? FindShortestPath(int startNodeId, int endNodeId)
@@ -478,6 +485,28 @@ public class TaxiRouter
                             }
                         }
                     }
+                }
+            }
+
+            // The same rule as for the last taxiway of several (OTHH "W1, J, L" to 34L): once the aircraft is on
+            // L, "L" is all that is left of its clearance, and a Calculate from there led it off at K again,
+            // over the runway it departs from.
+            if (currentNode == firstTarget && currentNode != endNodeId
+                && secondTaxiway == null && destinationIsRunway && !lastTaxiwayTerminal
+                && !IsOnDestinationRunway(entryNode, endNodeId) && !IsOnDestinationRunway(firstTarget, endNodeId))
+            {
+                int ownEntry = OwnEntryPastTheJunction(taxiwaySequence[0], entryNode, firstTarget, endNodeId);
+                var own = ownEntry == -1 ? null : AStarSearchStrict(entryNode, ownEntry, taxiwaySequence[0]);
+                if (own != null)
+                {
+                    fullPath.Clear();
+                    if (approachPath != null) fullPath.AddRange(approachPath);
+                    fullPath.AddRange(own.Skip(fullPath.Count > 0 ? 1 : 0));
+                    currentNode = ownEntry;
+                    lastTaxiwayTerminal = true;
+                    terminalEntryNode = entryNode;
+                    Log($"Single taxiway '{taxiwaySequence[0]}' goes on past {firstTarget} to the destination runway itself, the way on " +
+                        $"from there crosses that runway — routing along it to {ownEntry} (no bypass leg)");
                 }
             }
             break;
@@ -1024,10 +1053,16 @@ public class TaxiRouter
     /// the taxiway's own line does not meet in the navdata (OTHH L and M1 at 34L), and the route led the
     /// aircraft away 24 m before the hold it was cleared to, over the runway it departs from. A way on
     /// that stays on this side keeps its route. The taxiway meets the runway when its name has a node on
-    /// that pavement within <see cref="OTHER_RUNWAY_MAX_WALK_M"/> of the far end, along the taxiway.
+    /// that pavement within <see cref="OTHER_RUNWAY_MAX_WALK_M"/> of the far end, along the taxiway, and
+    /// meets it AT THE RUNWAY'S START, where the full length begins (<see cref="IsAtTheStart"/>): further
+    /// down, the route keeps leading to the start the pilot asked for. Never when the pilot picked the
+    /// entry (<see cref="EntryPicked"/>). An aircraft on the taxiway past the junction drives on from there.
+    /// The node returned is the taxiway's hold line where that lies past the far end, so the route never
+    /// ends short of it.
     /// </summary>
     private int OwnEntryPastTheJunction(string taxiwayName, int entry, int junction, int endNodeId)
     {
+        if (EntryPicked) return -1;
         var destRunways = DestinationRunways(_graph.Nodes[endNodeId]);
         if (destRunways.Count == 0) return -1;
         var wayOn = AStarSearch(junction, endNodeId, null);
@@ -1037,19 +1072,39 @@ public class TaxiRouter
         int far = FarEndOfLastTaxiway(taxiwayName, junction, endNodeId);
         if (far == -1) return -1;
         var leg = AStarSearchStrict(entry, far, taxiwayName);
-        if (leg == null || !leg.Contains(junction) || PassesANodeTwice(leg)) return -1;
+        if (leg == null || PassesANodeTwice(leg)) return -1;
+        if (!leg.Contains(junction) && AStarSearchStrict(junction, far, taxiwayName)?.Contains(entry) != true) return -1;
 
         var shapes = destRunways.Select(RunwayShape.For).ToList();
         bool OnThePavement(TaxiNode n) => shapes.Any(s => s.Contains(n.Latitude, n.Longitude, 0.0));
-        if (OnThePavement(_graph.Nodes[far])) return far;
         var farNode = _graph.Nodes[far];
+        if (OnThePavement(farNode)) return IsAtTheStart(shapes, farNode, _graph.Nodes[endNodeId]) ? far : -1;
         var met = _graph.Nodes.Values
             .Where(n => n.ComponentId == farNode.ComponentId && n.TaxiwayNames.Contains(taxiwayName) && OnThePavement(n))
             .OrderBy(n => TaxiGraph.CalculateDistanceMeters(farNode.Latitude, farNode.Longitude, n.Latitude, n.Longitude))
             .FirstOrDefault();
         var onto = met == null ? null : AStarSearchStrict(far, met.NodeId, taxiwayName);
-        return onto != null && !onto.Contains(junction) && PathMeters(onto) <= OTHER_RUNWAY_MAX_WALK_M ? far : -1;
+        if (onto == null || onto.Contains(junction) || PathMeters(onto) > OTHER_RUNWAY_MAX_WALK_M
+            || !IsAtTheStart(shapes, met!, _graph.Nodes[endNodeId]))
+            return -1;
+        int holdLine = onto.FindLastIndex(_graph.IsNavdataHoldShort);
+        return holdLine > 0 ? onto[holdLine] : far;
     }
+
+    /// <summary>
+    /// Whether <paramref name="met"/>, a node on a runway's pavement, is at the start the lineup point marks: no
+    /// further down the runway than a full-length entrance may be, nor further behind
+    /// (<see cref="TaxiGraph.FULL_LENGTH_ENTRANCE_AHEAD_M"/>, <see cref="TaxiGraph.FULL_LENGTH_ENTRANCE_BEHIND_M"/>).
+    /// The router is not told the direction of the departure: it is away from the end the lineup point is nearer.
+    /// </summary>
+    private static bool IsAtTheStart(IEnumerable<RunwayShape> runways, TaxiNode met, TaxiNode lineup) => runways.Any(r =>
+    {
+        if (!r.Contains(met.Latitude, met.Longitude, 0.0)) return false;
+        double from = r.Project(lineup.Latitude, lineup.Longitude).Along;
+        double down = r.Project(met.Latitude, met.Longitude).Along - from;
+        if (from > r.LengthMeters / 2) down = -down;
+        return down <= TaxiGraph.FULL_LENGTH_ENTRANCE_AHEAD_M && down >= -TaxiGraph.FULL_LENGTH_ENTRANCE_BEHIND_M;
+    });
 
     // How far from the junction the far end of a last cleared taxiway may be for a fillet beside the
     // junction to be skipped (FarEndOfLastTaxiway). Measured over the 100 busiest fs2024 airports,
