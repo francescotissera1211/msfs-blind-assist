@@ -104,6 +104,35 @@ public class A350RmpTuningTests
         Assert.Equal("VHF 1 not swapped: the aircraft is not taking the RMP's keys", Assert.Single(_speech.All));
     }
 
+    // Second review 2026-12-26: the Surroundings window said "did not report back after tuning 118.705", as if it had been tuned.
+    [Fact]
+    public async Task A_surroundings_tune_whose_key_is_not_taken_says_why_and_the_next_one_forgets_it()
+    {
+        var def = Definition();
+        def.RmpKeyTaken = (_, _, key) => Task.FromResult<bool?>(key != "7");
+        Assert.Null(await def.TuneCom1Own(_sim, 118_705_000, false)!);
+        Assert.Equal(A350Rmp.Press(1, "7"), _sent[^1]);
+        Assert.Equal("118.705 not set on VHF 1: the aircraft is not taking the RMP's keys", def.OwnComTuningFailure);
+        await def.TuneCom1Own(_sim, 121_900_000, false)!;
+        Assert.Null(def.OwnComTuningFailure);
+    }
+
+    // Second review 2026-12-26: one ask with no answer (a simulator standing still for a second) sent the rest at the fixed pace, into the
+    // one update that takes the line's key before the last digit. Asked before, it is asked again; too long, the key counts as not taken.
+    [Theory]
+    [InlineData(A350Rmp.UnansweredAsks - 1, true)]
+    [InlineData(A350Rmp.UnansweredAsks, false)]
+    public async Task An_ask_unanswered_in_the_middle_of_an_entry_is_asked_again(int unanswered, bool loads)
+    {
+        var def = Definition();
+        int asks = 0;
+        def.RmpKeyTaken = (_, _, key) => Task.FromResult<bool?>(key == "7" && asks++ < unanswered ? null : true);
+        Assert.True(Type(def, A350RmpTuning.StandbyKey(2, 1), "118.705"));
+        await Settled(() => _speech.All.Count > 0);
+        Assert.Equal(A350Rmp.Press(2, loads ? "LSK1" : "7"), _sent[^1]);
+        Assert.Equal(loads ? unanswered + 1 : unanswered, asks);
+    }
+
     // A tune of 17 keys outlasts the echo's window when each waits for its frame: the radio call-out then said the standby beside the
     // read-back (review 2026-12-26). The window is armed again at each key.
     [Fact]

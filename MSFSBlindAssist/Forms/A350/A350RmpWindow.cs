@@ -362,8 +362,9 @@ public sealed class A350RmpWindow : Form
             {
                 if (run != _keyRun) return;
                 _send(A350Rmp.Press(rmp, key));
-                bool? taken = await A350Rmp.TakenAsync(_keysAskable ? _keyTaken : null, rmp, key, Delay);
+                bool? taken = await A350Rmp.TakenAsync(_keysAskable ? _keyTaken : null, rmp, key, Delay, _keysAnswered);
                 if (taken == null) _keysAskable = false;
+                else _keysAnswered = true;
                 if (taken == false) KeysNotTaken();
             });
         if (then != null) _work.Enqueue(() => run == _keyRun ? then() : Task.CompletedTask);
@@ -378,15 +379,36 @@ public sealed class A350RmpWindow : Form
     /// <summary>Whether the keys can be asked for; once not, the keys queued go at the fixed pace, and the next run asks again.</summary>
     private bool _keysAskable = true;
 
-    /// <summary>Ends the run [A350-68]: what was typed is forgotten, so the next character starts a fresh entry, and it is said, as the
-    /// digits were echoed; nothing waits any longer for what the unsent keys would have changed.</summary>
+    /// <summary>Whether any ask was answered in this window: from then on one without an answer is a simulator standing still.</summary>
+    private bool _keysAnswered;
+
+    /// <summary>Ends the run [A350-68]: what was typed is over, so the next character starts a fresh entry and any other key first clears
+    /// what the RMP took of it, and it is said, as the digits were echoed; nothing waits any longer for what the unsent keys would have
+    /// changed.</summary>
     private void KeysNotTaken()
     {
         _keyRun++;
-        _entry.Forget();
+        _entry.Break();
         _keyWait++;
         _asked = null;
+        _brokenAt = Clock();
         if (!IsDisposed) _announcer.AnnounceImmediate(A350Rmp.KeysNotTakenSaid);
+    }
+
+    /// <summary>When the entry was ended, or a character typed on after that last came; null once the pilot has paused.</summary>
+    private long? _brokenAt;
+
+    /// <summary>The pause that tells a new entry from the rest of the one just ended.</summary>
+    internal const int TypingOnMs = 1000;
+
+    /// <summary>A character still of the entry that was just ended, the pilot typing on: it is no new entry's first digit, and its echo
+    /// would cut off the sentence that says so.</summary>
+    private bool TypingOn()
+    {
+        if (_brokenAt is not { } at) return false;
+        bool on = Clock() - at < TypingOnMs;
+        _brokenAt = on ? Clock() : null;
+        return on;
     }
 
     private async Task PumpAsync()
@@ -597,6 +619,7 @@ public sealed class A350RmpWindow : Form
     internal void TypeCharacter(char ch)
     {
         if (_squawk != null) { TypeSquawk(ch); return; }
+        if (FieldNow == null && TypingOn()) return;
         string dropped = StaleTuningEnded();
         string said = ch == '.' ? "point" : ch.ToString();
         if (FieldNow is { } field)
@@ -871,7 +894,8 @@ public sealed class A350RmpWindow : Form
                     }
                     else
                     {
-                        if (_entry.DeleteLast() is { } clr) Press(new[] { clr });
+                        if (_entry.LeftOnRmp) Press(_entry.Abandon());   // "Entry empty" is then true of the RMP too
+                        else if (_entry.DeleteLast() is { } clr) Press(new[] { clr });
                         _announcer.AnnounceImmediate(dropped + _entry.Spoken);
                     }
                     return true;

@@ -46,20 +46,29 @@ public static class A350Rmp
     /// seconds.</summary>
     private const int KeyAskMs = 40, KeyAsks = 25;
 
+    /// <summary>How many asks of one key may go unanswered (each a second) where asks were answered before: the simulator stands still for a
+    /// moment, and keys sent into that at a fixed pace all land in one update.</summary>
+    internal const int UnansweredAsks = 5;
+
     /// <summary>What an entry ended by a key the aircraft did not take says, as the KCCU's does (<see cref="Display.A350MfdInput.KeysNotTakenSaid"/>).</summary>
     public const string KeysNotTakenSaid = "The aircraft is not taking the RMP's keys: the entry was not finished. Type it again.";
 
     /// <summary>Waits after a key was sent until the aircraft has taken it [A350-68]: the keys of one update it takes in its own order, the
     /// line's key before the digits, so in a slow frame a frequency was loaded without its last digit. False when it does not take it: send no
-    /// more of that entry. Null, after the fixed gap, when it cannot be told (<paramref name="taken"/> null, or its answer).</summary>
-    internal static async Task<bool?> TakenAsync(Func<int, string, Task<bool?>>? taken, int rmp, string key, Func<int, Task> delay)
+    /// more of that entry. Null, after the fixed gap, when it cannot be told (<paramref name="taken"/> null, or never an answer yet:
+    /// <paramref name="answered"/> false); once it could, an ask with no answer is asked again, and too many are a key not taken.</summary>
+    internal static async Task<bool?> TakenAsync(Func<int, string, Task<bool?>>? taken, int rmp, string key, Func<int, Task> delay,
+        bool answered = false)
     {
         bool? state = taken == null ? null : false;
-        for (int n = 0; n < KeyAsks && state == false; n++)
+        for (int n = 0, unanswered = 0; n < KeyAsks && state == false; n++)
         {
             await delay(KeyAskMs);
             state = await taken!(rmp, key);
+            if (state != null) answered = true;
+            else if (answered && ++unanswered < UnansweredAsks) state = false;
         }
+        if (state == null && answered) state = false;
         if (state == null) await delay(KeyGapMs);
         if (state == false) Utils.Logging.Log.Warn("A350Display", $"RMP {rmp}: {key} was not taken");
         return state;
