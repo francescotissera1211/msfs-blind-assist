@@ -189,7 +189,7 @@ test('Maintenance reads each system with its status, its figures and its buttons
     ['line', 'MIN: 10 L'], ['line', 'MAX: 70 L'], ['line', 'Yellow: 42.7 L'], ['line', 'Green: 43.5 L'],
     ['button', 'Refill Hydraulic Fluid'],
     ['h2', 'Engine Oil, Normal'],
-    ['line', 'MIN: 3.7 qt'], ['line', 'ENG: 23.5 qt'], ['line', 'ENG: 23.5 qt'],
+    ['line', 'MIN: 3.7 qt'], ['line', 'ENG 1: 23.5 qt'], ['line', 'ENG 2: 23.5 qt'],
     ['button', 'Refill Engine Oil'],
     ['h2', 'Batteries, Normal'],
     ['line', 'MIN: 5 %'], ['line', 'BATT 1: 95.4 %'], ['line', 'EMER 1: 95.4 %'], ['line', 'EMER 2: 95.4 %'], ['line', 'BATT 2: 95.4 %'],

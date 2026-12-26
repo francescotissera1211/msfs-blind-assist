@@ -1126,7 +1126,9 @@
         t = A.figureText(sys, A.childText(e, '.hyd-indicator-value'), A.childText(e, '.hyd-indicator-unit'));
         if (t) line(t, key + sys);
       } else if (A.hasCls(e, 'engine-oil-indicator')) {
-        var el = A.childText(e, '.engine-oil-indicator-label');
+        // Both labels say "ENG": which engine shows from the drawing's side alone, and in its bar's class (live 2026-12-26).
+        var eb = /(^|\s)engine-oil-(\d)(\s|$)/.exec(A.cls(e.querySelector('.engine-oil'))), el = A.childText(e, '.engine-oil-indicator-label');
+        if (eb && !/\d/.test(el)) el += ' ' + eb[2];
         t = A.figureText(el, A.childText(e, '.engine-oil-indicator-value'), A.childText(e, '.engine-oil-indicator-unit'));
         if (t) line(t, key + el);
       } else if (A.hasCls(e, 'battery-indicator')) {
