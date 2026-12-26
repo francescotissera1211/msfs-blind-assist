@@ -335,7 +335,7 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         }
     }
 
-    /// <summary>Presses <paramref name="keys"/> on RMP <paramref name="rmp"/>, <see cref="RmpKeyGapMs"/> apart, then reads VHF
+    /// <summary>Presses <paramref name="keys"/> on RMP <paramref name="rmp"/>, each once the aircraft took the one before, then reads VHF
     /// <paramref name="line"/>'s slot off its screen until <paramref name="done"/> holds or the reads run out; null when stopped (checked
     /// before each key) or never read. Lines 1 and 2's stock mirrors are its echo throughout (<see cref="NoteOwnTune"/>).
     /// <paramref name="seen"/> is given each screen read.</summary>
@@ -344,12 +344,17 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
     {
         NoteOwnTune(line);
         RmpTuned?.Invoke(rmp);   // before the first key: its CLR presses empty the RMP's entry
+        Func<int, string, Task<bool?>>? ask = (r, k) => RmpKeyTaken(sim, r, k);
         foreach (string key in keys)
         {
             if (stopped())
                 return null;
             Send(sim, A350Rmp.Press(rmp, key));
-            await Delay(RmpKeyGapMs);
+            bool? taken = await A350Rmp.TakenAsync(ask, rmp, key, Delay);
+            if (taken == false)
+                break;   // the rest would load an entry short of a digit; the read-back says what stands
+            if (taken == null)
+                ask = null;
         }
         NoteOwnTune(line);
         if (stopped())
@@ -389,8 +394,8 @@ public partial class IniBuildsA350Definition : BaseAircraftDefinition, IDisposab
         ArmWindowEcho(A350RadioCallouts.StandbyKey(line));
     }
 
-    /// <summary>Between two RMP keys (the RMP window's own gap); from the last key to a read of the screen, and how many such reads.</summary>
-    private const int RmpKeyGapMs = 150, RmpReadGapMs = 300, RmpReadAttempts = 4;
+    /// <summary>From the last key to a read of the RMP's screen, and how many such reads.</summary>
+    private const int RmpReadGapMs = 300, RmpReadAttempts = 4;
 
     /// <summary>What a tuning panel's tune or swap says while another of the panel's is still running: nothing is sent.</summary>
     public const string TuningInProgress = "Tuning in progress, press Enter again when it finishes";

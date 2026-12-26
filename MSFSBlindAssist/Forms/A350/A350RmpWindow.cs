@@ -20,8 +20,8 @@ namespace MSFSBlindAssist.Forms.A350;
 /// transponder IDENT (<see cref="A350Rmp.IdentKeys"/>), saying the RMP's message. On the other
 /// pages the list's lines act (<see cref="A350RmpPage"/>): Enter presses the key of a line that has one; on an LS or VOR
 /// frequency or course type the value and press Enter (its key, then the digits; the field takes it as they complete). Keys go in
-/// order, one at a time, 150 ms apart: two in one frame are read in the aircraft's own order (live: 4 3 2 1 typed in a
-/// burst became 3412).
+/// order, one at a time, each once the aircraft has taken the one before (<see cref="A350Rmp.TakenAsync"/>): two in one frame are
+/// read in the aircraft's own order (live: 4 3 2 1 typed in a burst became 3412).
 /// <para>No key has to be remembered (the owner, 2026-11-27): after the list, Tab reaches a Squawk box (four digits, Enter sets it as
 /// Alt+T does) and a button for each page key, LOAD, MSG CLR and IDENT (<see cref="ButtonKeys"/>), each doing what the hotkey its
 /// underlined letter names does (<see cref="PressHotkey"/>). The last button, STBY RAD NAV (Alt+R), opens the NAV page's LS and VOR
@@ -31,8 +31,6 @@ namespace MSFSBlindAssist.Forms.A350;
 public sealed class A350RmpWindow : Form
 {
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-    private const int KeyGapMs = 150;
 
     /// <summary>How long after a line select or activation key its line is read back.</summary>
     private const int ReadBackMs = 300;
@@ -116,6 +114,7 @@ public sealed class A350RmpWindow : Form
     private readonly Func<bool> _canWrite;
     private readonly Func<int?> _squawkNow;
     private readonly Func<int, double?> _radioMode;
+    private readonly Func<int, string, Task<bool?>>? _keyTaken;
     private IReadOnlyList<RmpLine> _page = Array.Empty<RmpLine>();
     private readonly System.Text.StringBuilder _tuning = new();   // what is typed for an LS or VOR field, sent on Enter
     private (int Rmp, string Field)? _tuningFor;   // the field it is typed for (FieldNow), null with nothing typed
@@ -142,10 +141,13 @@ public sealed class A350RmpWindow : Form
     /// <param name="canWrite">Whether a write can reach the aircraft: without it a squawk is refused, never said as set.</param>
     /// <param name="squawkNow">The transponder's code (BCO16) as last read, null while unread: a squawk is said as set once it shows it.</param>
     /// <param name="radioMode">RMP n's (1 to 3) STBY RAD NAV variable as last read (<see cref="A350Rmp.RadioModeVar"/>), null while unread.</param>
+    /// <param name="keyTaken">Whether the aircraft has taken RMP n's key, null when it cannot be told; without it the keys go at a fixed pace.</param>
     public A350RmpWindow(Func<int, A350DrawCapture?> latest, Func<int, Task<A350DrawCapture?>> drawNow, Func<int, bool> isDark,
         Action<string> send, ScreenReaderAnnouncer announcer, Func<string?>? crash = null, Func<string?>? refused = null,
-        Func<bool>? canWrite = null, Func<int?>? squawkNow = null, Func<int, double?>? radioMode = null)
+        Func<bool>? canWrite = null, Func<int?>? squawkNow = null, Func<int, double?>? radioMode = null,
+        Func<int, string, Task<bool?>>? keyTaken = null)
     {
+        _keyTaken = keyTaken;
         _crash = crash ?? (() => null);
         _refused = refused ?? (() => null);
         _canWrite = canWrite ?? (() => true);
@@ -354,11 +356,16 @@ public sealed class A350RmpWindow : Form
 
     private void Press(int rmp, IEnumerable<string> keys, Func<Task>? then = null)
     {
+        var ask = _keyTaken;
+        bool stopped = false;   // a key the aircraft did not take ends these keys; what reads them back still runs
         foreach (var key in keys)
             _work.Enqueue(async () =>
             {
+                if (stopped) return;
                 _send(A350Rmp.Press(rmp, key));
-                await Task.Delay(KeyGapMs);
+                bool? taken = await A350Rmp.TakenAsync(ask, rmp, key, Task.Delay);
+                stopped = taken == false;
+                if (taken == null) ask = null;
             });
         if (then != null) _work.Enqueue(then);
         if (!_pumping) _ = PumpAsync();
@@ -671,7 +678,7 @@ public sealed class A350RmpWindow : Form
         {
             _send(A350Rmp.StbyRadNav(rmp, !now));
             _ = ConfirmStbyRadNavAsync(rmp, !now, press);
-            await Task.Delay(KeyGapMs);
+            await Task.Delay(A350Rmp.KeyGapMs);
         });
         if (!_pumping) _ = PumpAsync();
     }
