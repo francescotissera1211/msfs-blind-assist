@@ -335,11 +335,32 @@ public static class RouteAhead
             double turn = onto.TurnAngleDegrees;
             if (Math.Abs(turn) < BendCornerDegrees) continue;
             if (!OfTheBend(j, turn)) break;
+            // A change of taxiway less than JunctionMergeMetres on is part of this corner's junction and never has a
+            // notice of its own (ContinuesEarlierJunction): the corner's own notice is the one that names it.
+            string junctionOnto = TaxiwayOnto(segments, j);
+            if (junctionOnto.Length > 0
+                && !junctionOnto.Equals(TaxiwayBefore(segments, j), StringComparison.OrdinalIgnoreCase)) break;
             total += turn;
             last = j;
             gap = 0.0;
         }
         return (last, total);
+    }
+
+    /// <summary>
+    /// The bend whose one notice was said at its first corner (<see cref="BendAt"/>): the segments ending at that corner
+    /// and at its last one, on that route object. Another route is never this one, so nothing has to clear it.
+    /// </summary>
+    public readonly record struct SaidBend(TaxiRoute Route, int First, int Last)
+    {
+        /// <summary>Whether the point at the end of segment <paramref name="index"/> is a later corner of this bend.</summary>
+        public bool HasLaterCorner(TaxiRoute? route, int index)
+            => ReferenceEquals(Route, route) && index > First && index <= Last;
+
+        /// <summary>Whether the aircraft on segment <paramref name="currentIndex"/> has yet to finish this bend, its way up
+        /// to the first corner included: "Curving left." would be a second word for the turn already told.</summary>
+        public bool IsAheadOrUnderWay(TaxiRoute? route, int currentIndex)
+            => ReferenceEquals(Route, route) && currentIndex <= Last;
     }
 
     /// <summary>The taxiway the route is on up to the end of segment <paramref name="index"/>: the last name it had, "" if none.</summary>

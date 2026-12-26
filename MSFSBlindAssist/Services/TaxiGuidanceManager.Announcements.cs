@@ -12,13 +12,8 @@ public partial class TaxiGuidanceManager
     /// narration — the hop is over before the sentence finishes.</summary>
     private const double UNCHARTED_ANNOUNCE_MIN_M = 40.0;
 
-    // The bend whose one notice was said at its first corner (RouteAhead.BendAt): the segments ending at that
-    // corner and at its last one, on that route. A new route is another object, so nothing has to clear it.
-    private (TaxiRoute Route, int First, int Last)? _saidBend;
-
-    /// <summary>Whether the point at the end of segment <paramref name="index"/> is a later corner of the bend already said.</summary>
-    private bool IsInSaidBend(int index)
-        => _saidBend is { } bend && ReferenceEquals(bend.Route, _route) && index > bend.First && index <= bend.Last;
+    // The bend whose one notice was said at its first corner. A new route is another object, so nothing has to clear it.
+    private RouteAhead.SaidBend? _saidBend;
 
     private void CheckUpcomingAnnouncements(double distToTargetM, TaxiRouteSegment currentSeg, double arrivalRadius)
     {
@@ -154,9 +149,9 @@ public partial class TaxiGuidanceManager
             return;
 
         // Cumulative-curve cue — fires for gentle multi-segment curves that the
-        // discrete-turn logic below cannot see (every individual junction < 20°). Not inside a bend
-        // whose one notice was said (RouteAhead.BendAt): it already told the side and how far.
-        if (!IsInSaidBend(_currentSegmentIndex))
+        // discrete-turn logic below cannot see (every individual junction < 20°). Not before or inside
+        // a bend whose one notice was said (RouteAhead.BendAt): it already told the side and how far.
+        if (_saidBend?.IsAheadOrUnderWay(_route, _currentSegmentIndex) != true)
             TryAnnounceCurve(distToTargetM);
 
         string nextTaxiway = nextSeg.TaxiwayName;
@@ -220,7 +215,7 @@ public partial class TaxiGuidanceManager
         if (sharpTurn) approachDist *= SHARP_TURN_APPROACH_FACTOR;
 
         // A later corner of a bend whose notice was said at its first one (below): the tone steers through it.
-        if (IsInSaidBend(junction.Index)) return;
+        if (_saidBend?.HasLaterCorner(_route, junction.Index) == true) return;
 
         // The two latches below belong to ONE junction of ONE route: the cursor now passes several
         // short segments between the advance notice and the turn, and a latch cleared on every
@@ -309,7 +304,7 @@ public partial class TaxiGuidanceManager
                     angleStr = $", {(int)Math.Round(Math.Abs(bend.TotalDegrees) / 10.0) * 10} degrees";
                     wordOnBendSide = true;
                 }
-                if (wordOnBendSide) _saidBend = (_route, junction.Index, bend.LastIndex);
+                if (wordOnBendSide) _saidBend = new RouteAhead.SaidBend(_route, junction.Index, bend.LastIndex);
             }
 
             AnnounceInstruction($"{distStr}{sharpStr}{turnStr}{taxiStr}{angleStr}.");

@@ -111,6 +111,18 @@ public class RouteAheadBendTests
         Assert.Equal(0, RouteAhead.BendAt(changing, 0, SharpDeg).LastIndex);
     }
 
+    // The change of taxiway 6 m after the third corner is part of that corner's junction (JunctionMergeMetres), so the
+    // corner's own notice is the only one that can name taxiway B: the bend ends before it.
+    [Fact]
+    public void A_bend_ends_before_a_corner_whose_junction_goes_onto_another_taxiway()
+    {
+        var route = Route(("A", 60, 0), ("A", 20, 335), ("A", 20, 310), ("A", 6, 285), ("B", 60, 283));
+
+        Assert.True(RouteAhead.ContinuesEarlierJunction(route, 3));
+        Assert.Equal("B", RouteAhead.TaxiwayOnto(route, 2));
+        Assert.Equal(1, RouteAhead.BendAt(route, 0, SharpDeg).LastIndex);
+    }
+
     [Fact]
     public void The_corners_of_a_bend_already_said_stay_silent()
     {
@@ -119,7 +131,23 @@ public class RouteAheadBendTests
             "MSFSBlindAssist", "Services", "TaxiGuidanceManager.Announcements.cs"));
 
         Assert.Contains("RouteAhead.BendAt(_route.Segments, junction.Index, SHARP_TURN_ANGLE_DEG)", source);
-        Assert.Contains("if (IsInSaidBend(junction.Index)) return;", source);
+        Assert.Contains("_saidBend = new RouteAhead.SaidBend(_route, junction.Index, bend.LastIndex);", source);
+        Assert.Contains("if (_saidBend?.HasLaterCorner(_route, junction.Index) == true) return;", source);
+        Assert.Matches(@"if \(_saidBend\?\.IsAheadOrUnderWay\(_route, _currentSegmentIndex\) != true\)\s*TryAnnounceCurve", source);
+    }
+
+    // Said on segment 3, for the corners at the ends of segments 5 to 8.
+    [Fact]
+    public void A_bend_already_said_silences_its_later_corners_and_any_curve_up_to_its_end_on_that_route_only()
+    {
+        var route = new TaxiRoute();
+        var said = new RouteAhead.SaidBend(route, First: 5, Last: 8);
+
+        Assert.Equal([6, 7, 8], Enumerable.Range(0, 12).Where(i => said.HasLaterCorner(route, i)));   // the first keeps its "now"
+        Assert.Equal([3, 4, 5, 6, 7, 8], Enumerable.Range(3, 9).Where(i => said.IsAheadOrUnderWay(route, i)));
+        Assert.False(said.HasLaterCorner(new TaxiRoute(), 6));
+        Assert.False(said.IsAheadOrUnderWay(new TaxiRoute(), 6));
+        Assert.False(said.IsAheadOrUnderWay(null, 6));
     }
 
     private static string RepoRoot()
