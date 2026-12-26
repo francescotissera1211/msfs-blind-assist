@@ -40,7 +40,7 @@ internal static partial class GroundTrafficLogic
         return GroundTrafficAircraftSizes.ResolveIcao("", text, "");
     }
 
-    private static readonly Regex RxWord =new(@"[A-Za-z]{3,}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex RxWord = new(@"[A-Za-z]{3,}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A type as a LIST shows it (the traffic window): its spoken name where the designator is opaque

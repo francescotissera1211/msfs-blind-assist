@@ -77,10 +77,10 @@ internal static partial class GroundTrafficLogic
         ["FA10"] = "Falcon 10", ["FA20"] = "Falcon 20", ["FA50"] = "Falcon 50", ["F900"] = "Falcon 900", ["F2TH"] = "Falcon 2000",
         ["FA7X"] = "Falcon 7X", ["FA8X"] = "Falcon 8X",
         ["C500"] = "Citation 1", ["C650"] = "Citation 3",
-        ["HDJT"] = "HondaJet",["SF50"] = "Vision Jet", ["PC24"] = "PC-24", ["L29A"] = "JetStar",
+        ["HDJT"] = "HondaJet", ["SF50"] = "Vision Jet", ["PC24"] = "PC-24", ["L29A"] = "JetStar",
         // Private turboprops
         ["BE9L"] = "King Air 90", ["BE10"] = "King Air 100", ["BE20"] = "King Air 200", ["B350"] = "King Air 350",
-        ["PC12"] = "PC-12", ["PC6"] = "Porter", ["PC6T"] = "Porter",["TBM7"] = "TBM", ["TBM8"] = "TBM", ["TBM9"] = "TBM",
+        ["PC12"] = "PC-12", ["PC6"] = "Porter", ["PC6T"] = "Porter", ["TBM7"] = "TBM", ["TBM8"] = "TBM", ["TBM9"] = "TBM",
         ["C208"] = "Caravan", ["C441"] = "Conquest", ["KODI"] = "Kodiak", ["P180"] = "Avanti", ["MU2"] = "MU-2",
         ["EPIC"] = "Epic", ["P46T"] = "Piper Meridian", ["G21T"] = "Turbo Goose",
         // Piston aircraft
@@ -96,7 +96,7 @@ internal static partial class GroundTrafficLogic
         ["BE76"] = "Duchess", ["BE77"] = "Skipper", ["BE95"] = "Travel Air", ["T34P"] = "T-34 Mentor",
         ["ECHO"] = "Tecnam P92", ["SIRA"] = "Tecnam P2002", ["BRAV"] = "Tecnam P2004", ["P06T"] = "Tecnam P2006",
         ["P208"] = "Tecnam P2008", ["TWEN"] = "Tecnam P2010", ["P212"] = "Tecnam P2012", ["HUSK"] = "Husky",
-        ["P28A"] = "Piper Cherokee",["P28R"] = "Piper Arrow", ["P28S"] = "Piper Arrow", ["P28U"] = "Piper Arrow",
+        ["P28A"] = "Piper Cherokee", ["P28R"] = "Piper Arrow", ["P28S"] = "Piper Arrow", ["P28U"] = "Piper Arrow",
         ["PA24"] = "Piper Comanche", ["PA31"] = "Piper Navajo", ["PA34"] = "Piper Seneca", ["PA44"] = "Piper Seminole",
         ["PA46"] = "Piper Malibu", ["J3"] = "Piper Cub", ["AEST"] = "Aerostar",
         ["SR20"] = "Cirrus SR20", ["SR22"] = "Cirrus SR22", ["S22T"] = "Cirrus SR22",
