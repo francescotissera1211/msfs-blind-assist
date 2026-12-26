@@ -6,6 +6,7 @@
 using System.IO;
 using MSFSBlindAssist.Database.Models;
 using MSFSBlindAssist.Navigation;
+using MSFSBlindAssist.Services;
 
 namespace MSFSBlindAssist.Tests;
 
@@ -57,7 +58,39 @@ public class IncursionGuardRunwayNameTests
     public void Without_a_route_the_scenerys_name_is_said()
         => Assert.Equal("runway 12R at K7", RouteRunwayCrossings.AsTheRouteNames(null, null, "runway 12R at K7"));
 
-    // TaxiGuidanceManager has no harness ([VP-1]): the guard's three sentences are pinned from its source.
+    // EDDF 25L at M17: the scenery paints a line 49 m before the one the route stops at, under the same name. "Hold
+    // short runway 25L at M17 in 60 metres. Slow down. Passing the runway 25L at M17 hold line." sounds as if the stop
+    // were already behind.
+    [Theory]
+    [InlineData("runway 25L at M17", 3, true)]
+    // Another line, and the stop looked for is another node or none.
+    [InlineData("runway 25L at M16", 3, false)]
+    [InlineData("runway 25L at M17", 2, false)]
+    [InlineData("runway 25L at M17", -1, false)]
+    public void A_line_named_like_the_next_stop_is_not_said_to_be_passed(string said, int stopNodeId, bool expected)
+    {
+        var segments = new List<TaxiRouteSegment>
+        {
+            new() { ToNode = new TaxiNode { NodeId = 2 } },
+            new() { ToNode = new TaxiNode { NodeId = 3 }, IsHoldShortPoint = true, HoldShortRunway = "runway 25L at M17" },
+        };
+
+        Assert.Equal(expected, TaxiGuidanceManager.IsNamedLikeTheNextStop(said, segments, 0, stopNodeId));
+        // The stop behind the aircraft is no longer the next one.
+        Assert.False(TaxiGuidanceManager.IsNamedLikeTheNextStop(said, segments, 2, stopNodeId));
+    }
+
+    // TaxiGuidanceManager has no harness ([VP-1]): the guard's sentences are pinned from its source.
+    [Fact]
+    public void Only_the_passing_sentence_gives_way_to_the_next_stop()
+    {
+        string source = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
+
+        Assert.Contains("bool crossing = PlannedLineIsACrossing(pick.Value.NodeId);", source);
+        Assert.Contains("bool theNextStopsName = !crossing && _route != null && IsNamedLikeTheNextStop(said, _route.Segments, "
+            + "_currentSegmentIndex,", source);
+    }
+
     [Fact]
     public void The_guard_says_that_name_in_every_sentence()
     {
