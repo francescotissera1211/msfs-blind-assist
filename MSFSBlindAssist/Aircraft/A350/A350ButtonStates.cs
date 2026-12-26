@@ -45,7 +45,11 @@ internal static class A350ButtonStates
     // XMLVAR_Baro_Selector_HPA_<side> equal to the position, and the FCU's baro windows, call-outs and entries read that variable.
     private static A350ButtonState BaroUnit(int side) => new($"XMLVAR_Baro_Selector_HPA_{side}", v => v >= 0.5 ? "Hectopascals" : "Inches");
 
-    public static readonly IReadOnlyDictionary<string, A350ButtonState> ByRow = new Dictionary<string, A350ButtonState>(StringComparer.Ordinal)
+    // The display units' brightness and contrast keys read the level they move ("95 percent"). Declared before ByRow, which reads it.
+    private static readonly IEnumerable<KeyValuePair<string, A350ButtonState>> DisplayLight =
+        A350DisplayLight.Keys.Select(k => KeyValuePair.Create(k.RowKey, new A350ButtonState(k.Level, A350DisplayLight.Percent)));
+
+    public static readonly IReadOnlyDictionary<string, A350ButtonState> ByRow = new Dictionary<string, A350ButtonState>(DisplayLight, StringComparer.Ordinal)
     {
         ["A350_FCU_SPD_MACH"] = new("INI_AIRSPEED_IS_MACH", v => v >= 0.5 ? "Mach" : "Knots"),
         ["A350_FCU_TRK_FPA"] = new("INI_TRACK_FPA_STATE", v => v >= 0.5 ? "TRK-FPA" : "HDG-V/S"),

@@ -746,7 +746,7 @@ The A350 has six sections. Within a section the panels stand in the order you wo
 
 **Glareshield**: **FCU**, **EFIS Captain**, **EFIS First Officer**, **Warnings** (each pilot's chrono, master caution and warning, autoland and ATC message), **HUD** (each pilot's brightness, crosswind mode and declutter, and the HUD unit itself: its cover, its combiner and its visor) and **Loudspeakers and Table Lights**.
 
-**Instrument**: **Gear**, **Autobrake**, **ISIS**, **SND** (the standby navigation display), **Source Switching**, **Display Power**, **Captain Side Panel** and **First Officer Side Panel**.
+**Instrument**: **Gear**, **Autobrake**, **ISIS**, **SND** (the standby navigation display), **Source Switching**, **Display Power**, **Display Brightness** (each of the six displays' brightness and contrast keys, 5 percent a press, each button saying the level, such as *"Captain outer display brightness decrease: 95 percent"*), **Captain Side Panel** and **First Officer Side Panel**.
 
 **Pedestal**: **Flaps and Brakes**, **Speed Brake**, **Engines**, **Thrust Levers**, **ECAM Control Panel**, **Trim**, **Weather Radar**, **Transponder**, **Captain RMP** and **Captain RMP audio**, **First Officer RMP** and **First Officer RMP audio**, **RMP 3** and **RMP 3 audio**, **Display Transfer**, **Cockpit Lighting** (the dome, flood and integral lights, DU master and the dome light override) and **Emergency Descent**.
 
