@@ -3806,7 +3806,7 @@ public partial class TaxiGuidanceManager : IDisposable
         // Composed for the segment the first frames settle on, or the words speak of the route's first segment and the tone
         // steers by one further on (SegmentAtStandstill). Only read here: moving the cursor stays the frames' own work.
         int cursor = _currentSegmentIndex;
-        _currentSegmentIndex = Math.Max(cursor, SegmentAtStandstill(_route.Segments, lat, lon, headingTrue));
+        _currentSegmentIndex = SegmentAtStandstill(_route.Segments, cursor, lat, lon, headingTrue);
         int settled = _currentSegmentIndex;
         double initialErr = ComputeSteeringHeadingError(lat, lon, headingTrue);
         _currentSegmentIndex = cursor;

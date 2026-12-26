@@ -39,10 +39,10 @@ public class RouteStartSegmentTests
         return segments;
     }
 
-    private static int At(List<TaxiRouteSegment> route, double eastM, double northM, double heading)
+    private static int At(List<TaxiRouteSegment> route, double eastM, double northM, double heading, int from = 0)
     {
         var here = Node(0, eastM, northM);
-        return TaxiGuidanceManager.SegmentAtStandstill(route, here.Latitude, here.Longitude, heading);
+        return TaxiGuidanceManager.SegmentAtStandstill(route, from, here.Latitude, here.Longitude, heading);
     }
 
     [Fact]
@@ -86,6 +86,18 @@ public class RouteStartSegmentTests
         Assert.Equal(2, At(route, 0, 0, 350));
     }
 
+    // A landing-exit handoff anchors the cursor far along the touchdown route, past stretches (and a line) long behind:
+    // the walk goes on from there, as the frames do.
+    [Fact]
+    public void It_goes_on_from_the_cursor_not_from_the_routes_start()
+    {
+        var route = Route((0, -900), (0, -600), (0, -300), (34, 6), (25, 0), (15, -3), (5, -2), (-3, 5), (-12, 22), (-30, 60), (-60, 120));
+        route[1].IsHoldShortPoint = true;
+
+        Assert.Equal(1, At(route, 0, 0, 350));   // the hold short long behind
+        Assert.Equal(7, At(route, 0, 0, 350, from: 3));
+    }
+
     [Fact]
     public void An_empty_route_has_no_segment_to_stand_on() => Assert.Equal(0, At([], 0, 0, 0));
 
@@ -99,7 +111,7 @@ public class RouteStartSegmentTests
         string main = Source("TaxiGuidanceManager.cs");
         int start = main.IndexOf("private void ComposeInitialTurnCue(", StringComparison.Ordinal);
         string compose = main[start..main.IndexOf("\n    }", start, StringComparison.Ordinal)];
-        int settle = compose.IndexOf("_currentSegmentIndex = Math.Max(cursor, SegmentAtStandstill(", StringComparison.Ordinal);
+        int settle = compose.IndexOf("_currentSegmentIndex = SegmentAtStandstill(_route.Segments, cursor, ", StringComparison.Ordinal);
         int error = compose.IndexOf("ComputeSteeringHeadingError(", StringComparison.Ordinal);
         int restore = compose.IndexOf("_currentSegmentIndex = cursor;", StringComparison.Ordinal);
         Assert.True(settle >= 0 && error > settle && restore > error, "settle, measure, put back");
