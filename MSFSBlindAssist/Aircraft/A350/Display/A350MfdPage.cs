@@ -266,6 +266,9 @@ public static class A350MfdPage
             && elements.Any(q => q.At < p.At && IsKey(q) && SamePlace(p, q))).ToList();
         hidden.UnionWith(elements.Where(q => IsKey(q) && overKeys.Any(p => q.At < p.At && SamePlace(p, q))));
         cells.RemoveAll(c => overKeys.Any(p => c.Index >= 0 && OwnerOf(c) < p.At && Inside(p, c.X, c.Y)));
+        // So is a page's own text under a box filled in later (WIND: CRZ's plain levels of a later waypoint, drawn on every tab, live 2026-12-26).
+        var filledBoxes = elements.Where(p => p.Class == "BaseUITextBox" && cells.Any(c => OwnerOf(c) >= p.At && Inside(p, c.X, c.Y))).ToList();
+        cells.RemoveAll(c => c.Index >= 0 && OwnerOf(c) == MfdScreenText.PageOwn && filledBoxes.Any(p => Inside(p, c.X, c.Y)));
         var used = new HashSet<Cell>();
         var lines = new List<(float Top, float Left, MfdLine Line)>();
         if (notepadOpen && notepad == null)
@@ -450,6 +453,14 @@ public static class A350MfdPage
                 bool check = e.State.HasFlag(MfdElementState.Checked);
                 string state = $"{value} check box, {(check ? "checked" : "not checked")}";
                 lines.Add((y0, x0, new MfdLine("checkbox", colour == "grey" ? $"{state}, unavailable" : colour == "white" ? state : $"{state}, {colour}", cx, cy)));
+                // A plain value just right of it is the choice's own, never the row's (RECEIVED T.O CPNY DATA's FLEX temperature, live 2026-12-26).
+                float from = Math.Max(x1, inside.Max(c => c.X));
+                if (cells.Where(c => !used.Contains(c) && !inControls.Contains(c) && !inFields.Contains(c) && c.Colour is not ("white" or "grey")
+                        && c.X > from && c.X - from <= 60 && Math.Abs(c.Y - (y0 + e.H * 0.75f)) <= 12).OrderBy(c => c.X).FirstOrDefault() is { } choiceValue)
+                {
+                    used.Add(choiceValue);
+                    lines.Add((y0, x0 + 1, new MfdLine("text", $"{value}: {choiceValue.Text}, {choiceValue.Colour}", choiceValue.X, cy)));
+                }
                 continue;
             }
             if (IsField(e) && requestPage)
@@ -620,7 +631,8 @@ public static class A350MfdPage
                 "DropdownButtonUI" or RevisionItem => ("menuitem", colour == "white" ? $"{value} button" : $"{value} button, {colour}"),
                 // C/L MENU: a checklist's title turns grey once it is completed. Not a key that does nothing, so never "dimmed".
                 "CheckListMenuItemUIButton" when colour == "grey" => ("button", $"{value} button, completed"),
-                _ => ("button", colour == "white" ? $"{value} button" : $"{value} button, {colour}"),
+                // The key of the item the page shows is lit (POSITION/IRS's IRS 1 to 3).
+                _ => ("button", (colour == "white" ? $"{value} button" : $"{value} button, {colour}") + (e.State.HasFlag(MfdElementState.Selected) ? ", selected" : "")),
             };
             // (A SURV status box names its own system, SYS 1 or SYS 2, in each of its sections: never a heading near it, 2.0.0's STATUS &
             // SWITCHING read its lower pair "TAWS SYS 1" and "TCAS SYS 2", the labels of the rows beside and above them.)
@@ -1706,7 +1718,7 @@ public static class A350MfdPage
             return lines;
         var result = lines.Where(l => !IsItem(l)).ToList();
         int at = result.IndexOf(owner);
-        result[at] = owner with { Spoken = owner.Spoken + ", menu open" };
+        result[at] = owner with { Spoken = owner.Spoken.Replace(", selected", "") + ", menu open" };   // a key lit for its open list says just that
         result.InsertRange(at + 1, menu);
         return result;
     }
