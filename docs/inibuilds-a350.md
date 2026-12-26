@@ -487,7 +487,8 @@ sentences in the new unit; the unit rows' own sentences are consumed where the s
 baro change for the echo's window (`ReleaseQnhFollows`): ending at the typed side's setting it is recorded silently, else said.
 A speed or heading preset is said once it has stood 1.5 s (`A350FcuCallouts.PresetSettleMs`, `_heldPresets`): the managed mode and
 the dashes stream in different deliveries, so a push or a pull passes through a preset nobody dialled ("Speed 210 knots, preset"
-at a push with 165 selected, OTHH 2026-12-24; `INI_PRESET_DIAL` keeps the last preset shown, minutes old).
+at a push with 165 selected, OTHH 2026-12-24; `INI_PRESET_DIAL` keeps the last preset shown, minutes old). A V/S or FPA of zero waits
+the same way (`A350FcuCallouts.MustStand`): at a push out of V/S the figure goes to zero before the dashes come.
 The cabin doors are named as the 2.0.0 tablet and the SD name them ("Door 1L open"); their keys (`A350_DOOR_L1`) stay. The
 OIS cover banners ("Engine covers are still in place.") are said only at the first look after a load, a reconnect, an aircraft
 switch or an app start (`A350CoverAlerts`); covers fitted later say only "Engine and pitot covers: Fitted".

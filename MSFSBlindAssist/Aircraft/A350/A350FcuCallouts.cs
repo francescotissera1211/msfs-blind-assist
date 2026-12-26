@@ -52,6 +52,14 @@ public static class A350FcuCallouts
 
     private const string PresetWords = ", preset";
 
+    /// <summary>Whether a window's phrase is said only once it has stood <see cref="PresetSettleMs"/>: a preset, and a V/S or FPA of zero.
+    /// At a push of the altitude knob from V/S the figure goes to zero a delivery before the dashes come, and "Vertical speed 0 feet per
+    /// minute" was said for a climb that went on (OTHH 2026-12-26). A level-off selected by the pilot stands, and is said.</summary>
+    public static bool MustStand(string? phrase) => IsPreset(phrase) || phrase is ZeroVs or ZeroFpa;
+
+    private const string ZeroVs = "Vertical speed 0 feet per minute";
+    private const string ZeroFpa = "FPA 0.0 degrees";
+
     /// <summary>What a speaking window says, null while an input is unread (never a baseline of nothing).</summary>
     public static string? Phrase(string window, Func<string, double?> read) => window switch
     {
