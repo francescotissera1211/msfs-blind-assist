@@ -269,11 +269,14 @@ public static class A350Ewd
                 continue;
             }
             // A procedure from ABN PROC (OTHH 2026-12-26): "ACTIVATE..." white with "DEACTIVATE..." grey beside it, the choice not
-            // given, and at its end a cyan DEACTIVATE above CLEAR. Both are the procedure's own, no memos.
+            // given, and at its end a cyan DEACTIVATE above CLEAR. Both are the procedure's own, no memos. The wheel turned up onto the
+            // first row boxes DEACTIVATE, and C/L then cancels the procedure (in flight, 2026-12-26): there it is the line selected.
             bool isDeactivate = right is [{ Text: "DEACTIVATE" }];
-            if (isDeactivate && left is [{ Text: "ACTIVATE" } activate] && right[0].Colour == "grey" && activate.Colour != "grey") right.Clear();
-            if (left.Count > 0) main.Add(new EcamLine(left, left[0].Y, selected.Contains(i), boxes.GetValueOrDefault(i, EcamBox.None)));
-            if (isDeactivate && right.Count > 0) main.Add(new EcamLine(right, right[0].Y, left.Count == 0 && selected.Contains(i), EcamBox.None));
+            bool onRight = isDeactivate && cursors.TryGetValue(i, out var box) && right[0].X >= box.X && right[0].X <= box.X + box.W
+                && left.All(c => c.X < box.X);
+            if (isDeactivate && !onRight && left is [{ Text: "ACTIVATE" } activate] && right[0].Colour == "grey" && activate.Colour != "grey") right.Clear();
+            if (left.Count > 0) main.Add(new EcamLine(left, left[0].Y, selected.Contains(i) && !onRight, boxes.GetValueOrDefault(i, EcamBox.None)));
+            if (isDeactivate && right.Count > 0) main.Add(new EcamLine(right, right[0].Y, onRight || (left.Count == 0 && selected.Contains(i)), EcamBox.None));
             else if (right.Count > 0) memos.Add(new EcamLine(right, right[0].Y, false, EcamBox.None));
         }
         // With a LIMITATIONS block: what the main column holds above it, the block, the memos, then the main column under
