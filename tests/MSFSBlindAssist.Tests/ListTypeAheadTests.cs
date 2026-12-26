@@ -109,15 +109,33 @@ public class ListTypeAheadTests
     private static readonly string[] Taxiways = { "L5", "S1", "M", "S", "S4", "s 5" };
 
     [Theory]
-    [InlineData(-1, 's', 3)]
-    [InlineData(0, 'S', 3)]
-    [InlineData(1, 'S', -1)]   // on an S already: Windows goes on to the next, so the letter still walks through them
-    [InlineData(3, 'S', -1)]
-    [InlineData(5, 'S', -1)]
-    [InlineData(0, 'L', -1)]
-    [InlineData(-1, 'L', -1)]  // no taxiway L: Windows' own way
-    public void One_letter_that_is_a_whole_name_chooses_it(int current, char typed, int expected) =>
-        Assert.Equal(expected, ListTypeAhead.WholeName(Taxiways, current, typed));
+    [InlineData('s', 3)]
+    [InlineData('S', 3)]
+    [InlineData('L', -1)]  // no taxiway L: Windows' own way
+    public void One_letter_that_is_a_whole_name_chooses_it(char typed, int expected) =>
+        Assert.Equal(expected, ListTypeAhead.WholeName(Taxiways, typed));
+
+    // The window keeps the last taxiway: with S chosen a new S went on to S1, and with S1 chosen to S4 (OTHH, 2026-12-26).
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void A_new_entry_lands_on_the_name_whichever_was_chosen_and_the_same_letter_goes_on(int chosen)
+    {
+        var box = With(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, Taxiways);
+        OnForm(box, typist =>
+        {
+            box.SelectedIndex = chosen;
+            Assert.Equal(new[] { true }, typist.Type(box, "S"));
+            Assert.Equal(3, box.SelectedIndex);
+            typist.Wait(ListTypeAhead.PauseMs * 5);                 // however long the pilot listened
+            Assert.Equal(new[] { false }, typist.Type(box, "S"));   // Windows goes on to the next
+            Assert.Equal(new[] { false }, typist.Type(box, "s"));
+            typist.Type(box, "\t");                                 // the box left and entered again: a new entry
+            Assert.Equal(new[] { true }, typist.Type(box, "S"));
+            Assert.Equal(3, box.SelectedIndex);
+        });
+    }
 
     [Theory]
     [InlineData(false, 1)]
@@ -136,7 +154,8 @@ public class ListTypeAheadTests
             Assert.Equal(new[] { true }, typist.Type(box, "4"));   // the word goes on
             Assert.Equal(4, box.SelectedIndex);
             typist.Wait(ListTypeAhead.PauseMs);
-            Assert.Equal(new[] { false }, typist.Type(box, "S"));
+            Assert.Equal(new[] { true }, typist.Type(box, "S"));   // a new word: S again, not the one after S4
+            Assert.Equal(3, box.SelectedIndex);
         });
     }
 

@@ -86,6 +86,7 @@ internal sealed class ListTypeAhead : IMessageFilter
         long now = _clock();
         if (char.IsControl(typed)) { _typed = ""; return false; }
         bool goesOn = _typed.Length > 0 && _control == m.HWnd && now - _at < PauseMs;
+        bool again = _control == m.HWnd && _typed.Equals(typed.ToString(), StringComparison.OrdinalIgnoreCase);
         (_control, _at) = (m.HWnd, now);
         if (goesOn)
         {
@@ -98,17 +99,16 @@ internal sealed class ListTypeAhead : IMessageFilter
             }
         }
         _typed = typed.ToString();
-        if (WholeName(Texts(control), control.SelectedIndex, typed) is not (>= 0 and var named)) return false;   // Windows' own way with one letter
-        Choose(control, named);
+        // The same letter again, however late, is Windows' to go on with: so it still walks through every item that starts with it.
+        if (again || WholeName(Texts(control), typed) is not (>= 0 and var named)) return false;
+        if (named != control.SelectedIndex) Choose(control, named);
         return true;
     }
 
-    /// <summary>The item whose whole name is the first letter typed, taxiway S where S1 stands before it; -1 for none, and while the
-    /// chosen item starts with the letter already: Windows then goes on to the next, so the same letter still walks through them all.</summary>
-    internal static int WholeName(IReadOnlyList<string> items, int current, char typed)
+    /// <summary>The item whose whole name is the first letter typed, taxiway S where S1 stands before it; -1 for none.</summary>
+    internal static int WholeName(IReadOnlyList<string> items, char typed)
     {
         string name = typed.ToString();
-        if (current >= 0 && current < items.Count && items[current].TrimStart().StartsWith(name, StringComparison.OrdinalIgnoreCase)) return -1;
         for (int i = 0; i < items.Count; i++)
             if (items[i].Trim().Equals(name, StringComparison.OrdinalIgnoreCase)) return i;
         return -1;
