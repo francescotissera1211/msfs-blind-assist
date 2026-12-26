@@ -1194,7 +1194,8 @@ public static class A350GroundDisplays
         return ((h - SfdPitchZeroY) / SfdPitchPxPerDegree, -turn * 180 / Math.PI);
     }
 
-    /// <summary>A standby display's flags, each black on a filled box in the flag's colour, said as "HDG flag, amber".</summary>
+    /// <summary>A standby display's flags, each black on a filled box in the flag's colour, said as "HDG flag, amber", and its
+    /// alignment's countdown, INIT with its seconds in red ("INIT 66 s, red"), which both pictures draw.</summary>
     private static void StandbyFlags(A350DrawCapture capture, IReadOnlyList<DrawnCell> cells, HashSet<DrawnCell> used, List<string> o)
     {
         foreach (var flag in capture.Texts.Where(t => !t.Clipped && t.ColourName == "black" && t.Text.Trim().Length > 1 && t.Text.All(char.IsLetter))
@@ -1206,6 +1207,12 @@ public static class A350GroundDisplays
             if (box == null) continue;
             used.UnionWith(cells.Where(c => c.Text == flag.Text.Trim() && c.X == flag.X && c.Y == flag.Y));
             o.Add($"{flag.Text.Trim()} flag, {A350Rgba.NameOf(box.Colour)}");
+        }
+        if (cells.FirstOrDefault(c => c.Text == "INIT") is { } init)
+        {
+            var count = cells.Where(c => c.Colour == init.Colour && Math.Abs(c.Y - init.Y) <= 2 && c.X >= init.X).OrderBy(c => c.X).ToList();
+            used.UnionWith(count);
+            o.Add($"{string.Join(" ", count.Select(c => c.Text))}, {init.Colour}");
         }
     }
 
@@ -1220,15 +1227,8 @@ public static class A350GroundDisplays
         var cells = Cells(capture.Texts);
         var used = new HashSet<DrawnCell>();
         var o = new List<string>();
-        // Its flags (HDG with the IRs failed, ATT, SPD and ALT while it aligns: OTHH, 2026-12-25), and its alignment's countdown, INIT
-        // with its seconds in red.
+        // HDG with the IRs failed, ATT, SPD and ALT while it aligns (OTHH, 2026-12-25).
         StandbyFlags(capture, cells, used, o);
-        if (cells.FirstOrDefault(c => c.Text == "INIT") is { } init)
-        {
-            var count = cells.Where(c => c.Colour == init.Colour && Math.Abs(c.Y - init.Y) <= 2 && c.X >= init.X).OrderBy(c => c.X).ToList();
-            used.UnionWith(count);
-            o.Add($"{string.Join(" ", count.Select(c => c.Text))}, {init.Colour}");
-        }
         // The speed tape's labels (x 42, white), the label nearest the window read off; on the ground the tape rests on its
         // 30 kt floor, as the PFD's (review 2026-10-29: the SFD read no speed or altitude at all).
         var speedLabels = cells.Where(c => c.X is >= 20 and < 60 && c.Colour == "white" && c.Text.Length is 2 or 3 && c.Text.All(char.IsDigit)).ToList();
