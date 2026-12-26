@@ -176,7 +176,7 @@ public class A350MfdWindowNewPageTests
     {
         using var rig = new Rig("v2_mfd_surv_controls");
         await rig.ReadAsync();
-        Assert.Contains("DEFAULT SETTINGS, button", rig.Rows);   // the key that asks the second question
+        Assert.Contains("SURV DEFAULT SETTINGS, button", rig.Rows);   // the key that asks the second question
         await rig.ShowAsync(asked);
         Assert.Equal(question, rig.Selected);
         Assert.Equal(new[] { "CANCEL, button", "CONFIRM *, button" }, rig.Rows.Skip(rig.List.SelectedIndex + 1).Take(2));
