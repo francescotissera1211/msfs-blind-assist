@@ -112,7 +112,8 @@ public static class A350FlowDefinitions
             Done(Multi("CP_EFISMODE", "EFIS mode: ARC", ("A350_EFIS_MODE_LEFT", 3), ("A350_EFIS_MODE_RIGHT", 3)), "CP_EFISMODE"),
             Done(Multi("CP_EFISRANGE", "EFIS range: 40", ("A350_EFIS_RANGE_LEFT", 7), ("A350_EFIS_RANGE_RIGHT", 7)), "CP_EFISRANGE"),
             Done(Skip(SW("CP_FD", "Flight directors: ON", "A350_FCU_FD", 1), s => s.IsOn("A350_FCU_FD")), "CP_FD"),
-            Captain("CP_CLOCK", "Clock: reset"),
+            // This cockpit has no clock, only each pilot's chrono button.
+            Captain("CP_CLOCK", "Chrono: reset (Glareshield section, Warnings panel)"),
             Done(SW("CP_ECAMPAGE", "ECAM page: door", "A350_SD_PAGE", 11), "CP_ECAMPAGE"),
             Captain("CP_IFR", "Obtain IFR clearance"),
             Captain("CP_PAYLOAD", "Load fuel and payload on the tablet's Ground Ops page"),
