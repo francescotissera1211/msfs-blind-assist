@@ -1216,6 +1216,19 @@ public class A350MfdPageTests
         Assert.DoesNotContain("END OF TMPY F-PLN, yellow", lines);
     }
 
+    // The system selector at the page's head can still say SURV over a flight plan (live 2026-12-26, OMDB-OTHH, the arrival's TMPY F-PLN):
+    // the plan's amber keys are keys, not surveillance functions out of work ("INSERT inop * TMPY inop").
+    [Fact]
+    public void A_temporary_flight_plan_under_a_SURV_selector_has_no_function_out_of_work()
+    {
+        var page = Load("v2_mfd_fpln_tmpy_hold");
+        Assert.Contains(page.Texts, t => t.Text == "FMS 1" && t.Y < 60);
+        var lines = Read(page with { Texts = page.Texts.Select(t => t.Text == "FMS 1" && t.Y < 60 ? t with { Text = "SURV" } : t).ToList() })
+            .Select(l => l.Spoken).ToList();
+        Assert.Contains("INSERT * TMPY button, amber", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("inop", StringComparison.Ordinal));
+    }
+
     // The temporary F-PLN with BASU1D (live 1.2.8): the MFD font draws symbols as lowercase letters (b right arrow, d degree, f the
     // overfly triangle). An arrow after an ident is the procedure's turn, in words, after the row's colour. A row's colour is its
     // values'; an ident of another colour (the white TO waypoint in a yellow plan) says so once.
