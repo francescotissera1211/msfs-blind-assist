@@ -95,4 +95,14 @@ public class A350FailedSensorTests
         Assert.DoesNotContain(failed, l => l.StartsWith("Heading", StringComparison.Ordinal));
         Assert.DoesNotContain(Isis("below_zero"), l => l.Contains("flag", StringComparison.Ordinal));
     }
+
+    // The navigation picture draws the same flag before the IRs align (OTHH, 2026-12-26): it read "HDG, black", last.
+    [Fact]
+    public void The_standby_navigation_displays_heading_flag_says_its_boxes_colour()
+    {
+        var snd = A350GroundDisplays.ReadSnd(A350Fixtures.Capture("v2_snd_aligning.json"));
+        Assert.Equal("HDG flag, amber", snd[0]);
+        Assert.Contains("Ground speed: 0, green", snd);
+        Assert.DoesNotContain(snd, l => l.Contains("black", StringComparison.Ordinal));
+    }
 }
