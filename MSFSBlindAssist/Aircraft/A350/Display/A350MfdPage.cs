@@ -813,6 +813,23 @@ public static class A350MfdPage
             }
         }
 
+        // WIND CRZ's levels are the first waypoint's to set: a later one draws them as plain text under ALT, a grey "FL" before the figures. Each
+        // reads under that heading with its row's number, the boxes' beside it ("T.WIND 2"; live 2026-12-26: "FL; 390, dimmed"). (Its box is
+        // still there, undrawn, so it stands in a control all the same.)
+        foreach (var unit in cells.Where(c => c.Text == "FL" && c.Colour == "grey" && !used.Contains(c)).ToList())
+        {
+            var level = cells.Where(c => !used.Contains(c) && c.Colour is not ("white" or "grey")
+                && c.X > unit.X && c.X - unit.X <= LevelAfterUnitPixels && Math.Abs(c.Y - unit.Y) <= 8).OrderBy(c => c.X).FirstOrDefault();
+            string? beside = columnNames.Where(n => Math.Abs(fields[n.Key].Top + 30 - unit.Y) <= 12 && char.IsAsciiDigit(n.Value[^1])).Select(n => n.Value).FirstOrDefault();
+            if (level == null || beside == null) continue;
+            var heading = new HashSet<Cell>();
+            if (ColumnHeader(unit.Y - 30, unit.X, level.X, FieldColumnHeaderReach, heading) is not { } column) continue;
+            lines.Add((unit.Y - 14, unit.X, new MfdLine("text", $"{column} {beside[(beside.LastIndexOf(' ') + 1)..]}: FL {level.Text}, {level.Colour}", level.X, unit.Y - 7)));
+            used.Add(unit);
+            used.Add(level);
+            used.UnionWith(heading);
+        }
+
         var rows = A350DrawLayout.Rows(cells.Where(c => !used.Contains(c))
             .Select(c => new DrawnCell(c.Text, c.Colour, c.X, c.Y))).ToList();
         var paired = new HashSet<int>();
@@ -1244,6 +1261,9 @@ public static class A350MfdPage
 
     /// <summary>How far above a box or a key its column's heading may stand, and how near it heads a table.</summary>
     private const float FieldColumnHeaderReach = 560, KeyColumnHeaderReach = 300, TableHeaderOverPixels = 100;
+
+    /// <summary>How far right of its grey "FL" a flight level's figures start (31 px on WIND CRZ).</summary>
+    private const float LevelAfterUnitPixels = 45;
 
     /// <summary>A button of a waypoint's revision menu (UIFlightplanRevisionsMenu).</summary>
     private const string RevisionItem = "FlightplanButtonActionButton";

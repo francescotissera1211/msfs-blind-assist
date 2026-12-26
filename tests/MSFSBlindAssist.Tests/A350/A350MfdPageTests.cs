@@ -1073,6 +1073,20 @@ public class A350MfdPageTests
         Assert.Contains("T.WIND 4: none KT, cyan", lines);
     }
 
+    // The levels are the first waypoint's to set; a later one draws them as plain text, which read "FL; 450, dimmed" (live 2026-12-26).
+    [Fact]
+    public void A_later_waypoints_wind_levels_read_under_their_heading_and_number()
+    {
+        var lines = Page("v2_mfd_wind_crz_next_wpt").ToList();
+        int first = lines.IndexOf("ALT 1: FL 450, green");
+        Assert.True(first >= 0, string.Join(" | ", lines));
+        Assert.Equal(new[] { "ALT 1: FL 450, green", "T.WIND 1: 309°, cyan", "T.WIND 1: 088 KT, cyan", "ALT 2: FL 390, green" }, lines.Skip(first).Take(4));
+        Assert.Contains("ALT 4: FL 300, green", lines);
+        Assert.Contains("ALT: FL 210, cyan", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("FL", StringComparison.Ordinal));
+        Assert.Equal(5, lines.Count(l => l.StartsWith("ALT", StringComparison.Ordinal)));   // four levels and the cruise level: the heading is no line of its own
+    }
+
     [Fact]
     public void The_window_moves_to_a_menu_as_it_opens_and_only_then()
     {
