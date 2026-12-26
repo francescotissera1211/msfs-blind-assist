@@ -131,6 +131,39 @@ public class A350ScreenReadTests
         Assert.Equal((looks == 1, looks), (second.Ok, units.Attaches));
     }
 
+    // An A350 built without the first officer's standby display never has its gauge: a look every 30 seconds went on all flight.
+    [Fact]
+    public async Task A_gauge_the_A350_is_built_without_is_looked_for_only_so_often_a_flight()
+    {
+        var units = new A350FakeEngine();
+        (string, int)? late = null;
+        units.DrawWith = (_, display, index) => index == 1 || (display, index) == late ? A350FakeEngine.Failed(display, false) : A350FakeEngine.Drawn(display);
+        var now = T0;
+        bool flight = true;
+        using var service = new A350DisplayService(units) { Clock = () => now, A350Flight = () => flight };
+        async Task<int> LooksOver(int minutes)
+        {
+            int before = units.Attaches;
+            for (int n = 0; n < minutes * 12; n++, now = now.AddSeconds(5)) await service.DrawAsync(("ISIS", 0), ("ISIS", 1));
+            return units.Attaches - before;
+        }
+        Assert.Equal(A350DisplayService.GaugeLooks, await LooksOver(10));
+        Assert.Equal(0, await LooksOver(10));
+        // Another one that goes missing later is looked for all the same, and at once.
+        late = ("ISIS", 0);
+        await LooksOver(1);
+        late = null;
+        now = now.AddSeconds(30);
+        await service.DrawAsync(("ISIS", 0), ("ISIS", 1));   // that it is back is known only after this draw
+        Assert.InRange(units.Attaches, A350DisplayService.GaugeLooks + 3, A350DisplayService.GaugeLooks + 6);
+        Assert.Equal(0, await LooksOver(10));
+        // The next flight's A350 may have it.
+        flight = false;
+        Assert.Equal(0, await LooksOver(1));
+        flight = true;
+        Assert.Equal(A350DisplayService.GaugeLooks, await LooksOver(10));
+    }
+
     [Fact]
     public async Task A_screen_at_home_reads_without_a_place()
     {
