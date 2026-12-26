@@ -233,9 +233,14 @@ public class A350HudTests
     [InlineData("v2_hud_cpt_flight_cruise", "Pitch: 1.1 degrees up")]
     public void It_reads_its_pitch_in_flight(string fixture, string pitch) => Assert.Contains(pitch, Read(fixture));
 
-    [Fact(Skip = Flight + ", on the take-off run")]
-    public void It_reads_v1_on_the_takeoff_run() =>
-        Assert.Contains("V1: 141, green", Read("v2_hud_cpt_takeoff_v1"));
+    // The take-off at OTHH 34R of 2026-12-26 at about 68 knots, V1 139 and V2 145 in the FMS.
+    [Fact]
+    public void It_reads_v1_on_the_takeoff_run()
+    {
+        var lines = Read("v2_hud_cpt_takeoff_v1");
+        Assert.Contains("V1: 139, green", lines);
+        Assert.DoesNotContain(lines, l => l is "139, green" or "145, black");
+    }
 
     // 321 knots with the target parked at 250, the VFE next, and the cue centered or off to a side.
     [Fact]
