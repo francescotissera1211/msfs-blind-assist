@@ -507,6 +507,20 @@ public class A350MfdInputTests
         Assert.False(input.Busy);
     }
 
+    // Second review 2026-12-26: one ask with no answer sent the rest of the text at the fixed pace, ENTER too, into a simulator standing
+    // still. Once an ask was answered, it is asked again.
+    [Fact]
+    public async Task An_ask_unanswered_in_the_middle_of_a_text_is_asked_again()
+    {
+        var log = new List<string>();
+        int sixes = 0;
+        var input = new A350MfdInput(rpn => log.Add("send " + rpn), (_, _) => Task.CompletedTask, (_, _, _, _) => Task.FromResult(true),
+            taken: (_, key, _) => { log.Add("ask " + key); return Task.FromResult<bool?>(key == "6" && sixes++ < 3 ? null : true); });
+        Assert.Equal(MfdAction.Done, await input.ActAsync(0, 10, 20, "A6"));
+        Assert.Equal(4, log.Count(l => l == "ask 6"));
+        Assert.True(log.LastIndexOf("ask 6") < log.FindIndex(l => l.Contains("MCDU1_ENTER", StringComparison.Ordinal)));
+    }
+
     // CLR stays at 1 until it is let go [A350-3]: asked for, it never looked taken, and the ENTER after it was not pressed (Clear BTV).
     [Fact]
     public async Task Clr_is_held_and_let_go_before_the_next_key()
