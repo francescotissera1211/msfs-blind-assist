@@ -268,8 +268,13 @@ public static class A350Ewd
                 main.Add(new EcamLine(new[] { left[0], left[0] with { Text = "or" }, right[0] }, left[0].Y, selected.Contains(i), EcamBox.None, choice));
                 continue;
             }
+            // A procedure from ABN PROC (OTHH 2026-12-26): "ACTIVATE..." white with "DEACTIVATE..." grey beside it, the choice not
+            // given, and at its end a cyan DEACTIVATE above CLEAR. Both are the procedure's own, no memos.
+            bool isDeactivate = right is [{ Text: "DEACTIVATE" }];
+            if (isDeactivate && left is [{ Text: "ACTIVATE" } activate] && right[0].Colour == "grey" && activate.Colour != "grey") right.Clear();
             if (left.Count > 0) main.Add(new EcamLine(left, left[0].Y, selected.Contains(i), boxes.GetValueOrDefault(i, EcamBox.None)));
-            if (right.Count > 0) memos.Add(new EcamLine(right, right[0].Y, false, EcamBox.None));
+            if (isDeactivate && right.Count > 0) main.Add(new EcamLine(right, right[0].Y, left.Count == 0 && selected.Contains(i), EcamBox.None));
+            else if (right.Count > 0) memos.Add(new EcamLine(right, right[0].Y, false, EcamBox.None));
         }
         // With a LIMITATIONS block: what the main column holds above it, the block, the memos, then the main column under
         // the block (STS, at the bottom).
