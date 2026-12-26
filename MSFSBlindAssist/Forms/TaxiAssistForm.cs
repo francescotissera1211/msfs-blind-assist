@@ -5326,7 +5326,7 @@ public class TaxiAssistForm : Form
 
         // Recorded just before guidance starts, so a leg that ends as it starts is never ignored (RecordCalculatedSteps).
         RecordCalculatedSteps(hasDestination: true);
-        _guidanceManager.StartGuidance(settings);
+        _guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null);
 
         // The departure this runway route lines up for, said in the one Calculate utterance below.
         string rwyLabel = destName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)

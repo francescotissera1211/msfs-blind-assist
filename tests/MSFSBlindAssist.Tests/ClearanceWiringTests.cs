@@ -377,6 +377,13 @@ public class ClearanceWiringTests
         int gate = speak.IndexOf("if (gateWarning != null) parts.Add(gateWarning);", StringComparison.Ordinal);
         int checks = speak.IndexOf("parts.AddRange(_guidanceManager.CheckClearance(plan));", StringComparison.Ordinal);
         Assert.True(route >= 0 && gate > route && checks > gate, "the gate warning follows the route's own warnings");
+
+        // And it opens the grace window the route's own warnings open, or the first frame's turn notice cuts it ([RTE-27]).
+        Assert.Contains("_guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null);", calculate);
+        string manager = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
+        string start = Member(manager, "public void StartGuidance(");
+        string window = start.Substring(start.IndexOf("_startChatterSuppressUntil = ", StringComparison.Ordinal));
+        Assert.Contains("|| warningToFollow)", window.Substring(0, window.IndexOf('?')));
     }
 
     // Task 7: the window empties its step list when a leg is over and, while a route is live, shows only what is still
