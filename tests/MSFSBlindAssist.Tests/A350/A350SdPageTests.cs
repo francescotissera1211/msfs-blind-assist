@@ -213,8 +213,9 @@ public class A350SdPageTests
         // page at the stand with the packs off (_cond_stand: the cabin by zones), and of 2026-12-24 DOOR in flight (_door_air), and of
         // 2026-12-25 the seven with failures set at the gate (_fctl_all_computers_failed, _status_inop_both_columns, _prim_reset_answered,
         // _hyd_both_failed, _hyd_wheel_on_line, _hyd_scrolled, _limitations_all_prims_failed), and the twenty of A350SdGaugesTests
-        // (four WHEEL pages of the flight of 2026-12-24, the rest set at the gate on 2026-12-25).
-        Assert.Equal(144, files.Count);
+        // (four WHEEL pages of the flight of 2026-12-24, the rest set at the gate on 2026-12-25), and of 2026-12-26 ENG with igniters
+        // firing (_eng1relight2, a relight in the air; _eng_start2_b) and STATUS with an engine shut down (_status_eng1off).
+        Assert.Equal(147, files.Count);
         var bare = new List<string>();
         foreach (var file in files)
         {
@@ -842,18 +843,16 @@ public class A350SdPageTests
         Assert.Contains($"DISPLAYED ON NEXT STATUS PAGE..., {colour}", A350SdPage.Read(other, 14));
     }
 
-    // Live 2026-10-28 (1.2.8) in the hold at IMPED with AC 2A 115V BUS, FLAPS SYS 1, R TK MAIN PMP and ENG 1 A-ICE
-    // VALVE failed: INFO's lines, then INOP SYS's two columns.
-    [Fact(Skip = "needs a 2.0.0 capture: a STATUS page with INFO and both INOP SYS columns")]
+    // Live 2026-12-26 (UAE841), engine 1 shut down in flight: INFO's line, INOP SYS's two columns, the alerts for the landing.
+    [Fact]
     public void Status_page_reads_info_then_both_columns()
     {
         Assert.Equal(new[]
         {
-            "STATUS, white", "LIMITATIONS, cyan", "INFO, white", "FOR RNP AR : MINIMUM LIMITED TO RNP 0.30, green",
-            "APPR 1 ONLY, green", "INOP SYS, white",
-            "ALL PHASES: PART GALLEY, amber", "ALL PHASES: FWD CARGO VENT, amber", "ALL PHASES: BULK CARGO VENT, amber",
-            "ALL PHASES: R TK MAIN PMP, amber", "APPR & LDG: LS 2, amber", "APPR & LDG: FLAP SYS 1, amber",
-        }, Page("status_inop_air", 14).Take(12));
+            "STATUS, white", "INFO, white", "ON DRY RWY ONLY : LDG DIST AFFECTED < 15%, green", "INOP SYS, white",
+            "ALL PHASES: GEN 1A+1B, amber", "ALL PHASES: PACK 1, amber", "APPR & LDG: BTV, amber", "APPR & LDG: GA SOFT, amber",
+            "ALERTS IMPACTING LDG PERF, white", "ENG 1 SHUTDOWN, white",
+        }, Page("status_eng1off", 14));
     }
 
     [Fact]

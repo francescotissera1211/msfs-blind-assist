@@ -60,6 +60,23 @@ public class A350EwdTests
         Assert.Equal("Thrust limit mode: TOGA, cyan", window[Array.IndexOf(window, "Engine display:") + 1]);
     }
 
+    // The frame round one engine's gauges: amber with ENG 1 VIBRATION (UAE841, 2026-12-26, against the cockpit) and with engine 2's
+    // alert, white while an engine starts. The words are the SD ENG page's, whose own frame comes at the same moments.
+    [Theory]
+    [InlineData("v2_ewd_sit_n1vib_eng", "Engine 1 alert frame: amber")]
+    [InlineData("v2_sd_fuel_air", "Engine 1 alert frame: amber", "Engine 2 alert frame: amber")]
+    [InlineData("v2_sd_eng_start1_t05", "Engine 1 start sequence: in progress, white")]
+    [InlineData("v2_sd_eng_start_t15", "Engine 2 start sequence: in progress, white")]
+    [InlineData("v2_ewd_to_memo")]
+    [InlineData("v2_ewd_apu_memos")]
+    public void The_frame_round_an_engine_is_said_under_its_values(string fixture, params string[] expected)
+    {
+        var lines = Window(fixture);
+        var engine = lines.Skip(1).TakeWhile(l => l is not ("Mailbox:" or "Warning display:")).ToArray();
+        Assert.Equal(expected, engine.Where(l => l.Contains("frame") || l.Contains("sequence")));
+        Assert.Equal(expected, engine[^expected.Length..]);
+    }
+
     // The permanent data (TAT, SAT, the flight time, UTC, GW, GWCG, FOB) is drawn at the bottom of the left display, its labels as text
     // now: each value reads once, with its name, in the 1.2.8 sentences; none of it is in the engine display, the system page or the
     // warning display, nor in the E/WD window (it is the SD window's, as in 1.2.8).

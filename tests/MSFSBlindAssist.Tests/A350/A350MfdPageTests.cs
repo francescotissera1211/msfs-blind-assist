@@ -1783,6 +1783,8 @@ public class A350MfdPageTests
         Assert.Contains(lines, l => l.StartsWith("OPT", StringComparison.Ordinal));
         // (White dashes are its empty value, said after its label: 2.0.0 Task 7.)
         Assert.Contains("EO MAX: none, white", lines);
+        // With an engine out its name is drawn amber (UAE841, 2026-12-26): the row's name still, its grey FL no part of it.
+        Assert.Contains("EO MAX: 282, green", Page("v2_mfd_perf_eo"));
     }
 
     // VERT REV's SPD tab: the speed box has no label of its own; the tab the page is on says what it holds.

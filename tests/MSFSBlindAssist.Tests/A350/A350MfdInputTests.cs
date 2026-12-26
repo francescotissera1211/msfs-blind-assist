@@ -562,4 +562,21 @@ public class A350MfdInputTests
         Assert.Equal(new[] { "(L:INI_MCDU1_A, number) 0 != 10 + (>L:MSFSBA_A350_KCCU_KEY)", "(L:INI_MCDU2_ENTER, number) 0 != 20 + (>L:MSFSBA_A350_KCCU_KEY)" }, sent);
         Assert.True(def.GetVariables().ContainsKey(MSFSBlindAssist.Aircraft.IniBuildsA350Definition.KccuKeyVar));
     }
+
+    // The copy lagged the reads by more than four frames, ask after ask: "not taking the RMP's keys" while the swap went through (live
+    // 2026-12-26). An answer still on its way is waited for, up to about a second.
+    [Fact]
+    public async Task A_key_state_whose_copy_comes_late_is_waited_for()
+    {
+        int reads = 0;
+        var waits = new List<int>();
+        var def = new MSFSBlindAssist.Aircraft.IniBuildsA350Definition { Send = (_, _) => { }, Delay = ms => { waits.Add(ms); return Task.CompletedTask; } };
+        def.ReadFresh = (_, _, _) => Task.FromResult<double?>(++reads < 12 ? 0 : 10);
+        Assert.True(await def.KccuKeyTakenAsync(null!, 0, "A"));
+        Assert.Equal(12, reads);
+        def.ReadFresh = (_, _, _) => Task.FromResult<double?>(0);
+        waits.Clear();
+        Assert.Null(await def.KccuKeyTakenAsync(null!, 0, "A"));   // never an answer: given up
+        Assert.InRange(waits.Sum(), 800, 1200);
+    }
 }
