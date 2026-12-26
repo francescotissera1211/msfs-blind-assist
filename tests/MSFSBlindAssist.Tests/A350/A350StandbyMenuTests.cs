@@ -323,8 +323,27 @@ public class A350StandbyMenuTests
         Assert.False(def.SndFeed().Dark!(0));
     }
 
-    // Turned down to 0 by its own minus key the second unit still draws (live 2026-12-26): the first failing then is not taken for it.
-    // Once MODE has put its light on and off again, the dark one is the second as ever.
+    // The ISIS failure takes both units' lights to 0 at once (live 2026-12-26): the first seen dark a moment before the second stays the
+    // first, as MODE leaves its light on.
+    [Fact]
+    public async Task A_first_unit_that_goes_dark_before_the_second_in_a_failure_of_both_stays_the_first()
+    {
+        Units("isis_alt_bug_300", "snd_ground");
+        var def = await Fitted();
+        Assert.False(def.StandbyFeed(1).Dark!(0));
+        foreach (string light in new[] { "INI_BRIGHTNESS_ISIS_SFD", "INI_BRIGHTNESS_ISIS_SND" })
+        {
+            _light[light] = 0;
+            def.ProcessSimVarUpdate(def.KeyForInput(light), 0, _speech);
+        }
+        _drawn[("ISIS", 1)] = Fixture("isis1_after_mode_key");
+        for (int i = 0; i < 4; i++) await def.Delay(500);
+        Assert.True(def.StandbyFeed(1).Dark!(0));
+        Assert.False(def.SndFeed().Dark!(0));
+    }
+
+    // Turned down to 0 by its own minus key the second unit goes dark too, but its light's 0 can come before its dark picture: a first
+    // unit dark meanwhile is not taken for it. Once MODE has put its light on and off again, the dark one is the second as ever.
     [Fact]
     public async Task A_first_unit_that_fails_beside_a_dimmed_second_stays_the_first()
     {

@@ -26,9 +26,11 @@ public partial class IniBuildsA350Definition
         Pfd?.Latest(unit.Gauge!, unit.Index) is { } drawn && !DrewDark(unit, drawn) ? A350StandbyDisplays.Picture(drawn) : null;
 
     /// <summary>A unit's own gauge, or null while the two are not told apart. MODE switches only unit 2 off, so one dark gauge beside a lit
-    /// one, with unit 2's light at 0, is unit 2, whatever was believed. Until that is seen, the unit first seen on the flight display while
-    /// the other is on the navigation display is taken for unit 1, as they start. Built without unit 2, the gauge that lights is unit 1.
-    /// <para>Turned down to 0 by its minus key unit 2 still draws, so its light tells nothing while it is so (<see cref="NoteSecondLight"/>).</para></summary>
+    /// one, with unit 2's light at 0 and unit 1's on, is unit 2, whatever was believed. Until that is seen, the unit first seen on the
+    /// flight display while the other is on the navigation display is taken for unit 1, as they start. Built without unit 2, the gauge
+    /// that lights is unit 1.
+    /// <para>A light can come to 0 before the unit's dark picture. Two cases then tell nothing: the ISIS failure, which takes both lights to
+    /// 0, and unit 2 turned down by its minus key (<see cref="NoteSecondLight"/>).</para></summary>
     private A350DisplayPanel? StandbyUnit(int unit)
     {
         A350DrawCapture? first = Pfd?.Latest("ISIS", 0), second = Pfd?.Latest("ISIS", 1);
@@ -38,7 +40,7 @@ public partial class IniBuildsA350Definition
             bool firstDark = first == null || DrewDark(StandbyUnits[0], first), secondDark = second == null || DrewDark(StandbyUnits[1], second);
             if (firstDark != secondDark)
             {
-                if (alone || LightOf(2) is < 0.001 && !(_secondDimmed && _isisIndex >= 0)) _isisIndex = firstDark ? 1 : 0;
+                if (alone || LightOf(2) is < 0.001 && LightOf(1) is not < 0.001 && !(_secondDimmed && _isisIndex >= 0)) _isisIndex = firstDark ? 1 : 0;
             }
             else if (!firstDark && _isisIndex < 0 && PictureOf(StandbyUnits[0]) is { } one && PictureOf(StandbyUnits[1]) is { } two && one != two)
                 _isisIndex = one == A350StandbyPicture.Flight ? 0 : 1;
@@ -52,7 +54,7 @@ public partial class IniBuildsA350Definition
 
     private static readonly string SecondLightKey = A350PanelLamps.InputKey(StandbyLights[1]);
     private double? _secondLight;           // unit 2's light as last delivered
-    private volatile bool _secondDimmed;    // it is at 0 by its minus key: the unit still draws
+    private volatile bool _secondDimmed;    // it is at 0 by its minus key, not by MODE
 
     /// <summary>Unit 2's light as the stream delivers it: how it came to 0 tells whether MODE switched the unit off.</summary>
     private void NoteSecondLight(double value)

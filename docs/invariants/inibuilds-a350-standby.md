@@ -46,11 +46,13 @@ Which of the two "ISIS" gauges is which unit changes from one load to the next: 
 proven by the units' own MENU keys. While the reader took index 1 for unit 1, the ISIS window read the second unit, and "dark" while MODE had
 that switched off. No variable says it, so `StandbyUnit` tells them apart by what they draw:
 
-- MODE switches only unit 2 off, so one dark gauge beside a lit one, with `INI_BRIGHTNESS_ISIS_SND` at 0, is unit 2, whatever was believed.
-  A unit without power draws dark too, but its light is not 0.
-- Turned down to 0 by its own minus key unit 2 goes on drawing (22 presses, live 2026-12-26), so while its light came down that way
-  (`NoteSecondLight`: to 0 from below `DimmedFrom`, where MODE takes it off at once) a dark gauge changes no belief: it is unit 1 failing.
-  Known and accepted: with unit 2 already dimmed below `DimmedFrom`, MODE switching it off looks the same, so that press settles nothing. It
+- MODE switches only unit 2 off, so one dark gauge beside a lit one, with `INI_BRIGHTNESS_ISIS_SND` at 0 and `INI_BRIGHTNESS_ISIS_SFD` on,
+  is unit 2, whatever was believed. A unit without power draws dark too, but its light is not 0.
+- The ISIS failure (the tablet's Failures, ATA 34) takes both lights to 0 and both screens dark at once (live 2026-12-26). The two pictures
+  are read one after the other, so one can be seen dark before the other: with unit 1's light at 0 too a dark gauge changes no belief.
+- Turned down to 0 by its own minus key unit 2 goes dark as well: it draws its texts and a black cover over them (live 2026-12-26). The
+  light's 0 can come before the dark picture, so while the light came down that way (`NoteSecondLight`: to 0 from below `DimmedFrom`,
+  where MODE takes it off at once) a dark gauge changes no belief: it may be unit 1, dark for another reason. Known and accepted: with unit 2 already dimmed below `DimmedFrom`, MODE switching it off looks the same, so that press settles nothing. It
   matters only where BA started while MODE had them swapped; the next press with unit 2 brighter settles it.
 - Until that is seen the unit on the flight display, the other on the navigation display, is taken for unit 1, once, as they start. BA
   started while MODE has them swapped is wrong until MODE next switches unit 2 off.
