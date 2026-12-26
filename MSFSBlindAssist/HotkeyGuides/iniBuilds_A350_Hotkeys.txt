@@ -558,10 +558,12 @@ Radios (the A380's keys):
                 and STBY RAD NAV; each button does what its Alt+letter key below does, and the
                 screen reader says that key with it. The RMP's arrows have no button:
                 on the list Page Up and Page Down press them, as in the MFD window.
-                Control+1, 2 or 3 picks the radio line. Type a frequency: the digits and the point go
+                Control+1, 2 or 3 picks the radio line. Type a frequency: the digits go
                 to the cockpit RMP's keypad as you type (the leading 1 and the point are
                 optional: 2 1 9 is 121.900, 8 7 is 118.700); the first digit selects the
-                line on the RMP, as the manual does. The RMP never shows what is typed,
+                line on the RMP, as the manual does. The RMP sets the point itself and
+                never takes its point key, so an HF frequency below 10 MHz cannot be
+                typed. The RMP never shows what is typed,
                 so Backspace deletes the last digit and says what is left. Enter loads
                 the frequency as the line's standby and reads the line back ("standby
                 unchanged" when the RMP refused it); Alt+1, 2 or 3 swaps that line's

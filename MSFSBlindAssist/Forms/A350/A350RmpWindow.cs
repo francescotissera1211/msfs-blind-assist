@@ -134,22 +134,31 @@ public sealed class A350RmpWindow : Form
     /// <summary>A squawk the window set (BCO16), as it sends it: the window says it.</summary>
     public event Action<int>? SquawkSet;
 
-    /// <summary>A VHF line (1 to 3) the window loads or swaps, as its keys start and again as they are through: the window reads the line
-    /// back itself, so the frequency call-outs leave it (<see cref="TellTuned"/>).</summary>
+    /// <summary>A VHF line (1 to 3) the window loads or swaps, told of with each of its keys and as they are through: the window reads the
+    /// line back itself, so the frequency call-outs leave it.</summary>
     public event Action<int>? VhfTuned;
 
-    /// <summary>Tells of a VHF line this window tunes; nothing on a page whose line is no VHF.</summary>
-    private void TellTuned(int line)
-    {
-        if (_lines.ElementAtOrDefault(line - 1)?.StartsWith("VHF", StringComparison.Ordinal) == true) VhfTuned?.Invoke(line);
-    }
+    /// <summary>The tuned line's read-back is over: whether it was said. Not with the window closed, its Side box moved or the RMP undrawn
+    /// meanwhile, nor after a key not taken: the call-outs then say what they left to it.</summary>
+    public event Action<int, bool>? VhfReadBack;
 
-    /// <summary>Presses the keys that load or swap line <paramref name="line"/> and reads it back, telling of it at both ends: the keys, each
-    /// waiting for the last, may outlast one echo window.</summary>
-    private void PressTuning(int line, IEnumerable<string> keys, Func<Task> readBack)
+    /// <summary>Presses the keys that load or swap line <paramref name="line"/> and reads it back, telling of a VHF line with each key as it
+    /// goes and is asked for: the keys, each waiting for the last and behind those typed before, may outlast one echo window.</summary>
+    private void PressTuning(int line, IEnumerable<string> keys, Func<Task<bool>> readBack)
     {
-        TellTuned(line);
-        Press(keys, () => { TellTuned(line); return readBack(); });
+        if (_lines.ElementAtOrDefault(line - 1)?.StartsWith("VHF", StringComparison.Ordinal) != true)
+        {
+            Press(keys, readBack);
+            return;
+        }
+        void Tell() => VhfTuned?.Invoke(line);
+        Press(Rmp, keys, async () =>
+        {
+            Tell();
+            bool said = false;
+            try { said = await readBack(); }
+            finally { VhfReadBack?.Invoke(line, said); }
+        }, Tell, notTaken: () => VhfReadBack?.Invoke(line, false));
     }
 
     /// <param name="isDark">Whether RMP n's screen is dark (1 to 3).</param>
@@ -372,20 +381,30 @@ public sealed class A350RmpWindow : Form
     /// <summary>Queues keys for the chosen RMP, then <paramref name="then"/> once they are sent.</summary>
     private void Press(IEnumerable<string> keys, Func<Task>? then = null) => Press(Rmp, keys, then);
 
-    private void Press(int rmp, IEnumerable<string> keys, Func<Task>? then = null)
+    /// <param name="going">Told as each key goes and each time the aircraft is asked whether it took it.</param>
+    /// <param name="notTaken">In place of <paramref name="then"/>, the run ended by a key not taken.</param>
+    private void Press(int rmp, IEnumerable<string> keys, Func<Task>? then = null, Action? going = null, Action? notTaken = null)
     {
         int run = _keyRun;
+        var ask = going == null || _keyTaken is not { } asked ? _keyTaken : (r, k) => { going(); return asked(r, k); };
         foreach (var key in keys)
             _work.Enqueue(async () =>
             {
                 if (run != _keyRun) return;
+                going?.Invoke();
                 _send(A350Rmp.Press(rmp, key));
-                bool? taken = await A350Rmp.TakenAsync(_keysAskable ? _keyTaken : null, rmp, key, Delay, _keysAnswered);
+                bool? taken = await A350Rmp.TakenAsync(_keysAskable ? ask : null, rmp, key, Delay, _keysAnswered);
                 if (taken == null) _keysAskable = false;
                 else _keysAnswered = true;
                 if (taken == false) KeysNotTaken();
             });
-        if (then != null) _work.Enqueue(() => run == _keyRun ? then() : Task.CompletedTask);
+        if (then != null)
+            _work.Enqueue(() =>
+            {
+                if (run == _keyRun) return then();
+                notTaken?.Invoke();
+                return Task.CompletedTask;
+            });
         if (!_pumping) _ = PumpAsync();
     }
 
@@ -585,21 +604,23 @@ public sealed class A350RmpWindow : Form
 
     /// <summary>Reads line <paramref name="line"/> of RMP <paramref name="rmp"/> back from a fresh draw, as
     /// <paramref name="say"/> words it: a line select or activation key's result. The line <paramref name="key"/> presses, where the page
-    /// has one, is read in its place.</summary>
-    private async Task ReadBackAsync(int rmp, int line, Func<string, string>? say = null, string? key = null)
+    /// has one, is read in its place. True once said.</summary>
+    private async Task<bool> ReadBackAsync(int rmp, int line, Func<string, string>? say = null, string? key = null)
     {
         for (int attempt = 0; attempt < 2; attempt++)
         {
             await Task.Delay(ReadBackMs);
-            if (IsDisposed || rmp != Rmp) return;
+            if (IsDisposed || rmp != Rmp) return false;
             if (await _drawNow(rmp) is not { Ok: true } cap || IsDisposed || rmp != Rmp) continue;
             _shown.Fresh(_latest(rmp));
             var lines = ShowScreen(cap, _isDark(rmp));
             // Its own line: on the VOR page the second left-hand key is VOR 2's frequency, which the list has third.
             int own = key == null ? -1 : _page.ToList().FindIndex(l => l.Key == key);
-            if (lines.ElementAtOrDefault(own >= 0 ? own : line - 1) is { } read) _announcer.Announce(say == null ? read : say(read));
-            return;
+            if (lines.ElementAtOrDefault(own >= 0 ? own : line - 1) is not { } read) return false;
+            _announcer.Announce(say == null ? read : say(read));
+            return true;
         }
+        return false;
     }
 
     /// <summary>The line the list is on, when the page's lines are what it shows.</summary>

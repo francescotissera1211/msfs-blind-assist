@@ -129,6 +129,27 @@ public class A350PanelConfirmationTests
         Assert.Equal(new[] { "Heading 291 degrees" }, _speech.All);
     }
 
+    // The heading knob pushed (or NAV taken) within the settle time: the window shows dashes, so its last heading is said no more.
+    [Fact]
+    public void A_heading_the_descent_turned_to_is_not_said_once_the_window_is_dashed()
+    {
+        var hdg = Window("Heading window");
+        Deliver(hdg, HeadingIn);
+        BatchAfter(1000);
+        Deliver(hdg, ("INI_PITCH_MODE", 33));
+        Deliver(hdg, ("INI_HEADING_DIAL", 291));
+        BatchAfter(1000);
+        Deliver(hdg, ("INI_FCU_HDG_DASHED", 1));
+        for (int i = 0; i < 12; i++)
+            BatchAfter(1000);
+        Assert.Empty(_speech.All);
+        // Pulled again after the descent, the window shows a heading nobody was told.
+        Deliver(hdg, ("INI_PITCH_MODE", 6));
+        Deliver(hdg, ("INI_FCU_HDG_DASHED", 0));
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Heading 291 degrees" }, _speech.All);
+    }
+
     [Fact]
     public void A_heading_turned_during_alt_star_after_the_descent_is_said_at_the_batch_end()
     {
