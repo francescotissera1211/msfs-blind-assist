@@ -56,15 +56,16 @@ public class EntryStubOnwardTests
         var route = Route(graph, TaxiwayA[..6]);
         var end = route.Segments[^1].ToNode;
         Assert.False(shape.Contains(end.Latitude, end.Longitude, 0.0));
-        var onward = EntryStubOnward.Find(graph, route, "34R", 88.0);
+        Assert.Equal(TaxiNodeType.HoldShort, route.Segments[1].ToNode.Type);
+        var onward = EntryStubOnward.Find(graph, route, 1, "34R", 338.1714782714844, end);
         Assert.NotNull(onward);
         AssertPath(onward!, TaxiwayA[6]);
-        Assert.True(shape.Contains(onward![^1].Latitude, onward[^1].Longitude, 0.0));
+        Assert.True(shape.Contains(onward![^1].Lat, onward[^1].Lon, 0.0));
 
         // And from the hold line itself, had the route ended there.
         var held = Route(graph, TaxiwayA[..3]);
-        Assert.Equal(TaxiNodeType.HoldShort, held.Segments[^1].ToNode.Type);
-        AssertPath(EntryStubOnward.Find(graph, held, "34R", 0.0)!, TaxiwayA[3], TaxiwayA[4], TaxiwayA[5], TaxiwayA[6]);
+        AssertPath(EntryStubOnward.Find(graph, held, 1, "34R", 338.1714782714844, held.Segments[^1].ToNode)!,
+            TaxiwayA[3], TaxiwayA[4], TaxiwayA[5], TaxiwayA[6]);
     }
 
     // --- Synthetic field --------------------------------------------------------------------
@@ -112,12 +113,53 @@ public class EntryStubOnwardTests
         AssertPath(Find(graph)!, At(60, 100), At(0, 130));
     }
 
+    // EGLL 09R via NB10's shape: one curve bends onto the runway against the takeoff heading, one with it.
     [Fact]
-    public void It_never_goes_back_the_way_the_route_came()
+    public void A_curve_that_arrives_facing_back_is_taken_only_when_there_is_no_other()
     {
-        // The only way to the runway leaves from behind the hold.
-        var graph = Field(Line(Before, At(200, 200), "A"), Line(At(200, 200), At(0, 200), "A"));
-        Assert.Null(Find(graph));
+        TaxiPath toFork = Line(Hold, At(60, 100), "A"), back = Line(At(60, 100), At(10, 0), "A");
+        var both = Field(toFork, back, Line(At(60, 100), At(40, 180), "A"), Line(At(40, 180), At(5, 240), "A"));
+        AssertPath(Find(both)!, At(60, 100), At(40, 180), At(5, 240));
+        AssertPath(Find(Field(toFork, back))!, At(60, 100), At(10, 0));
+    }
+
+    // Lining up far down the runway from the entry the route was given gives away runway without a word.
+    [Theory]
+    [InlineData(230, true)]
+    [InlineData(270, false)]
+    public void A_way_on_far_down_the_runway_from_the_route_s_entry_is_refused(double north, bool taken)
+    {
+        var graph = Field(Line(Hold, At(60, 100), "A"), Line(At(60, 100), At(60, north), "A"), Line(At(60, north), At(0, north), "A"));
+        var route = Route(graph, Before, Hold);
+        Assert.Equal(taken, EntryStubOnward.Find(graph, route, 0, "36", 0.0, route.Segments[^1].ToNode) != null);
+        // Seen from the other end that way on gives the pilot more runway.
+        Assert.NotNull(EntryStubOnward.Find(graph, route, 0, "18", 180.0, route.Segments[^1].ToNode));
+    }
+
+    // The lineup tone hands over 8 m before the stub's end, which must not be before the pavement's edge.
+    [Theory]
+    [InlineData(21)]
+    [InlineData(14)]
+    [InlineData(5)]
+    public void The_way_on_ends_well_inside_the_edge(double east)
+    {
+        var path = Find(Field(Line(Hold, At(east, 100), "A")))!;
+        double endEast = path[^1].Lon * M_PER_DEG;
+        Assert.InRange(endEast, -1.0, 22.5 - 8.0);
+        Assert.Equal(100.0, path[^1].Lat * M_PER_DEG, 1);
+    }
+
+    [Fact]
+    public void It_never_goes_back_over_a_node_of_the_route()
+    {
+        // Past the hold the taxiway loops round, by turns of 90 degrees, to a node behind the hold and leaves for the runway there.
+        (double, double) mid = At(150, 100);
+        var graph = Field(new[] { Before, mid }, Line(mid, Hold, "A", "HSND"),
+            Line(Hold, At(100, 180), "A", startType: "HSND"), Line(At(100, 180), At(150, 180), "A"), Line(At(150, 180), mid, "A"),
+            Line(mid, At(60, 20), "A"), Line(At(60, 20), At(0, 20), "A"));
+        Assert.Null(EntryStubOnward.Find(graph, Route(graph, Before, mid, Hold), 1, "36", 0.0, null));
+        // The loop itself is one it would take: from a route that did not come over that node it is found.
+        Assert.NotNull(EntryStubOnward.Find(graph, Route(graph, At(50, 100), Hold), 0, "36", 0.0, null));
     }
 
     [Fact]
@@ -133,16 +175,27 @@ public class EntryStubOnwardTests
     {
         // KVPS 12: the route "reaches" the runway at a node 900 m to its side.
         var graph = Field(new[] { At(1000, 100), At(900, 100) }, Line(At(900, 100), At(0, 100), "A"));
-        Assert.Null(EntryStubOnward.Find(graph, Route(graph, At(1000, 100), At(900, 100)), "36", 0.0));
+        Assert.Null(EntryStubOnward.Find(graph, Route(graph, At(1000, 100), At(900, 100)), 0, "36", 0.0, null));
     }
 
     [Fact]
     public void What_the_cut_tail_already_used_counts_toward_the_limit()
     {
-        var graph = Field(Line(Hold, At(0, 100), "A"));
-        var route = Route(graph, Before, Hold);
-        Assert.NotNull(EntryStubOnward.Find(graph, route, "36", 0.0));
-        Assert.Null(EntryStubOnward.Find(graph, route, "36", EntryStubOnward.MaxStubMeters - 50.0));
+        // 450 m from the first node to the runway: too far from a hold there, near enough from a hold 100 m on.
+        var graph = Field(new[] { At(550, 100), At(450, 100) }, Line(At(450, 100), At(350, 100), "A"), Line(At(350, 100), At(0, 100), "A"));
+        var route = Route(graph, At(550, 100), At(450, 100), At(350, 100));
+        Assert.NotNull(EntryStubOnward.Find(graph, route, 1, "36", 0.0, null));
+        Assert.Null(EntryStubOnward.Find(graph, route, 0, "36", 0.0, null));
+    }
+
+    // The tail behind the hold is part of the stub: a runway it crosses would be crossed after the one stop too.
+    [Theory]
+    [InlineData(30)]   // off the other runway again at the tail's end
+    [InlineData(60)]   // still on it there
+    public void Another_runway_crossed_on_the_cut_tail_is_refused(double tailEnd)
+    {
+        var graph = Field(new[] { At(200, 100), At(120, 100) }, 60, Line(At(120, 100), At(tailEnd, 100), "A"), Line(At(tailEnd, 100), At(0, 100), "A"));
+        Assert.Null(EntryStubOnward.Find(graph, Route(graph, At(200, 100), At(120, 100), At(tailEnd, 100)), 0, "36", 0.0, null));
     }
 
     [Fact]
@@ -150,7 +203,7 @@ public class EntryStubOnwardTests
     {
         // Runway 17/35, 60 m east of 18/36, lies between the hold and 36: crossed whole, so no stub.
         var graph = Field(new[] { At(200, 100), At(120, 100) }, 60, Line(At(120, 100), At(0, 100), "A"));
-        Assert.Null(EntryStubOnward.Find(graph, Route(graph, At(200, 100), At(120, 100)), "36", 0.0));
+        Assert.Null(EntryStubOnward.Find(graph, Route(graph, At(200, 100), At(120, 100)), 0, "36", 0.0, null));
     }
 
     [Fact]
@@ -158,7 +211,7 @@ public class EntryStubOnwardTests
     {
         // The pavements overlap, as intersecting runways at a threshold do; the caller names it at the hold.
         var graph = Field(new[] { At(200, 100), At(120, 100) }, 30, Line(At(120, 100), At(0, 100), "A"));
-        AssertPath(EntryStubOnward.Find(graph, Route(graph, At(200, 100), At(120, 100)), "36", 0.0)!, At(0, 100));
+        AssertPath(EntryStubOnward.Find(graph, Route(graph, At(200, 100), At(120, 100)), 0, "36", 0.0, null)!, At(0, 100));
     }
 
     [Fact]
@@ -219,8 +272,8 @@ public class EntryStubOnwardTests
             Name = name, Type = "PT", StartType = startType, EndType = endType, Width = 75,
         };
 
-    private static IReadOnlyList<TaxiNode>? Find(TaxiGraph graph)
-        => EntryStubOnward.Find(graph, Route(graph, Before, Hold), "36", 0.0);
+    private static IReadOnlyList<(double Lat, double Lon)>? Find(TaxiGraph graph)
+        => EntryStubOnward.Find(graph, Route(graph, Before, Hold), 0, "36", 0.0, null);
 
     private static TaxiNode NodeAt(TaxiGraph graph, (double Lat, double Lon) p)
         => graph.Nodes.Values.MinBy(n => TaxiGraph.FastDistanceMeters(p.Lat, p.Lon, n.Latitude, n.Longitude))!;
@@ -241,11 +294,13 @@ public class EntryStubOnwardTests
         return route;
     }
 
-    private static void AssertPath(IReadOnlyList<TaxiNode> path, params (double Lat, double Lon)[] expected)
+    /// <summary>The way on goes over these points, and at most <see cref="EntryStubOnward.InsideEdgeMeters"/> on from the last.</summary>
+    private static void AssertPath(IReadOnlyList<(double Lat, double Lon)> path, params (double Lat, double Lon)[] expected)
     {
-        Assert.Equal(expected.Length, path.Count);
+        Assert.InRange(path.Count, expected.Length, expected.Length + 1);
         for (int i = 0; i < expected.Length; i++)
-            Assert.True(TaxiGraph.FastDistanceMeters(expected[i].Lat, expected[i].Lon, path[i].Latitude, path[i].Longitude) < 2.0,
-                $"node {i} is at {path[i].Latitude:F6},{path[i].Longitude:F6}");
+            Assert.True(TaxiGraph.FastDistanceMeters(expected[i].Lat, expected[i].Lon, path[i].Lat, path[i].Lon) < 2.0,
+                $"point {i} is at {path[i].Lat:F6},{path[i].Lon:F6}");
+        Assert.True(TaxiGraph.FastDistanceMeters(expected[^1].Lat, expected[^1].Lon, path[^1].Lat, path[^1].Lon) < EntryStubOnward.InsideEdgeMeters + 2.0);
     }
 }

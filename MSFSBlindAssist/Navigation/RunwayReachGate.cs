@@ -82,6 +82,15 @@ public static class RunwayReachGate
     }
 
     /// <summary>
+    /// The verdict once the hold's entry stub is known. A stub is kept only when it comes onto the
+    /// destination runway's pavement ([STR-19]) and the lineup tone follows it there, so a route that
+    /// has one reaches its runway, wherever its destination node lies: no warning, and the
+    /// during-lineup bailout stays disarmed.
+    /// </summary>
+    public static RunwayReachResult WithEntryStub(RunwayReachResult result, bool hasEntryStub)
+        => hasEntryStub ? result with { Verdict = RunwayReachVerdict.Reaches } : result;
+
+    /// <summary>
     /// The spoken warning for a failing verdict, or null when the route reaches. Distance
     /// rendering is the caller's (it owns the pilot's metres/feet setting).
     /// </summary>

@@ -1246,7 +1246,7 @@ public partial class TaxiGuidanceManager
             _routeEndVerdict = RunwayReachVerdict.Reaches;
             if (isRunwayDestination && _hasLineupTarget)
             {
-                var reach = RunwayReachGate.Evaluate(
+                var reach = RunwayReachGate.WithEntryStub(RunwayReachGate.Evaluate(
                     isRunwayDestination: true,
                     DestinationCrossTrackMeters(destinationNodeId), RUNWAY_REACH_MAX_CROSS_M,
                     routeReachedDestination,
@@ -1254,7 +1254,7 @@ public partial class TaxiGuidanceManager
                         RouteEndIsRunwayHold(preTruncationEndNode, destinationName),
                     preTruncationEndNode != null,
                     () => RouteEndWalkToRunwayMeters(preTruncationEndNode!, destinationName),
-                    RUNWAY_REACH_MAX_WALK_M);
+                    RUNWAY_REACH_MAX_WALK_M), route.RunwayEntryStub != null);
 
                 _routeReachesRunway = reach.Verdict == RunwayReachVerdict.Reaches;
                 _routeEndsFarFromRunway = RunwayReachGate.EndsFarFromRunway(
@@ -2708,14 +2708,14 @@ public partial class TaxiGuidanceManager
         // inside the walk probe never runs for a recalc that is thrown away.
         if (_isRunwayLineup)
         {
-            var reach = RunwayReachGate.Evaluate(
+            var reach = RunwayReachGate.WithEntryStub(RunwayReachGate.Evaluate(
                 isRunwayDestination: true,
                 DestinationCrossTrackMeters(_destinationNodeId), RUNWAY_REACH_MAX_CROSS_M,
                 recalcReachedDestination,
                 recalcEndNode != null && RouteEndIsRunwayHold(recalcEndNode, _destinationName),
                 recalcEndNode != null,
                 () => RouteEndWalkToRunwayMeters(recalcEndNode!, _destinationName),
-                RUNWAY_REACH_MAX_WALK_M);
+                RUNWAY_REACH_MAX_WALK_M), newRoute.RunwayEntryStub != null);
             _routeReachesRunway = reach.Verdict == RunwayReachVerdict.Reaches;
             _routeEndsFarFromRunway = RunwayReachGate.EndsFarFromRunway(
                 reach, RouteEndCrossTrackMeters(recalcEndNode));
@@ -3314,12 +3314,8 @@ public partial class TaxiGuidanceManager
         {
             // Keep what is cut: the entry stub the lineup tone follows onto the runway.
             var stub = new List<(double Lat, double Lon)>();
-            double tailMeters = 0;
             for (int i = truncateAt; i < route.Segments.Count; i++)
-            {
                 if (route.Segments[i].ToNode is { } sn) stub.Add((sn.Latitude, sn.Longitude));
-                if (i > truncateAt) tailMeters += route.Segments[i].DistanceMeters;
-            }
             // Kept only when it really arrives on the destination runway's pavement: a route that
             // "reaches" the runway at a node far to its side (KVPS 12: 900 m off) has a tail that
             // leads AWAY from the runway, and following it would take the pilot away too.
@@ -3328,15 +3324,15 @@ public partial class TaxiGuidanceManager
             // beside the pavement), or none at all because the destination node IS the hold, is
             // continued along the entry's own taxiway to the pavement.
             if (!reachesRunway && destDesignator != null && _graph != null
-                && Navigation.EntryStubOnward.Find(_graph, route, destDesignator, tailMeters) is { } onward)
+                && Navigation.EntryStubOnward.Find(_graph, route, truncateAt, destDesignator, _lineupHeadingTrue, entryNode) is { } onward)
             {
-                foreach (var n in onward) stub.Add((n.Latitude, n.Longitude));
+                stub.AddRange(onward);
                 alsoOn = RunwaysOnEntryStub(stub, destDesignator, out reachesRunway);
                 double stubMeters = 0;
                 for (int i = 1; i < stub.Count; i++)
                     stubMeters += TaxiGraph.FastDistanceMeters(stub[i - 1].Lat, stub[i - 1].Lon, stub[i].Lat, stub[i].Lon);
                 _guidanceLog.Info($"Entry stub continued along the taxiway: hold node {route.Segments[truncateAt].ToNode?.NodeId}, " +
-                    $"cut tail {tailMeters:F0} m, on to node {onward[^1].NodeId}, {stubMeters:F0} m in all, reaches {destinationName}: {reachesRunway}");
+                    $"{onward.Count} points on, to {onward[^1].Lat:F6},{onward[^1].Lon:F6}, {stubMeters:F0} m in all, reaches {destinationName}: {reachesRunway}");
             }
             route.RunwayEntryStub = reachesRunway ? stub : null;
             route.RunwayEntryStubAlsoOn = reachesRunway ? alsoOn : new List<string>();
