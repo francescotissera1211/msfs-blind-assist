@@ -81,6 +81,26 @@ public class A350RmpWindowTypingTests
         Assert.Equal("1", broken.Speech.All[^1]);
     }
 
+    // The aircraft's software stopped (2026-12-26): HF pressed with nothing typed said "the entry was not finished. Type it again.", and
+    // eight CLR presses went ahead of the next key.
+    [Fact]
+    public async Task A_page_key_not_taken_with_nothing_typed_speaks_of_no_entry_and_clears_none()
+    {
+        var page = A350Fixtures.Capture("v2_rmp1_vhf.json");
+        var sent = new List<string>();
+        var speech = new SpeechCapture();
+        using var window = new A350RmpWindow(_ => page, _ => Task.FromResult<A350DrawCapture?>(page), _ => false,
+            rpn => { lock (sent) sent.Add(rpn); }, speech, keyTaken: (_, _) => Task.FromResult<bool?>(false)) { Delay = _ => Task.CompletedTask };
+        var processKey = typeof(A350RmpWindow).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        processKey.Invoke(window, new object[] { new Message(), Keys.F5 });
+        processKey.Invoke(window, new object[] { new Message(), Keys.Alt | Keys.N });
+        await Until(() => speech.All.Count > 0);
+        Assert.Equal(new[] { A350Rmp.KeyNotTakenSaid }, speech.All);
+        processKey.Invoke(window, new object[] { new Message(), Keys.Alt | Keys.V });
+        await Until(() => { lock (sent) return sent.Count > 1; });
+        lock (sent) Assert.Equal(new[] { A350Rmp.Press(1, "NAV"), A350Rmp.Press(1, "VHF") }, sent);
+    }
+
     /// <summary>A window whose entry 118705 was ended by its 7: not taken, said once, nothing sent behind it.</summary>
     private static async Task<BrokenEntry> Broken(bool pause = true)
     {
