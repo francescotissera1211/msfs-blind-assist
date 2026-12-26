@@ -48,6 +48,21 @@ public class A350NdMapTests
         Assert.True(map.FindIndex(l => l.StartsWith("Runway 05-23,", StringComparison.Ordinal)) < map.FindIndex(l => l.StartsWith("Runway 23,", StringComparison.Ordinal)));
     }
 
+    // OTHH, 2026-12-26: the map centered on the flight plan's departure runway, whose end stands in green in the name along the runway
+    // ("16L", "-" white, "34R" green), at 1252,408: beside the aircraft symbol's place, where "34R" read as a cross-track error of 34 NM.
+    [Fact]
+    public void A_runway_name_with_a_green_end_is_the_runways_and_no_cross_track_error()
+    {
+        var nd = Nd("v2_nd_plan_rwy_center");
+        var lines = A350GroundDisplays.ReadNd(nd);
+        Assert.DoesNotContain(lines, l => l.StartsWith("Cross track error", StringComparison.Ordinal));
+        Assert.Equal("Runway names: 16L-34R, white, 34R green", Line(lines, "Runway names"));
+        Assert.DoesNotContain(lines, l => l is "-, white" or "16L, white");
+        var window = A350NdPage.Read(nd).Select(l => l.Spoken).ToList();
+        Assert.StartsWith("Runway 16L-34R, white, 34R green: ", Assert.Single(window, l => l.StartsWith("Runway 16L-34R", StringComparison.Ordinal)));
+        Assert.DoesNotContain(window, l => l.StartsWith("Cross track error", StringComparison.Ordinal) || l is "-, white" or "16L, white");
+    }
+
     // Review 2026-10-29: the ND is 1024 px tall, and the ND puts names below it too (the screen clips them): the map listed 12L
     // (y 1299) and 12R (1055). On 2.0.0 at ARC 20 NM the ETP's "(ETP)" is drawn at y 78572: never read.
     [Fact]

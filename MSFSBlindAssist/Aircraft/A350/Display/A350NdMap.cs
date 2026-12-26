@@ -312,8 +312,9 @@ public static class A350NdMap
     internal static bool IsPlanRunwayLabel(DrawnText t) => (t.ColourName == "white" || t.ColourName == "yellow" && t.Colour is { R: > 0.9f }) && AtLocal(t, 0, 0) && !string.IsNullOrWhiteSpace(t.Text);
 
     /// <summary>A runway's name along its centre: "04", "-", "22", white, each through the map's transform at a small x of its
-    /// own at local y 0 (8.5, -7.5, -39.5 at VCBI; live 2026-10-30).</summary>
-    private static bool IsRunwayNamePart(DrawnText t) => t.ColourName == "white" && Math.Abs(t.LocalY) < 0.5f && Math.Abs(t.LocalX) is > 0.5f and < 200
+    /// own at local y 0 (8.5, -7.5, -39.5 at VCBI; live 2026-10-30). An end can stand in a colour of its own: the flight plan's
+    /// departure runway green ("34R" at OTHH, 2026-12-26), and cyan as the landing runway's ident is.</summary>
+    private static bool IsRunwayNamePart(DrawnText t) => t.ColourName is "white" or "green" or "cyan" && Math.Abs(t.LocalY) < 0.5f && Math.Abs(t.LocalX) is > 0.5f and < 200
         && Math.Abs(t.X - t.LocalX) > 0.5f && t.Text.Trim() is { Length: > 0 and <= 3 } part && (part == "-" || part.Any(char.IsDigit));
 
     /// <summary>The runway names drawn along their centres, in the draw's order: each ident, a dash, the other ident.</summary>
@@ -329,6 +330,10 @@ public static class A350NdMap
             }
         return o;
     }
+
+    /// <summary>The colour of a runway's name, and of an end that has one of its own: "white", "white, 34R green".</summary>
+    private static string RunwayNameColour(IReadOnlyList<DrawnText> parts) => parts[1].ColourName
+        + string.Concat(new[] { parts[0], parts[2] }.Where(p => p.ColourName != parts[1].ColourName).Select(p => $", {p.Text.Trim()} {p.ColourName}"));
 
     /// <summary>The frame of a map's texts: heading-up about the compass's centre (ARC, ROSE: its labels at local -3,-517 or
     /// -3,-272), north-up about the N, E, S and W letters' centre (PLAN); the scale from the range label beside it.</summary>
@@ -485,9 +490,9 @@ public static class A350NdMap
                 return new NdMapItem(g.Key.Kind, g.Key.Name, at.ColourName, at.X, at.Y, Place(frame, at.X, at.Y))
                     { OnRunway = onRunway, IsBtvExit = isExit && g.Any(t => t.ColourName == "cyan") };
             }).ToList();
-        foreach (var (name, first, _) in RunwayNames(texts))
+        foreach (var (name, first, parts) in RunwayNames(texts))
             if (items.All(i => i.Name != name))
-                items.Add(new NdMapItem("Runway", name, first.ColourName, first.X, first.Y, Place(frame, first.X, first.Y)));
+                items.Add(new NdMapItem("Runway", name, RunwayNameColour(parts), first.X, first.Y, Place(frame, first.X, first.Y)));
         return items.OrderBy(i => (i.X - frame.X) * (i.X - frame.X) + (i.Y - frame.Y) * (i.Y - frame.Y)).ToList();
     }
 
@@ -578,7 +583,9 @@ public static class A350NdMap
         Names("Stands and buildings", buildings, "cyan");
         Names("Landmarks", landmarks, "green");
         if (runwayNames.Count > 0)
-            o.Add($"Runway names: {string.Join(", ", runwayNames.Select(r => r.Name))}, white");
+            o.Add("Runway names: " + (runwayNames.All(r => RunwayNameColour(r.Parts) == "white")
+                ? $"{string.Join(", ", runwayNames.Select(r => r.Name))}, white"
+                : string.Join("; ", runwayNames.Select(r => $"{r.Name}, {RunwayNameColour(r.Parts)}"))));
         return o;
     }
 
