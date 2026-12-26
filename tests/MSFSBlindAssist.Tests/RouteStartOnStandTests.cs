@@ -1,5 +1,6 @@
 using MSFSBlindAssist.Database.Models;
 using MSFSBlindAssist.Navigation;
+using MSFSBlindAssist.Services;
 
 namespace MSFSBlindAssist.Tests;
 
@@ -59,4 +60,99 @@ public class RouteStartOnStandTests
     [Fact]
     public void Passing_a_stand_it_starts_ahead_as_before()
         => Assert.Equal((-63, 27), StartFrom(-5, 11, NoseIn + 90));
+
+    /// <summary>More than 30 m past its point the aircraft is not on that stand any more, though the point is still the nearest.</summary>
+    [Theory]
+    [InlineData(28, 500)]
+    [InlineData(32, 600)]
+    public void Far_past_the_point_it_is_not_parked_there(double furtherIn, int expectedNorth)
+    {
+        var g = TaxiGraph.Build(new List<TaxiPath>
+        {
+            Path("P", "P", 460, 0, 500, 0), Path("PT", "N", 460, 0, 460, 200, "S"),
+            Path("PT", "N", 460, 200, 600, 200, "E"), Path("PT", "N", 600, 200, 600, 0, "N"),
+        }, new List<ParkingSpot>(), new List<StartPosition>(), null);
+
+        var node = g.FindNearestNodeInDirection((500 + furtherIn) * M, 0, 0, excludeBridgeOnlyStandStubs: true)!;
+        Assert.Equal(expectedNorth, (int)Math.Round(node.Latitude / M));
+    }
+
+    /// <summary>A stand one taxis through, with a way out ahead and one behind (467 of the 7,629 stands measured, PHNL P 172 for one):
+    /// it is left forwards, so the route starts ahead as it always did, whichever way the aircraft faces.</summary>
+    [Theory]
+    [InlineData(500, 0, 540)]
+    [InlineData(500, 180, 460)]
+    [InlineData(503, 0, 540)]
+    [InlineData(512, 0, 540)]
+    [InlineData(488, 180, 460)]
+    [InlineData(515, 10, 540)]
+    public void A_stand_with_a_way_out_ahead_is_left_forwards(double north, double heading, int expectedNorth)
+    {
+        var through = TaxiGraph.Build(new List<TaxiPath>
+        {
+            Path("P", "P", 460, 0, 500, 0), Path("P", "P", 540, 0, 500, 0),
+            Path("PT", "N", 460, 0, 460, 200, "S"), Path("PT", "N", 540, 0, 540, 200, "N"),
+            Path("PT", "N", 460, 200, 540, 200, "E"),
+        }, new List<ParkingSpot>(), new List<StartPosition>(), null);
+
+        var node = through.FindNearestNodeInDirection(north * M, 0, heading, excludeBridgeOnlyStandStubs: true)!;
+        Assert.Equal(expectedNorth, (int)Math.Round(node.Latitude / M));
+    }
+
+    /// <summary>The caller's component reaches the stand search too: a stand on an island is no start for a route on the network.</summary>
+    [Fact]
+    public void A_stand_off_the_destinations_network_is_no_start()
+    {
+        var g = TaxiGraph.Build(new List<TaxiPath>
+        {
+            Path("P", "P", -40, 0, 0, 0),
+            Path("PT", "N", 300, 0, 300, 100, "A"), Path("PT", "N", 300, 100, 300, 200, "A"), Path("PT", "N", 300, 200, 300, 300, "A"),
+        }, new List<ParkingSpot>(), new List<StartPosition>(), null);
+        var network = g.FindNearestNode(300 * M, 100 * M)!;
+        var stand = g.FindNearestNode(0, 0)!;
+        Assert.NotEqual(network.ComponentId, stand.ComponentId);
+
+        Assert.Equal(stand.NodeId, g.FindNearestNodeInDirection(0, 0, 0)!.NodeId);
+        Assert.Equal(network.ComponentId, g.FindNearestNodeInDirection(0, 0, 0, requiredComponentId: network.ComponentId)!.ComponentId);
+    }
+
+    /// <summary>The route's first leg is the stand's own lead-in, so an aircraft at the stand is on its line from the start. It has not
+    /// joined it while it is still to be pushed back, or off-route detection would run during the pushback.</summary>
+    [Theory]
+    [InlineData(TaxiNodeType.Parking, 0, 68, false)]    // at the stand, nose in; and all the way back along the lead-in
+    [InlineData(TaxiNodeType.Parking, 0, 140, false)]   // the tail swinging round
+    [InlineData(TaxiNodeType.Parking, 0, 170, true)]    // round far enough to taxi off
+    [InlineData(TaxiNodeType.Parking, 0, 248, true)]    // nose out
+    [InlineData(TaxiNodeType.Parking, 1, 68, true)]     // past the lead-in: as before
+    [InlineData(TaxiNodeType.Normal, 0, 68, true)]      // a route that starts on a taxiway: as before
+    public void Nose_in_at_its_first_stand_the_aircraft_has_not_joined_the_route(TaxiNodeType from, int index, double heading, bool joins)
+    {
+        var leadIn = new TaxiRouteSegment
+        {
+            FromNode = new TaxiNode { NodeId = 1, Type = from, Latitude = 4 * M, Longitude = 0 },
+            ToNode = new TaxiNode { NodeId = 2, Latitude = -12 * M, Longitude = -40 * M },
+        };
+        Assert.Equal(joins, !TaxiGuidanceManager.IsStillToBePushedBack(leadIn, index, heading));
+    }
+
+    /// <summary>Everything the guidance manager does with it, from the source text ([VP-1]: the manager has no harness).</summary>
+    [Fact]
+    public void The_guidance_manager_uses_both()
+    {
+        string manager = File.ReadAllText(System.IO.Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
+        Assert.Contains("_hasJoinedRoute |= !IsStillToBePushedBack(currentSeg, _currentSegmentIndex, headingTrue);", manager);
+        Assert.DoesNotContain("_hasJoinedRoute = true;", manager);
+
+        string routing = File.ReadAllText(System.IO.Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.Routing.cs"));
+        foreach (string call in routing.Split("FindNearestNodeInDirection(").Skip(1))
+            Assert.Contains("excludeBridgeOnlyStandStubs: true", call[..Math.Min(300, call.IndexOf(';'))]);
+        Assert.Contains("startNode.NodeId == destinationNodeId", routing);
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(System.IO.Path.Combine(dir.FullName, "MSFSBlindAssist.sln"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
 }

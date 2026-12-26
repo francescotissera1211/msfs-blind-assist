@@ -2626,25 +2626,32 @@ public partial class TaxiGraph
     /// The node of the stand the aircraft is parked on: under it, or behind the tail of an aircraft that has come in past it along
     /// the stand's own lead-in. A search ahead of the nose cannot find that one: it skips a node under the aircraft, and ahead of a
     /// parked aircraft are the terminal and the stands next door (OTHH C8, 2026-12-26: the route began on C6's lead-in, and none
-    /// could be built to C6). A stand merely being passed has its lead-in across the nose, and does not count.
+    /// could be built to C6). None: a stand merely being passed, whose lead-in lies across the nose, and one with a way out ahead as
+    /// well as another, which is left forwards (PHNL P 172: with the stand as its start the shorter way could be the one behind).
     /// </summary>
     private TaxiNode? StandParkedOn(double lat, double lon, double headingDeg, int? requiredComponentId, bool excludeBridgeOnlyStandStubs)
     {
         const double UNDER_AIRCRAFT_M = 5.0;
         const double MAX_PAST_STAND_M = 30.0;   // a small aircraft at a stand whose point is meant for a large one, or the other way round
         const double BEHIND_TAIL_DEG = 135.0;
+        const double AHEAD_OF_NOSE_DEG = 60.0;
 
         var nearest = FindNearestNode(lat, lon, requiredComponentId, excludeBridgeOnlyStandStubs);
         if (nearest is not { Type: TaxiNodeType.Parking }) return null;
         double distance = FastDistanceMeters(lat, lon, nearest.Latitude, nearest.Longitude);
-        if (distance < UNDER_AIRCRAFT_M) return nearest;
-        if (distance > MAX_PAST_STAND_M || !IsBehind(lat, lon, nearest)) return null;
-        return Adjacency.TryGetValue(nearest.NodeId, out var leadIns)
-               && leadIns.Any(e => Nodes.TryGetValue(e.ToNodeId, out var from) && IsBehind(nearest.Latitude, nearest.Longitude, from))
-            ? nearest : null;
+        if (distance > MAX_PAST_STAND_M) return null;
 
-        bool IsBehind(double fromLat, double fromLon, TaxiNode node) => Math.Abs(NormalizeAngle(
-            NavigationCalculator.CalculateBearing(fromLat, fromLon, node.Latitude, node.Longitude) - headingDeg)) > BEHIND_TAIL_DEG;
+        var waysOut = Adjacency.TryGetValue(nearest.NodeId, out var edges)
+            ? edges.Where(e => Nodes.ContainsKey(e.ToNodeId))
+                   .Select(e => OffNose(nearest.Latitude, nearest.Longitude, Nodes[e.ToNodeId])).ToList()
+            : new List<double>();
+        if (waysOut.Any(a => a <= AHEAD_OF_NOSE_DEG) && waysOut.Any(a => a > AHEAD_OF_NOSE_DEG)) return null;
+
+        if (distance < UNDER_AIRCRAFT_M) return nearest;
+        return OffNose(lat, lon, nearest) > BEHIND_TAIL_DEG && waysOut.Any(a => a > BEHIND_TAIL_DEG) ? nearest : null;
+
+        double OffNose(double fromLat, double fromLon, TaxiNode node) => Math.Abs(NormalizeAngle(
+            NavigationCalculator.CalculateBearing(fromLat, fromLon, node.Latitude, node.Longitude) - headingDeg));
     }
 
     /// <summary>

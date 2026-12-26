@@ -505,7 +505,8 @@ public partial class TaxiGuidanceManager
                         crossStart = _graph.FindNearestNodeOnTaxiway(
                             aircraftLat, aircraftLon, firstCleared, requiredComponentId: aircraftComp);
                     crossStart ??= _graph.FindNearestNodeInDirection(
-                        aircraftLat, aircraftLon, aircraftHeading, requiredComponentId: aircraftComp);
+                        aircraftLat, aircraftLon, aircraftHeading, requiredComponentId: aircraftComp,
+                        excludeBridgeOnlyStandStubs: true);
                     crossStart ??= aircraftNearestNode;
 
                     var crossRouter = new TaxiRouter(_graph);
@@ -880,7 +881,9 @@ public partial class TaxiGuidanceManager
                     if (reachability == ReachabilityClass.DestinationNotConnected)
                         return RouteReachabilityMessages.DestinationNotConnected(destinationName);
                 }
-                return Fail("Could not calculate a route to the destination.");
+                return Fail(startNode.NodeId == destinationNodeId && startNode.Type == TaxiNodeType.Parking
+                    ? $"You are already at {RouteReachabilityMessages.SpokenDestinationName(destinationName)}."
+                    : "Could not calculate a route to the destination.");
             }
 
             // The aircraft is not on the destination's piece of network, so the route starts with a
