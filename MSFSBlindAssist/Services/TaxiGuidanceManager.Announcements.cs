@@ -145,8 +145,10 @@ public partial class TaxiGuidanceManager
             return;
 
         // Cumulative-curve cue — fires for gentle multi-segment curves that the
-        // discrete-turn logic below cannot see (every individual junction < 20°).
-        TryAnnounceCurve(distToTargetM);
+        // discrete-turn logic below cannot see (every individual junction < 20°). Not inside a bend
+        // whose one notice was said (RouteAhead.BendAt): it already told the side and how far.
+        if (!(ReferenceEquals(_bendRoute, _route) && _currentSegmentIndex > _bendFirstIndex && _currentSegmentIndex <= _bendLastIndex))
+            TryAnnounceCurve(distToTargetM);
 
         string nextTaxiway = nextSeg.TaxiwayName;
         bool taxiwayChanging = !string.IsNullOrEmpty(nextTaxiway) &&
@@ -207,6 +209,10 @@ public partial class TaxiGuidanceManager
             _lastGroundSpeedKts * StartWarningChatterGate.MetersPerSecondPerKnot * APPROACH_ANNOUNCE_SEC_LEAD,
             APPROACH_ANNOUNCE_MIN_M, APPROACH_ANNOUNCE_MAX_M);
         if (sharpTurn) approachDist *= SHARP_TURN_APPROACH_FACTOR;
+
+        // A later corner of a bend whose notice was said at its first one (below): the tone steers through it.
+        if (ReferenceEquals(_bendRoute, _route) && junction.Index > _bendFirstIndex && junction.Index <= _bendLastIndex)
+            return;
 
         // The two latches below belong to ONE junction of ONE route: the cursor now passes several
         // short segments between the advance notice and the turn, and a latch cleared on every
@@ -279,6 +285,29 @@ public partial class TaxiGuidanceManager
             string angleStr = sharpTurn && fullTurnWord
                 ? $", {(int)Math.Round(turnAngle / 10.0) * 10} degrees"
                 : "";
+
+            // A bend the navdata draws as a row of corners has this one notice, at its first corner, with how
+            // far the whole bend turns; its later corners stay silent (above). Not where the word above says the
+            // other side (the aircraft does not point along the route yet) or, in a slight bend, no side at all.
+            var bend = RouteAhead.BendAt(_route.Segments, junction.Index, SHARP_TURN_ANGLE_DEG);
+            string bendSide = bend.TotalDegrees < 0 ? "left" : "right";
+            bool wordOnBendSide = turnStr.EndsWith(bendSide, StringComparison.Ordinal);
+            if (bend.LastIndex > junction.Index && (wordOnBendSide || turnStr == "continue"))
+            {
+                if (Math.Abs(bend.TotalDegrees) >= SHARP_TURN_ANGLE_DEG)
+                {
+                    sharpStr = "";
+                    turnStr = bendSide + " bend";
+                    angleStr = $", {(int)Math.Round(Math.Abs(bend.TotalDegrees) / 10.0) * 10} degrees";
+                    wordOnBendSide = true;
+                }
+                if (wordOnBendSide)
+                {
+                    _bendRoute = _route;
+                    _bendFirstIndex = junction.Index;
+                    _bendLastIndex = bend.LastIndex;
+                }
+            }
 
             AnnounceInstruction($"{distStr}{sharpStr}{turnStr}{taxiStr}{angleStr}.");
             _approachJunctionRoute = _route;

@@ -294,6 +294,46 @@ public static class RouteAhead
         return false;
     }
 
+    /// <summary>Corners of one bend lie at most this far apart along the route (<see cref="BendAt"/>).</summary>
+    public const double BendGapMetres = 40.0;
+
+    /// <summary>A corner under this is no part of a bend: the navdata's own jitter on a straight taxiway.</summary>
+    private const double BendCornerDegrees = 8.0;
+
+    /// <summary>
+    /// The bend that starts at the junction at the end of segment <paramref name="index"/>: every following
+    /// corner to the same side, at most <see cref="BendGapMetres"/> after the one before, on the same taxiway.
+    /// <c>LastIndex</c> is the segment that ends at its last corner, <c>TotalDegrees</c> how far the route turns
+    /// over the whole bend (right positive). The navdata draws a curve as corners of about 20 degrees every
+    /// 20 m, and each had a turn notice of its own: OTHH's WL, 160 degrees to the left, was "In 40 metres,
+    /// left." six times in 33 seconds (2026-12-26). A sharp corner (<paramref name="sharpDegrees"/> or more)
+    /// and a change of taxiway keep their own notice, and a bend never runs past a hold short.
+    /// </summary>
+    public static (int LastIndex, double TotalDegrees) BendAt(
+        IReadOnlyList<TaxiRouteSegment> segments, int index, double sharpDegrees)
+    {
+        double total = segments[index + 1].TurnAngleDegrees;
+        int last = index;
+        if (Math.Abs(total) < BendCornerDegrees || Math.Abs(total) >= sharpDegrees || segments[index].IsHoldShortPoint)
+            return (last, total);
+        double gap = 0.0;
+        for (int j = index + 1; j + 1 < segments.Count; j++)
+        {
+            gap += segments[j].DistanceMeters;
+            var onto = segments[j + 1];
+            if (gap > BendGapMetres || segments[j].IsHoldShortPoint) break;
+            if (!string.IsNullOrEmpty(onto.TaxiwayName)
+                && !onto.TaxiwayName.Equals(TaxiwayBefore(segments, j), StringComparison.OrdinalIgnoreCase)) break;
+            double turn = onto.TurnAngleDegrees;
+            if (Math.Abs(turn) < BendCornerDegrees) continue;
+            if (Math.Sign(turn) != Math.Sign(total) || Math.Abs(turn) >= sharpDegrees) break;
+            total += turn;
+            last = j;
+            gap = 0.0;
+        }
+        return (last, total);
+    }
+
     /// <summary>The taxiway the route is on up to the end of segment <paramref name="index"/>: the last name it had, "" if none.</summary>
     public static string TaxiwayBefore(IReadOnlyList<TaxiRouteSegment> segments, int index)
     {
