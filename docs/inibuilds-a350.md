@@ -651,12 +651,11 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 
 - **PFD**: the Mach target's line in Mach mode (F5); the tests still skipped name the recording each needs.
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
-- **E/WD and SD**: the generator and door symbols; WHEEL's XX by the gear doors (its gear system failed, `A350SdPage.GearDoors`), known
-  from the page's code alone.
+- **E/WD and SD**: WHEEL's XX by the gear doors (its gear system failed, `A350SdPage.GearDoors`), known from the page's code alone.
 - **ND**: the localizer's bar beyond 90 degrees; the level-off in a descent and the intercept point; a pointer where the ND shows true north (its words always count from magnetic north); an ADF
   tuned to a real station too far away to receive ("no station" is proven for a frequency where nothing sends).
-- **HUD**: read in flight in a turn, the cruise, the descent and the whole approach to ROLL OUT (2026-12-24 and 2026-12-25);
-  not yet on the take-off run (V1), nor over a marker beacon.
+- **HUD**: read in flight in a turn, the cruise, the descent and the whole approach to ROLL OUT (2026-12-24 and 2026-12-25), and
+  on the take-off run with V1 (2026-12-26); not yet over a marker beacon.
 - **TCAS** resolution advisories. (The automatic emergency descent ran to its end on 2026-12-25, with the autopilot on.)
 - **BTV's arming** ([A350-51], [A350-52]): the LANDING tab's wait and the field's check before A/BRK ran in the owner's
   cockpit at TJSJ on 2026-12-22 (parked). A/BRK off before a new exit with BTV armed did not there (on the ground A/BRK arms
