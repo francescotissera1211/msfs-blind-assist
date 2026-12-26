@@ -25,10 +25,13 @@ public sealed record EcamLine(IReadOnlyList<DrawnCell> Cells, float Y, bool Sele
 /// up. The permanent data are then only what it leaves in sight.</param>
 /// <param name="MoreAbove">The warning display's green up arrow: a procedure too long for it has lines above the first one shown.</param>
 /// <param name="MoreBelow">Its green down arrow: lines below the last one shown.</param>
+/// <param name="EngineFrames">The frame the engine display draws round one engine's THR and EGT gauges, a line each
+/// (<see cref="A350Ewd.EngineFrameLines"/>); null or empty with none.</param>
 public sealed record A350EwdView(
     IReadOnlyList<IReadOnlyList<DrawnCell>> Engine, IReadOnlyList<EcamLine> Warning,
     IReadOnlyList<IReadOnlyList<DrawnCell>> SystemDisplay, IReadOnlyList<IReadOnlyList<DrawnCell>> PermanentData,
-    bool Powered, bool EngineDark = false, bool WarningDark = false, string? PageMenu = null, bool MoreAbove = false, bool MoreBelow = false);
+    bool Powered, bool EngineDark = false, bool WarningDark = false, string? PageMenu = null, bool MoreAbove = false, bool MoreBelow = false,
+    IReadOnlyList<string>? EngineFrames = null);
 
 /// <summary>Turns a draw of the center upper unit into an <see cref="A350EwdView"/> (pure): each of its two displays in its own
 /// coordinates (<see cref="Read"/>), a record belonging to a display by its <c>Display</c>, from a whole unit's capture or from its two
@@ -98,8 +101,19 @@ public static class A350Ewd
             ewd == null ? none : A350DrawLayout.Rows(A350SdPageMenu.InSight(A350DrawLayout.Region(ewdTexts, A350DrawLayout.CtrPermanentData))),
             ewdTexts.Concat(sd?.Texts ?? Array.Empty<DrawnText>()).Any(t => !string.IsNullOrWhiteSpace(t.Text)),
             EngineDark: ewd == null, WarningDark: sd == null, PageMenu: ewd == null ? null : A350SdPageMenu.Line(ewd),
-            MoreAbove: Arrow(sd, 309), MoreBelow: Arrow(sd, 969));
+            MoreAbove: Arrow(sd, 309), MoreBelow: Arrow(sd, 969), EngineFrames: ewd == null ? null : EngineFrameLines(ewd));
     }
+
+    /// <summary>The frame round one engine's THR and EGT gauges on the engine display (own coordinates: x 31 to 369 for engine 1, 447 to
+    /// 785 for engine 2, y 47 to 256): amber while an alert names that engine (vibration, a failure), white while it starts. Said with the
+    /// words of the frame the SD's ENG page draws at the same moments (<see cref="A350SdSymbols"/>). Another colour is not named.</summary>
+    internal static IReadOnlyList<string> EngineFrameLines(A350DrawCapture ewd) =>
+        (ewd.Shapes ?? Array.Empty<DrawnShape>())
+            .Where(s => s.Kind == "stroke" && Math.Abs(s.Y0 - 47) <= 4 && Math.Abs(s.Y1 - 256) <= 4 && Math.Abs(s.X1 - s.X0 - 338) <= 6)
+            .Select(s => (Engine: Math.Abs(s.X0 - 31) <= 4 ? 1 : Math.Abs(s.X0 - 447) <= 4 ? 2 : 0, Colour: A350Rgba.NameOf(s.Colour)))
+            .Where(f => f.Engine > 0 && f.Colour is "amber" or "white").Distinct().OrderBy(f => f.Engine)
+            .Select(f => f.Colour == "amber" ? $"Engine {f.Engine} alert frame: amber" : $"Engine {f.Engine} start sequence: in progress, white")
+            .ToList();
 
     /// <summary>Whether the warning display's left edge holds its green arrow with its top at <paramref name="top"/>: 30 by 36 px at own x 23,
     /// up at y 309 beside the title, down at y 969 (HYD G+Y SYS PRESS LO with four pumps failed, OTHH 2026-12-25, against the cockpit).</summary>
