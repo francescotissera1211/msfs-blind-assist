@@ -186,8 +186,18 @@ internal static class A350Levers
         Comfortable("SEAT_OBSERVER", "SEAT_OBSERVER_ARMREST", "Observer left armrest", "INI_A350_INT_SEAT_FE_ARMREST_L_BASE", "Stowed", "Deployed"),
     }).ToArray();
 
+    /// <summary>The display units' brightness and contrast keys (<see cref="A350DisplayLight"/>): a press is one step, and lets the key go.</summary>
+    private static readonly Dictionary<string, A350Lever> DisplayLight = A350DisplayLight.Keys.ToDictionary(k => k.Id, k =>
+        Lever(k.Id, k.Name, A350Kinds.Button, null, Array.Empty<(double, string)>(), null) with
+        {
+            Press = () => new A350Step[]
+            {
+                new A350CalcStep($"1 (>B:{k.Id}_Set)"), new A350DelayStep(A350DisplayLight.KeyMs), new A350CalcStep($"0 (>B:{k.Id}_Set)"),
+            },
+        }, StringComparer.OrdinalIgnoreCase);
+
     private static readonly Dictionary<string, A350Lever> ById =
-        Replacements.Values.Concat(Extras.Select(e => e.Lever)).Concat(Own).Concat(Exterior).Concat(Comfort).ToDictionary(l => l.Control.Id, StringComparer.OrdinalIgnoreCase);
+        Replacements.Values.Concat(DisplayLight.Values).Concat(Extras.Select(e => e.Lever)).Concat(Own).Concat(Exterior).Concat(Comfort).ToDictionary(l => l.Control.Id, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The map's controls with each lever in its place: a lever replaces its map entry (keeping the map's key,
     /// area, panel and event), and a lever with no input event sits beside its anchor.</summary>
@@ -197,7 +207,7 @@ internal static class A350Levers
         {
             foreach (var extra in Extras.Where(e => e.Before && Same(e.Anchor, control.Id)))
                 yield return Placed(extra.Lever.Control, control);
-            if (Replacements.TryGetValue(control.Id, out var lever))
+            if (Replacements.TryGetValue(control.Id, out var lever) || DisplayLight.TryGetValue(control.Id, out lever))
             {
                 var placed = lever.Control;
                 placed.Key = control.Key;
