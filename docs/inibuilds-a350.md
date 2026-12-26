@@ -400,6 +400,10 @@ On 2026-12-19 at 02:36 UTC a click into an MFD revision menu while a temporary f
 aircraft's systems. The displays froze, and the aircraft's crash window came up on the center upper unit's view
 (`#CrashWindow` in `ini-crash-report`): "The WASM module has encountered a fatal error and stopped responding.", a manifest
 ID, the reporting lines. It has no key; the tablet's Load Save did not bring them back: the flight has to be loaded again.
+On 2026-12-26 it came again (A350-1000, on the stand, GSX refueling), seconds after INSERT * was pressed for a received company
+flight plan; the cause is not known. With automatic reporting off it shows no manifest ID, but "Nothing has been sent, and no
+manifest ID was recorded. Do not restart the flight yet - report this crash manually using the guide below." and the
+guide's address. `A350CrashPoll` read it out and the watchdog's call-out followed two seconds later.
 
 - `A350ModuleWatchdog` says "A350 module stopped responding: its displays and controls no longer work" once
   `INI_UPDATELOOP_HEARTBEAT` has stood still 10 s of sim time and of wall time, and "A350 module responding again".
@@ -407,7 +411,8 @@ ID, the reporting lines. It has no key; the tablet's Load Save did not bring the
   `A350CrashWatch` says it once. They are wired ([A350-35]): `A350CrashPoll` asks the window through `A350CrashView` every
   3 s, in the center upper unit's view, on a loop of its own and only in a free turn of `A350UnitViews.Gate`, only while
   an A350 flight runs (`MainForm.AircraftSwitch.cs` starts it with the display service); the sentence is said once,
-  queued, and heads every A350 display window while the window shows (`A350DisplayRows.Headed`).
+  queued, and heads every A350 display window while the window shows (`A350DisplayRows.Headed`), there followed by the
+  reporting guide's address (`A350CrashWindow.Row`), which is never spoken.
 
 ## Panels and announcements
 
@@ -699,7 +704,6 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   on by itself: Pause_EX1 1, `INI_IS_PAUSED` 1, `FMGS_PAUSE_TYPE` 0, `SIMULATION TIME` frozen while `ABSOLUTE TIME` runs on. All six units report On with
   their usual displays and draw "AUTOSAVE IN PROGRESS (MAX 15 SECONDS)" alone: every display window says so. The tablet's and the OIS's pause box shows
   its toolbar text without a button. Said as "Sim paused" and "Sim unpaused" (`A350PauseAlerts`).
-- **The crash window**: wired ([A350-35]), but not yet heard in the app: a crash with the app reading it.
 - **The printer**: its titles and its status lights not checked against a 2.0.0 print.
 - **Pauses**: the autopilot-disconnect protection's pause.
 - **Panels**: the 18 typed rows the sweep did not drive.
