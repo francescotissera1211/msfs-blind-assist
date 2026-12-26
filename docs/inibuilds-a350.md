@@ -466,7 +466,7 @@ landing checklist only reminds of the runway condition.
 **Announcements** are the A380's where the aircraft has the same thing, each behind its own row in the A350 Monitor Manager
 (Output Ctrl+M): switches moved from outside, lights as the cockpit lights them, the FCU windows and baros, IRS aligned, the
 take-off speeds and V1, Rotate, V2, the approach minimums, the FMA, the flight phase, the PFD flags, the ND messages, the
-next waypoint, TCAS, doors, VHF and squawk, the printer, the aircraft's own pauses, BTV, the display reconfiguration, the
+next waypoint, TCAS, doors, VHF and squawk (a line tuned in the RMP window is read back there alone, `A350RmpWindow.VhfTuned`), the printer, the aircraft's own pauses, BTV, the display reconfiguration, the
 runway condition knob worked in the cockpit ("Runway condition call-outs", [A350-41]) and the module watchdog. What interrupts follows [A350-27]; the tablet's own questions (`ois-dialog:`) are among the interrupts.
 
 **The ATC message light is a reminder** ([A350-43], the owner, 2026-12-21). A light that flashes is otherwise one "on" and,

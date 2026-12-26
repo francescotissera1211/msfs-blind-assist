@@ -277,4 +277,34 @@ public class A350RmpWindowEntryScopeTests
         Assert.Empty(rig.Sent);
         Assert.Equal(0, told);   // the call-out is not told to leave a code nobody set
     }
+
+    // ---- The line it tunes ----
+
+    // OTHH-OMDB, 2026-12-26: the window reads the line back, and the frequency call-outs said it again.
+    [Fact]
+    public async Task A_vhf_line_loaded_or_swapped_is_told_of_as_its_keys_start_and_end()
+    {
+        using var rig = new Rig(Vhf);
+        var told = new List<int>();
+        rig.Window.VhfTuned += line => { lock (told) told.Add(line); };
+        int Count() { lock (told) return told.Count; }
+        rig.Press(Keys.Alt | Keys.D2);
+        Assert.Equal(1, Count());
+        await Until(() => Count() == 2);
+        rig.Type("122500");
+        Assert.Equal(2, Count());   // digits change no frequency yet
+        rig.Press(Keys.Enter);
+        await Until(() => Count() == 4);
+        Assert.Equal(new[] { 2, 2, 1, 1 }, told);
+    }
+
+    [Fact]
+    public void Another_pages_line_is_no_vhf_tuned()
+    {
+        using var rig = new Rig(LsPage());
+        int told = 0;
+        rig.Window.VhfTuned += _ => told++;
+        rig.Press(Keys.Alt | Keys.D1);
+        Assert.Equal(0, told);
+    }
 }
