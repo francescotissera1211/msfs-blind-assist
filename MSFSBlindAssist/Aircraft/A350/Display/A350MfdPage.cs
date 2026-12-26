@@ -192,7 +192,9 @@ public static class A350MfdPage
         // SURV draws the name of a function that does not work in amber: failed (live 2026-12-25: every surveillance system failed on the tablet,
         // then system 1's alone) or out of use with its system (ADS-B RPTG with the transponder in standby). "inop", the aircraft's own word
         // (INOP SYS), after it, for the MFD is said without its colours. A selector's own heading says it on its options.
-        if (cells.Any(c => c.Text == "SURV" && c.Y < 60))
+        // The page is told by its own tabs, not by the system selector above them, which can still say SURV over a flight plan whose
+        // UNDO and INSERT * TMPY keys are amber (live 2026-12-26).
+        if (cells.Any(c => c.Text == "STATUS & SWITCHING" && c.Y is > 60 and < 120))
         {
             var selectors = screen.Elements.Where(b => b.W > 0 && screen.Elements.Any(i => i.Class == b.Class + "Item")).ToList();
             for (int k = 0; k < cells.Count; k++)
