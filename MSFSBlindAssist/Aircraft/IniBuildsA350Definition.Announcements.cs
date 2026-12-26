@@ -233,9 +233,9 @@ public partial class IniBuildsA350Definition
             _windowPhrase[window.Key] = phrase;
             return;
         }
-        // A speed or heading preset: a push or a pull passes through one, so it is held until it has stood. The values of a load and
-        // the echo of MSFSBA's own typed preset go on at once, to be absorbed as they arrive.
-        if (A350FcuCallouts.IsPreset(phrase) && !IsFcuValueSettling && !IsFcuValueEchoing(window.Key))
+        // A speed or heading preset, or a V/S of zero: a push or a pull passes through one, so it is held until it has stood. The values
+        // of a load and the echo of MSFSBA's own typed value go on at once, to be absorbed as they arrive.
+        if (A350FcuCallouts.MustStand(phrase)&& !IsFcuValueSettling && !IsFcuValueEchoing(window.Key))
         {
             _heldPresets[window.Key] = (phrase, Clock(), announcer);
             _windowPhrase[window.Key] = phrase;
