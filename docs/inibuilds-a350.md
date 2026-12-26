@@ -689,6 +689,5 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 - **The refuel panel**: no panel or reader built.
 - **The cabin panel**: its pages not walked on 2.0.0; the printer's titles and its status lights not checked against a
   2.0.0 print.
-- **Tablet**: a failure armed or active.
 - **Pauses**: the autopilot-disconnect protection's pause.
 - **Panels**: the 18 typed rows the sweep did not drive.

@@ -54,7 +54,7 @@ public class A350FlightRecordingTests
     [InlineData("v2_rmp1_comstatus", "VHF 3: EQPT STATUS DATA, DTLNK COM STATUS AVAIL, green", "SAT: EQPT STATUS DATA, DTLNK COM STATUS AVAIL, green")]
     [InlineData("v2_rmp1_ground1_004", "DATALINK INIT, white", "A/L IDENT: IN / INI, green")]
     [InlineData("v2_rmp1_ground1_006", "SCAN MODE: AUTO, green", "ACTIVE PROVIDER: CONNECTED, white", "MAN SCAN ACTIVATE, cyan")]
-    [InlineData("v2_rmp1_flight1_002", "VHF1: active 118.750, white; standby 128.200, cyan; transmitting, green", "SQUAWK : 2441, white")]
+    [InlineData("v2_rmp1_flight1_002", "VHF1: active 118.750, white; standby 128.200, cyan; selected to transmit, green", "SQUAWK : 2441, white")]
     public void The_radios_datalink_pages_and_an_entry_under_way_read(string fixture, params string[] lines) => Reads(fixture, lines);
 
     [Theory]
@@ -126,7 +126,7 @@ public class A350FlightRecordingTests
         var lines = A350RmpPage.Read(A350Fixtures.Capture("v2_rmp1_flight1_002.json"));
         Assert.Equal(new[]
         {
-            "VHF1: active 118.750, white; standby 128.200, cyan; transmitting, green", "VHF2: active 121.500, white; standby 124.850, white",
+            "VHF1: active 118.750, white; standby 128.200, cyan; selected to transmit, green", "VHF2: active 121.500, white; standby 124.850, white",
             "VHF3: active DATA, white; standby 121.500, white", "SQUAWK : 2441, white",
         }, lines.Select(l => l.Spoken));
         // Typed is not loaded: a tune's read-back never takes it for the standby.

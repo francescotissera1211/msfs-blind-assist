@@ -75,8 +75,8 @@ public class A350GateRecordingTests
     public void The_cargo_and_air_pages_read_smoke_and_shut_valves(string fixture, params string[] lines) => Reads(fixture, lines);
 
     [Theory]
-    [InlineData("v2_rmpt1", "VHF1: active 118.575, white; standby 118.025, cyan; transmitting, green", "VHF2: active 121.500, white; standby 124.850, white")]
-    [InlineData("v2_rmpt2", "VHF1: active 118.575, white; standby 118.025, cyan", "VHF2: active 121.500, white; standby 124.850, white; transmitting, green")]
+    [InlineData("v2_rmpt1", "VHF1: active 118.575, white; standby 118.025, cyan; selected to transmit, green", "VHF2: active 121.500, white; standby 124.850, white")]
+    [InlineData("v2_rmpt2", "VHF1: active 118.575, white; standby 118.025, cyan", "VHF2: active 121.500, white; standby 124.850, white; selected to transmit, green")]
     [InlineData("v2_rmpt3", "VHF1: active 118.575, white; standby 118.025, cyan", "VHF2: active 121.500, white; standby 124.850, white")]
     public void A_radio_panel_says_which_radio_it_transmits_on(string fixture, params string[] lines) => Reads(fixture, lines);
 
