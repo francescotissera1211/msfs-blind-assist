@@ -231,6 +231,28 @@ public class A350EwdTests
         Assert.DoesNotContain(Warning("v2_sd_prim_reset_answered"), l => l.Contains("NO, grey", StringComparison.Ordinal));
     }
 
+    // A procedure from ABN PROC (OTHH, 2026-12-26): ACTIVATE white with DEACTIVATE grey beside it, and at its end a cyan
+    // DEACTIVATE above CLEAR. Both stand where the memo column is, so both were read after the last line.
+    [Theory]
+    [InlineData("v2_sd_ashproc")]
+    [InlineData("v2_sd_proc_deactivate")]
+    public void An_activated_procedure_does_not_offer_its_grey_choice(string fixture)
+    {
+        var lines = Warning(fixture);
+        Assert.StartsWith("ACTIVATE, white", lines[1]);
+        Assert.DoesNotContain(lines, l => l.StartsWith("DEACTIVATE, grey", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_procedures_deactivate_key_reads_above_its_clear()
+    {
+        var lines = Warning("v2_sd_proc_deactivate").ToList();
+        int key = lines.FindIndex(l => l.StartsWith("DEACTIVATE, cyan", StringComparison.Ordinal));
+        Assert.True(key > 0, string.Join("\n", lines));
+        Assert.StartsWith("YES or NO", lines[key - 1]);
+        Assert.StartsWith("CLEAR, cyan", lines[key + 1]);
+    }
+
     // No 2.0.0 capture shows the cursor on an answer: the cursor's frame of the question capture (its measured height) moved onto the
     // YES and NO line, boxing one answer, says which, as 1.2.8 did.
     [Fact]
