@@ -102,6 +102,11 @@ the call-outs and readouts follow the first officer's, said "Call-outs from the 
   cursor on it and the MFD only with it on the MFD; the side's KCCU key is held 180 ms first ([A350-4], [A350-3]).
 - **The display power keys** are momentary and named by unit: Captain outer and inner display, Center upper and lower
   display, F/O inner and outer display.
+- **Each display's brightness and contrast keys** (`A350DisplayLight`, the Display Brightness panel, 24 rows): the map calls them
+  controls nothing can drive, but the key's input event works them, 1 pressed and 0 let go (measured 2026-12-26: a key held 100 ms
+  is one 5 percent step, held on it runs from 100 to 5 percent in about two seconds, left at 1 it never stops). Each row's label reads
+  the level it moves (`INI_BRIGHTNESS_DU_<unit>`, `INI_CONTRAST_DU_<unit>`), which only the aircraft writes. A display dimmed to 5
+  percent still draws, so it reads as ever.
 
 ## The displays
 
