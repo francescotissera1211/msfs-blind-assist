@@ -379,7 +379,9 @@ public class ClearanceWiringTests
         Assert.True(route >= 0 && gate > route && checks > gate, "the gate warning follows the route's own warnings");
 
         // And it opens the grace window the route's own warnings open, or the first frame's turn notice cuts it ([RTE-27]).
-        Assert.Contains("_guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null);", calculate);
+        // So does an imported route's summary: OMDB, 2026-12-26, "In 65 metres, left bend, 80 degrees." cut "SayIntentions
+        // route to Runway 30R. ... Hold short of runway 30L after K7." after a tenth of a second.
+        Assert.Contains("_guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null || _importSummary != null);", calculate);
         string manager = File.ReadAllText(Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.cs"));
         string start = Member(manager, "public void StartGuidance(");
         string window = start.Substring(start.IndexOf("_startChatterSuppressUntil = ", StringComparison.Ordinal));

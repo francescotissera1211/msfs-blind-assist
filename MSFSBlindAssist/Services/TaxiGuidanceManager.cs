@@ -2492,7 +2492,8 @@ public partial class TaxiGuidanceManager : IDisposable
     /// Steering guidance active." ahead of "Touchdown… exit taxiway C9" on every landing,
     /// VirtualPilot 2026-09-18), and the touchdown callout is the instruction that matters.</param>
     /// <param name="warningToFollow">The caller speaks a warning of its OWN right after this call (the form's
-    /// "BAW123 is at the destination gate."): it opens the same grace window as the route's warnings.</param>
+    /// "BAW123 is at the destination gate.", an imported route's summary): it opens the same grace window as the
+    /// route's warnings.</param>
     public void StartGuidance(UserSettings settings, bool announceStart = true, bool warningToFollow = false)
     {
         lock (_stateLock)

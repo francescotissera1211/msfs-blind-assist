@@ -5325,8 +5325,9 @@ public class TaxiAssistForm : Form
         string? gateWarning = OccupiedGateWarning(isRunwayDest, thresholdLat, thresholdLon);
 
         // Recorded just before guidance starts, so a leg that ends as it starts is never ignored (RecordCalculatedSteps).
+        // An imported route's summary carries warnings of its own (what could not be applied, a hold short that was set).
         RecordCalculatedSteps(hasDestination: true);
-        _guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null);
+        _guidanceManager.StartGuidance(settings, warningToFollow: gateWarning != null || _importSummary != null);
 
         // The departure this runway route lines up for, said in the one Calculate utterance below.
         string rwyLabel = destName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase)
