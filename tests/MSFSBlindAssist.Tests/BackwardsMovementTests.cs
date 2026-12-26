@@ -1,0 +1,120 @@
+using MSFSBlindAssist.Services;
+using MSFSBlindAssist.Services.Gsx.Remote;
+
+namespace MSFSBlindAssist.Tests;
+
+/// <summary>
+/// The aircraft rolling tail-first under taxi guidance. OTHH, 2026-12-26: the simulator's own tug, still attached after GSX's pushback,
+/// pulled an A350 back at 2.3 kt; the steering tone, judged from the nose, turned it from 338 to 058 degrees and nothing was said.
+/// </summary>
+public class BackwardsMovementTests
+{
+    private static readonly DateTime T0 = new(2026, 12, 26, 11, 16, 44, DateTimeKind.Utc);
+    private const double Lat0 = 25.2631125, Lon0 = 51.6105368;
+
+    private readonly BackwardsMovement _movement = new();
+    private double _lat = Lat0, _lon = Lon0, _t;
+
+    /// <summary>Rolls for <paramref name="seconds"/> at 30 frames a second along <paramref name="track"/>; the times it is to be said.</summary>
+    private List<double> Roll(double seconds, double heading, double track, double kts)
+    {
+        var said = new List<double>();
+        const double dt = 1.0 / 30.0;
+        for (double end = _t + seconds; _t < end; _t += dt)
+        {
+            double m = kts * 0.514444 * dt;
+            _lat += m * Math.Cos(track * Math.PI / 180) / 111_200;
+            _lon += m * Math.Sin(track * Math.PI / 180) / (111_320 * Math.Cos(Lat0 * Math.PI / 180));
+            if (_movement.Step(_lat, _lon, heading, kts, T0.AddSeconds(_t))) said.Add(_t);
+        }
+        return said;
+    }
+
+    [Fact]
+    public void A_roll_backwards_is_said_once_within_a_few_seconds()
+    {
+        var said = Roll(30, 338, 158, 2.3);
+        double at = Assert.Single(said);
+        Assert.InRange(at, 1.5, 4.0);
+        Assert.True(_movement.IsBackwards);
+    }
+
+    [Theory]
+    [InlineData(338, 338, 2.3)]
+    [InlineData(338, 338, 15)]
+    [InlineData(10, 350, 8)]    // a turn: the track lags the nose
+    [InlineData(338, 338, 0)]
+    public void Rolling_forwards_or_standing_says_nothing(double heading, double track, double kts)
+    {
+        Assert.Empty(Roll(30, heading, track, kts));
+        Assert.False(_movement.IsBackwards);
+    }
+
+    // An aircraft that rocks back as the brakes let go moves less than the metre the track is measured over, or for less than the time.
+    [Fact]
+    public void A_short_rock_back_says_nothing()
+    {
+        Assert.Empty(Roll(0.8, 338, 158, 1.5));
+        Assert.Empty(Roll(20, 338, 338, 5));
+    }
+
+    [Fact]
+    public void It_ends_as_the_aircraft_rolls_forwards_and_is_said_again_the_next_time()
+    {
+        Assert.Single(Roll(10, 338, 158, 2.3));
+        Assert.Empty(Roll(10, 338, 338, 5));
+        Assert.False(_movement.IsBackwards);
+        Assert.Single(Roll(10, 338, 158, 2.3));
+    }
+
+    // The brake taken for a moment and let go again is the same roll backwards.
+    [Fact]
+    public void A_short_stop_does_not_say_it_twice()
+    {
+        Assert.Single(Roll(10, 338, 158, 2.3));
+        Assert.Empty(Roll(2, 338, 338, 0));
+        Assert.False(_movement.IsBackwards);
+        Assert.Empty(Roll(8, 338, 158, 2.3));
+    }
+
+    // Frames that stopped (a pause, a hold short) leave no track behind: the aircraft put elsewhere meanwhile has not rolled there.
+    [Fact]
+    public void A_gap_in_the_frames_leaves_no_track()
+    {
+        Roll(3, 338, 338, 5);
+        _t += 60;
+        _lat -= 0.001;
+        Assert.Empty(Roll(1, 338, 338, 0));
+        Assert.False(_movement.IsBackwards);
+    }
+
+    [Theory]
+    [InlineData("Departure", "performing", true)]
+    [InlineData("Departure", "available", false)]
+    [InlineData("Departure", "completed", false)]
+    [InlineData("Refueling", "performing", false)]
+    public void Gsx_pushes_only_while_its_departure_service_performs(string id, string state, bool pushing) =>
+        Assert.Equal(pushing, BackwardsMovement.IsGsxPushback(new[] { new GsxServiceState { Id = id, State = state } }));
+
+    [Fact]
+    public void Without_gsx_nothing_pushes() => Assert.False(BackwardsMovement.IsGsxPushback(null));
+
+    // TaxiGuidanceManager has no test harness: pinned from the source, a frame that rolls backwards pauses the tone, keeps the
+    // runway guard and ends before the segment cursor moves and before off-route is judged [RTE-45].
+    [Fact]
+    public void A_frame_rolling_backwards_ends_at_the_runway_guard()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MSFSBlindAssist.sln"))) dir = dir.Parent;
+        string root = Path.Combine(dir!.FullName, "MSFSBlindAssist");
+        string text = File.ReadAllText(Path.Combine(root, "Services", "TaxiGuidanceManager.cs"));
+        string frame = text[text.IndexOf("private void UpdatePositionFrame(", StringComparison.Ordinal)..];
+
+        int backwards = frame.IndexOf("if (_backwards.IsBackwards)", StringComparison.Ordinal);
+        Assert.InRange(backwards, 0, frame.IndexOf("AdvanceToNearestSegment(lat, lon, headingTrue);", StringComparison.Ordinal));
+        Assert.Matches(@"^if \(_backwards\.IsBackwards\)\s+\{\s+_steeringTone\.Pause\(\);\s+CheckRunwayIncursion\(lat, lon, headingTrue\);\s+return;",
+            frame[backwards..]);
+        Assert.Contains("GsxPushbackProvider = () => BackwardsMovement.IsGsxPushback(_gsxService?.Services);",
+            File.ReadAllText(Path.Combine(root, "MainForm.cs")));
+    }
+}

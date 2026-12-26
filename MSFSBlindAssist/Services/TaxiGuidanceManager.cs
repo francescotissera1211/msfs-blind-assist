@@ -198,6 +198,14 @@ public partial class TaxiGuidanceManager : IDisposable
     /// </summary>
     public Func<bool>? CenterlineCueEngagedProvider { get; set; }
 
+    /// <summary>
+    /// True while GSX pushes the aircraft back (BackwardsMovement.IsGsxPushback): its own steps are spoken, so
+    /// "Moving backwards." is not. MainForm wires it; unwired, every roll backwards under guidance is said.
+    /// </summary>
+    public Func<bool>? GsxPushbackProvider { get; set; }
+
+    private readonly BackwardsMovement _backwards = new();
+
     // The rollout is held for an airborne sample (LandingExitGoAround.HoldsRollout); logged on each change only.
     private bool _rolloutAirborneHold;
 
@@ -2818,6 +2826,23 @@ public partial class TaxiGuidanceManager : IDisposable
             // the pilot sets the next leg. No tone, no recalc, no movement logic.
             // (The unreachable-runway safety net and lineup path are gated on
             // _isRunwayLineup / _hasLineupTarget, which progressive never sets.)
+            return;
+        }
+
+        // Rolling tail-first: the tone judges the nose, so it stays silent, and nothing of the route is reached or
+        // left backwards. The runway guard goes on: it reads the aircraft's own motion (BackwardsMovement).
+        bool sayBackwards = _backwards.Step(lat, lon, headingTrue, groundSpeedKts, MSFSBlindAssist.Utils.SimClock.UtcNow);
+        if (sayBackwards)
+        {
+            bool gsxPushes = GsxPushbackProvider?.Invoke() == true;
+            _guidanceLog.Info(FormattableString.Invariant(
+                $"Moving backwards at {groundSpeedKts:F1} kt, heading {headingTrue:F0}, GSX pushback: {gsxPushes}."));
+            if (!gsxPushes) AnnounceInstruction("Moving backwards.");
+        }
+        if (_backwards.IsBackwards)
+        {
+            _steeringTone.Pause();
+            CheckRunwayIncursion(lat, lon, headingTrue);
             return;
         }
 
