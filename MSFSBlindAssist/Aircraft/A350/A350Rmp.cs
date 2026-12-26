@@ -27,6 +27,41 @@ public static class A350Rmp
     /// key without an event is STBY RAD NAV (<see cref="StbyRadNav"/>).</summary>
     public static string Press(int rmp, string key) => $"1 (>B:AIRLINER_RMP_{key}_{rmp}_Set)";
 
+    /// <summary>The L:var RMP <paramref name="rmp"/>'s <paramref name="key"/> sets to 1 as it is pressed, back at 0 once the aircraft has
+    /// taken it, on a dark RMP too (live 2026-12-26). Its names differ from the input events': the left-hand keys (ADK) are its LSK, the
+    /// right-hand ones (LSK) its RSK.</summary>
+    public static string KeyVar(int rmp, string key) => $"RMP_{rmp switch { 1 => "CPT", 2 => "FO", _ => "OVHD" }}_" + key switch
+    {
+        [>= '0' and <= '9'] or "CLR" => "NUM_" + key,
+        "ADK1" or "ADK2" or "ADK3" => "LSK_" + key[^1],
+        "LSK1" or "LSK2" or "LSK3" => "RSK_" + key[^1],
+        "MSG_CLR" => "CLR_INFO",
+        _ => key,
+    } + "_KEY";
+
+    /// <summary>The wait between two keys where the aircraft cannot be asked whether it took the first.</summary>
+    internal const int KeyGapMs = 150;
+
+    /// <summary>The wait before a key is asked for, and how often it is asked (each ask takes a frame or two), as on the KCCU: some four
+    /// seconds.</summary>
+    private const int KeyAskMs = 40, KeyAsks = 25;
+
+    /// <summary>Waits after a key was sent until the aircraft has taken it [A350-68]: the keys of one update it takes in its own order, the
+    /// line's key before the digits, so in a slow frame a frequency was loaded without its last digit. False when it does not take it: send no
+    /// more of that entry. Null, after the fixed gap, when it cannot be told (<paramref name="taken"/> null, or its answer).</summary>
+    internal static async Task<bool?> TakenAsync(Func<int, string, Task<bool?>>? taken, int rmp, string key, Func<int, Task> delay)
+    {
+        bool? state = taken == null ? null : false;
+        for (int n = 0; n < KeyAsks && state == false; n++)
+        {
+            await delay(KeyAskMs);
+            state = await taken!(rmp, key);
+        }
+        if (state == null) await delay(KeyGapMs);
+        if (state == false) Utils.Logging.Log.Warn("A350Display", $"RMP {rmp}: {key} was not taken");
+        return state;
+    }
+
     /// <summary>The variable behind RMP <paramref name="rmp"/>'s STBY RAD NAV key, 1 while standby radio navigation is on: each RMP reads
     /// its own (RMP 1 the captain's, 2 the first officer's, 3 the one named for the overhead; live 2026-10-30).</summary>
     public static string RadioModeVar(int rmp) => $"INI_{rmp switch { 1 => "CPT", 2 => "FO", _ => "OVHD" }}_RADIO_MODE";

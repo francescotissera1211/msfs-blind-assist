@@ -176,6 +176,26 @@ public class A350NdPageTests
         Assert.Contains("Traffic 700 feet above, descending, white", lines);
     }
 
+    // Live 2026-12-26, the climb out of OTHH: QTR829 stood at the map's foot, where the vertical display covers it, and the cockpit picture
+    // did not show it. Its figure is off the screen's foot there (y 1045) and its name on it (1006), which then read as a place on the map.
+    // The same traffic 80 px higher lies behind the display whole; 500 px higher it is clear of it.
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(80, false)]
+    [InlineData(500, true)]
+    public void Traffic_behind_the_vertical_display_is_not_said(int up, bool said)
+    {
+        var drawn = Nd("v2_nd_traffic_behind_vd");
+        var parts = drawn.Texts.Where(t => t.Text.Trim() is "-12" or "QTR829" or "187").ToList();
+        Assert.Equal(3, parts.Count);
+        var nd = drawn with { Texts = drawn.Texts.Select(t => parts.Contains(t) ? t with { Y = t.Y - up } : t).ToList() };
+        foreach (var lines in new[] { A350NdPage.Read(nd, mode: 3, range: 5).Select(l => l.Spoken).ToList(), A350GroundDisplays.ReadNd(nd).ToList() })
+        {
+            Assert.Equal(said, lines.Any(l => l.StartsWith("Traffic QTR829, 1200 feet below", StringComparison.Ordinal)));
+            Assert.Equal(said, lines.Any(l => l.Contains("QTR829", StringComparison.Ordinal)));
+        }
+    }
+
     // Live 2026-10-30, FL300, an AI intruder: an arrow right of the figure, a 9 by 19 sprite, says which way the traffic is moving.
     [Theory(Skip = NeedsTraffic)]
     [InlineData("v2_nd_cpt_traffic_climbing", 7, "Traffic 900 feet above, climbing: 12 o'clock, ")]
@@ -1218,7 +1238,7 @@ public class A350NdPageTests
             }
             Assert.Equal(raw, nd.Texts.Where(A350NdMap.IsSelectedHeadingFigure).ToList());
         }
-        Assert.Equal(166, withNd);  // the runway in the map's middle at OTHH, 2026-12-26; 6 of A350FailedSensorTests, 2026-12-25; 9 of OTHH's map asked for at OMDB, 2026-12-25; 13 of the DIR TO panel, the airport map's marks and its lists since; 124 before the five of the ND's menus at OMDB B1, 2026-12-25 (v2_nd_*_menu, v2_nd_arc_wpt_menu, v2_nd_cross_flag); 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
+        Assert.Equal(167, withNd);  // traffic behind the vertical display on the climb out of OTHH, 2026-12-26; the runway in the map's middle at OTHH, 2026-12-26; 6 of A350FailedSensorTests, 2026-12-25; 9 of OTHH's map asked for at OMDB, 2026-12-25; 13 of the DIR TO panel, the airport map's marks and its lists since; 124 before the five of the ND's menus at OMDB B1, 2026-12-25 (v2_nd_*_menu, v2_nd_arc_wpt_menu, v2_nd_cross_flag); 115 before the nine of the flight to OTHH, 2026-12-24; 110 before the five of TJSJ, 2026-12-22 (v2_nd_cpt_plan_zoom_landing_tab_* and _map_menu*: the
                                     // airport map's LANDING tab and click menu); 109 before the owner's descent of 2026-12-21 (v2_pfd_cpt_descent_circled_1):
                                     // with the seven captain's units of the flight to EDDB (v2_pfd_cpt_flight2_*, plan v2-04 Task F1) and
                                     // its departure's plan point (v2_nd_cpt_departure_plan_point_1150, Task F3), then sequenced
