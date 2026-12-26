@@ -243,6 +243,18 @@ public class A350EwdTests
         Assert.DoesNotContain(lines, l => l.StartsWith("DEACTIVATE, grey", StringComparison.Ordinal));
     }
 
+    // The wheel turned up onto that row (in flight, 2026-12-26): the cursor boxes DEACTIVATE, and the C/L key then cancelled the whole
+    // procedure. It read "ACTIVATE, white (selected, done)", the opposite of what the key does.
+    [Fact]
+    public void The_cursor_on_the_grey_deactivate_says_deactivate()
+    {
+        var lines = Window("v2_ewd_tire_cursor_up").ToList();
+        int row = lines.FindIndex(l => l.StartsWith("ACTIVATE, white", StringComparison.Ordinal));
+        Assert.DoesNotContain("selected", lines[row], StringComparison.Ordinal);
+        Assert.Equal("DEACTIVATE, grey (selected)", lines[row + 1]);
+        Assert.Single(lines, l => l.Contains("(selected", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_procedures_deactivate_key_reads_above_its_clear()
     {
