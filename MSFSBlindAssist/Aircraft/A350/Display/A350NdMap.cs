@@ -372,6 +372,10 @@ public static class A350NdMap
     /// <summary>How far the symbol's middle is from its altitude's text: it is under a "+", over a "-".</summary>
     internal const float TrafficSymbolPixels = 22;
 
+    /// <summary>The height of the symbol of the traffic whose altitude's text is <paramref name="figure"/>.</summary>
+    internal static float TrafficSymbolY(DrawnText figure) =>
+        figure.Y + (figure.Text.Trim()[0] == '+' ? TrafficSymbolPixels : -TrafficSymbolPixels);
+
     /// <summary>A point's place on a range map: its clock position and distance in NM (round on PLAN, from the map's center); "" when the
     /// frame has no scale.</summary>
     internal static string PlaceNm(NdMapFrame frame, float x, float y)

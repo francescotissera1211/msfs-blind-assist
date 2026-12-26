@@ -32,6 +32,22 @@ public class A350RmpTests
         Assert.Equal("LSK3", A350Rmp.LineSelectKey(3));
     }
 
+    // What the cockpit model's own press code sets (2.0.0's behavior file, all 84 keys): the aircraft puts it back to 0 as it takes the key.
+    [Theory]
+    [InlineData(1, "0", "RMP_CPT_NUM_0_KEY")]
+    [InlineData(2, "9", "RMP_FO_NUM_9_KEY")]
+    [InlineData(3, "PERIOD", "RMP_OVHD_PERIOD_KEY")]
+    [InlineData(1, "CLR", "RMP_CPT_NUM_CLR_KEY")]
+    [InlineData(1, "LSK1", "RMP_CPT_RSK_1_KEY")]
+    [InlineData(2, "ADK3", "RMP_FO_LSK_3_KEY")]
+    [InlineData(3, "MSG_CLR", "RMP_OVHD_CLR_INFO_KEY")]
+    [InlineData(1, "VHF", "RMP_CPT_VHF_KEY")]
+    [InlineData(1, "DOWN", "RMP_CPT_DOWN_KEY")]
+    public void Each_key_has_the_variable_its_press_sets(int rmp, string key, string lvar)
+    {
+        Assert.Equal(lvar, A350Rmp.KeyVar(rmp, key));
+    }
+
     [Fact]
     public void Every_page_key_is_an_rmp_key()
     {
