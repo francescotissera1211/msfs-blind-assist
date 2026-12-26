@@ -105,6 +105,41 @@ public class ListTypeAheadTests
         });
     }
 
+    // The Taxi Guidance window lists the taxiways a taxiway meets by distance, S1 before S: one letter chose S1 (OTHH, 2026-12-26).
+    private static readonly string[] Taxiways = { "L5", "S1", "M", "S", "S4", "s 5" };
+
+    [Theory]
+    [InlineData(-1, 's', 3)]
+    [InlineData(0, 'S', 3)]
+    [InlineData(1, 'S', -1)]   // on an S already: Windows goes on to the next, so the letter still walks through them
+    [InlineData(3, 'S', -1)]
+    [InlineData(5, 'S', -1)]
+    [InlineData(0, 'L', -1)]
+    [InlineData(-1, 'L', -1)]  // no taxiway L: Windows' own way
+    public void One_letter_that_is_a_whole_name_chooses_it(int current, char typed, int expected) =>
+        Assert.Equal(expected, ListTypeAhead.WholeName(Taxiways, current, typed));
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void Typing_a_one_letter_taxiway_lands_on_it(bool open, int commits)
+    {
+        var box = With(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, Taxiways);
+        OnForm(box, typist =>
+        {
+            box.DroppedDown = open;
+            int changed = 0, committed = 0;
+            box.SelectedIndexChanged += (_, _) => changed++;
+            box.SelectionChangeCommitted += (_, _) => committed++;
+            Assert.Equal(new[] { true }, typist.Type(box, "S"));
+            Assert.Equal((3, 1, commits), (box.SelectedIndex, changed, committed));
+            Assert.Equal(new[] { true }, typist.Type(box, "4"));   // the word goes on
+            Assert.Equal(4, box.SelectedIndex);
+            typist.Wait(ListTypeAhead.PauseMs);
+            Assert.Equal(new[] { false }, typist.Type(box, "S"));
+        });
+    }
+
     [Fact]
     public void An_empty_list_has_none() => Assert.Equal(-1, ListTypeAhead.Find(Array.Empty<string>(), -1, "3"));
 

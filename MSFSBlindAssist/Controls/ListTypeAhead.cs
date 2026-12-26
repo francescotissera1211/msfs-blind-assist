@@ -13,8 +13,8 @@ internal interface ITypedWordTarget
 /// Letters typed one after another in a drop-down box or a list choose the item that starts with all of them: "34L" lands
 /// on runway 34L. Windows' own look at one letter at a time ("3", then nothing for "4" and "L"), so typing a runway chose
 /// the first one of its number, 34C before 34L. Active for every <see cref="ComboBoxStyle.DropDownList"/> box and every
-/// single-choice <see cref="ListBox"/> of the app, the A380's and A350's MFD pages included; the first letter, and letters no item starts with, stay Windows' (the
-/// same letter again goes on to the next item).
+/// single-choice <see cref="ListBox"/> of the app, the A380's and A350's MFD pages included; the first letter, unless an item is named by it alone
+/// (<see cref="WholeName"/>), and letters no item starts with, stay Windows' (the same letter again goes on to the next item).
 /// <para>
 /// A letter taken here never reaches the control's KeyPress, so a control whose letters mean something else says so with
 /// <see cref="ITypedWordTarget"/>: the MCDU and CDU lists (<see cref="FirstLetterListBox"/>), the radio panels and the GSX
@@ -97,8 +97,21 @@ internal sealed class ListTypeAhead : IMessageFilter
                 return true;
             }
         }
-        _typed = typed.ToString();   // Windows' own way with one letter
-        return false;
+        _typed = typed.ToString();
+        if (WholeName(Texts(control), control.SelectedIndex, typed) is not (>= 0 and var named)) return false;   // Windows' own way with one letter
+        Choose(control, named);
+        return true;
+    }
+
+    /// <summary>The item whose whole name is the first letter typed, taxiway S where S1 stands before it; -1 for none, and while the
+    /// chosen item starts with the letter already: Windows then goes on to the next, so the same letter still walks through them all.</summary>
+    internal static int WholeName(IReadOnlyList<string> items, int current, char typed)
+    {
+        string name = typed.ToString();
+        if (current >= 0 && current < items.Count && items[current].TrimStart().StartsWith(name, StringComparison.OrdinalIgnoreCase)) return -1;
+        for (int i = 0; i < items.Count; i++)
+            if (items[i].Trim().Equals(name, StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
     }
 
     private static bool TakesWords(ListControl control) =>
