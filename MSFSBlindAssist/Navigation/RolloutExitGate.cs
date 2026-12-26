@@ -1011,15 +1011,19 @@ public static class RolloutExitGate
     /// <para>Assumes <paramref name="exits"/> is nearest-first, which every producer
     /// guarantees (GetLandingExits sorts, FindDownfieldExits sorts, MergeRescueExits sorts).</para>
     /// </summary>
+    /// <param name="onTheSideOf">With an exit here, one known to leave on the other side of the runway from it is passed
+    /// over (<see cref="IsOnThePlannedSide"/>): the fall-forward of an EARLIER retarget, [ROL-44].</param>
     public static LandingExit? FirstSuitableDownfieldExit(
         IReadOnlyList<LandingExit>? exits,
-        double afterDistanceFromThresholdFeet)
+        double afterDistanceFromThresholdFeet,
+        LandingExit? onTheSideOf = null)
     {
         if (exits == null) return null;
         foreach (var e in exits)
         {
             if (e == null) continue;
             if (e.DistanceFromThresholdFeet <= afterDistanceFromThresholdFeet) continue;
+            if (onTheSideOf != null && !IsOnThePlannedSide(e, onTheSideOf)) continue;
             if (e.ExitAngleDegrees > 0.0 && e.ExitAngleDegrees > MaxUsableExitTurnDeg) continue;
             return e;
         }
