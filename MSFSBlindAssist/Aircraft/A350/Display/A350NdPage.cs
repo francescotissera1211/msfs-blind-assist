@@ -370,17 +370,17 @@ public static class A350NdPage
             foreach (var t in nd.Where(t => !taken.Contains(t) && A350NdMap.TrafficText.IsMatch(t.Text.Trim())))
             {
                 taken.Add(t);
-                float symbolY = t.Y + (t.Text.Trim()[0] == '+' ? A350NdMap.TrafficSymbolPixels : -A350NdMap.TrafficSymbolPixels);
-                string place = rangeFrame is { } f ? A350NdMap.PlaceNm(f, t.X, symbolY) : "";
+                string place = rangeFrame is { } f ? A350NdMap.PlaceNm(f, t.X, A350NdMap.TrafficSymbolY(t)) : "";
                 var ident = A350NdMap.TrafficIdentOf(capture.Texts, t);   // its speed can lie below the screen's edge
                 foreach (var part in ident.Texts) taken.Add(part);
+                if (A350GroundDisplays.TrafficHidden(nd, t)) continue;   // behind the vertical display: not on the screen
                 var (head, tail) = A350NdMap.TrafficWords(ident, capture.Shapes, t);
                 names.Add(new MfdLine("text", $"Traffic {head}{(place.Length > 0 ? ": " + place : "")}{tail}, {t.ColourName}", -1, -1));
             }
             foreach (var (line, parts) in A350NdMap.TrafficAtEdge(capture.Texts))
             {
                 foreach (var part in parts) taken.Add(part);
-                names.Add(new MfdLine("text", line, -1, -1));
+                if (line != null) names.Add(new MfdLine("text", line, -1, -1));
             }
             // The flight path's symbols with no name of their own, where each lies (ReadNd says what each is: said once, here).
             if (rangeFrame is { } pathFrame)

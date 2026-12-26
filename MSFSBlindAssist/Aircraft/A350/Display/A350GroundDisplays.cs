@@ -162,6 +162,7 @@ public static class A350GroundDisplays
             var ident = A350NdMap.TrafficIdentOf(drawn, figure);
             foreach (var part in ident.Texts)
                 used.UnionWith(cells.Where(c => c.Text == part.Text.Trim() && Math.Abs(c.X - part.X) <= 2 && Math.Abs(c.Y - part.Y) <= 12));
+            if (TrafficHidden(drawn, figure)) continue;
             var (head, tail) = A350NdMap.TrafficWords(ident, capture.Shapes, figure);
             trafficLines.Add($"Traffic {head}{tail}, {traffic.Colour}");
         }
@@ -170,7 +171,7 @@ public static class A350GroundDisplays
             var hers = cells.Where(c => !used.Contains(c) && parts.Any(p => c.Text == p.Text.Trim() && Math.Abs(c.X - p.X) <= 0.5f && Math.Abs(c.Y - p.Y) <= 0.5f)).ToList();
             if (hers.Count == 0) continue;   // the ND window's, which says it itself
             used.UnionWith(hers);
-            trafficLines.Add(line);
+            if (line != null) trafficLines.Add(line);
         }
         // The figures at the top are drawn at whole pixels in their places; a waypoint's label passing there is not (MOBUL at 66.5, 33.4 stood in
         // the ground speed on the take-off run, 2026-12-24), as with the TO waypoint's block below.
@@ -549,7 +550,18 @@ public static class A350GroundDisplays
     /// as a place on the map).</summary>
     internal static bool NameHidden(DrawnText t, int at, int cover) => cover >= 0 && !A350NdMap.AtWholePixels(t.X, t.Y)
         && (t.Text.Any(char.IsLetter) || at < cover && t.Text.Trim() is { Length: 1 } figure && char.IsDigit(figure[0]))
-        && (at < cover ? t.Y >= CoveredTop : t.Clipped);
+        && (at < cover ? t.Y >= CoveredTop : t.Clipped);   // to the screen's foot: QTR829's name at y 1006 was not to be seen either
+
+    /// <summary>A traffic of the range map that is not on the screen because the vertical display, or the DIR TO panel in its place, was drawn
+    /// over it: its figure and its symbol both lie under <see cref="CoveredTop"/>. In the cockpit off Doha, 2026-12-26, QTR829 (its figure at
+    /// 747,1045, 5 o'clock, 10 NM) was not to be seen on ARC; the traffic ahead of the aircraft was.</summary>
+    internal static bool TrafficHidden(IReadOnlyList<DrawnText> drawn, DrawnText figure)
+    {
+        int cover = CoverOf(drawn);
+        if (cover < 0 || Math.Min(figure.Y, A350NdMap.TrafficSymbolY(figure)) < CoveredTop) return false;
+        for (int i = 0; i < cover; i++) if (ReferenceEquals(drawn[i], figure)) return true;
+        return false;
+    }
 
     /// <summary>The vertical display's two scales, read from their labels (live 2026-10-30, 40 NM: "0" to "40" at x 175 to 707; "0" to "15000" at y 971
     /// to 784, the tick about 10 px above its label's y). <see cref="StartX"/> and <see cref="EndX"/> are the first and last range labels'. In PLAN

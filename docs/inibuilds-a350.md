@@ -179,7 +179,8 @@ ND's shapes are recorded away from its texts; the symbol proves nothing there an
 
 The ND's own figures at the top (ground speed, true airspeed, wind, procedure) are drawn at whole pixels; a waypoint's label
 passing there is not, and stays out of them. A target's flight ID is the name exactly over its speed, never the flight plan's
-runway label beside it (`A350NdMap.TrafficIdentOf`).
+runway label beside it (`A350NdMap.TrafficIdentOf`). A target the vertical display covers is drawn all the same, and not visible in
+the cockpit (compared at 21,000 ft, 2026-12-26): it is not read (`A350GroundDisplays.TrafficHidden`).
 
 MSA or MORA reads with its figure (`A350GroundDisplays.ReadNd`): "MORA: 2500 feet, magenta". Above the vertical display's
 range the name stands over its top edge (y 768) with the figure 51 px under it. Low down the scale goes below sea level:
@@ -253,7 +254,7 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   RMP 1, `INI_FO_` for RMP 2, `INI_OVHD_` for RMP 3; 1 is on). It takes a write without power too, so on a dark RMP the key is refused in
   words; closing the window with it on says so once (`A350RmpWindow.SayStbyRadNavStillOn`), as nothing else shows it. A frequency
   being typed is drawn a digit a text, 40 px apart, and reads as one standby; a tune's read-back never takes it for the standby the
-  radio holds (`RmpLine.EntryUnderWay`).
+  radio holds (`RmpLine.EntryUnderWay`). Each key goes once the aircraft has taken the one before ([A350-68]).
 - **SFD** (the ISIS) reads its tapes and baro, its flags, black words each on a filled box, in the box's color ("HDG flag, amber"), and
   its alignment's countdown ("INIT 41 s, red"); the **SND** is not fitted unless the livery fits it (`INI_OPTION_FO_ISIS`
   0; the tablet shows it grayed), and its window, status display and keys say so.

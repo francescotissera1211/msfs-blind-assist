@@ -277,7 +277,7 @@ public class A350GroundDisplaysTests
     [Fact]
     public void The_nds_status_display_says_what_a_target_is_doing()
     {
-        var lines = A350GroundDisplays.ReadNd(NdOf("v2_nd_navaid_min"));
+        var lines = A350GroundDisplays.ReadNd(A350NdPageTests.Uncovered(NdOf("v2_nd_navaid_min")));
         Assert.Contains("Traffic A6-HVS, 1200 feet above, descending, speed 81, white", lines);
         Assert.Contains("Traffic A6-UEW, 2300 feet above, climbing, speed 137, white", lines);
     }

@@ -374,15 +374,16 @@ public static class A350NdMap
 
     /// <summary>The targets whose altitude lies beyond the screen's edge while their flight ID or their speed is still on it: KAC675 and its
     /// 229 at the foot of ARC, "-71" at y 1025.7 (the emergency descent of 2026-12-25). Without the altitude the two read as a name on the map
-    /// and a bare figure.</summary>
-    internal static IEnumerable<(string Line, IReadOnlyList<DrawnText> Texts)> TrafficAtEdge(IReadOnlyList<DrawnText> drawn)
+    /// and a bare figure. The line is null for one the vertical display was drawn over (<see cref="A350GroundDisplays.TrafficHidden"/>), as
+    /// KAC675 was: its texts are then no line at all.</summary>
+    internal static IEnumerable<(string? Line, IReadOnlyList<DrawnText> Texts)> TrafficAtEdge(IReadOnlyList<DrawnText> drawn)
     {
         static bool OnScreen(DrawnText t) => A350DrawLayout.NdScreen.Contains(t.X, t.Y);
         foreach (var figure in drawn.Where(t => TrafficText.IsMatch(t.Text.Trim()) && !OnScreen(t)))
         {
             var ident = TrafficIdentOf(drawn, figure);
             if (ident.FlightId is { } id && ident.Texts.Any(OnScreen))
-                yield return ($"Traffic {id}, its altitude off the screen{(ident.Speed is { } speed ? $", speed {speed}" : "")}{(ident.Wake is { } wake ? $", wake {wake}" : "")}, {figure.ColourName}", ident.Texts);
+                yield return (A350GroundDisplays.TrafficHidden(drawn, figure) ? null : $"Traffic {id}, its altitude off the screen{(ident.Speed is { } speed ? $", speed {speed}" : "")}{(ident.Wake is { } wake ? $", wake {wake}" : "")}, {figure.ColourName}", ident.Texts);
         }
     }
 
@@ -457,6 +458,10 @@ public static class A350NdMap
 
     /// <summary>How far the symbol's middle is from its altitude's text: it is under a "+", over a "-".</summary>
     internal const float TrafficSymbolPixels = 22;
+
+    /// <summary>The height of the symbol of the traffic whose altitude's text is <paramref name="figure"/>.</summary>
+    internal static float TrafficSymbolY(DrawnText figure) =>
+        figure.Y + (figure.Text.Trim()[0] == '+' ? TrafficSymbolPixels : -TrafficSymbolPixels);
 
     /// <summary>A point's place on a range map: its clock position and distance in NM (round on PLAN, from the map's center); "" when the
     /// frame has no scale.</summary>

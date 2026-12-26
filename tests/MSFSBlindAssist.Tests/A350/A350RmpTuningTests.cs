@@ -60,6 +60,53 @@ public class A350RmpTuningTests
             A350Rmp.ComTuningKeys(121_900_000, false, 2));
     }
 
+    // Live 2026-12-26: two keys of one entry fell into one slow frame, and the aircraft took the line's key before the last digit.
+    [Fact]
+    public async Task Each_key_of_a_tune_goes_once_the_aircraft_took_the_one_before()
+    {
+        var def = Definition();
+        int asks = 0;
+        def.RmpKeyTaken = (_, rmp, key) =>
+        {
+            Assert.Equal(A350Rmp.Press(2, key), _sent[^1]);   // the last key sent is the one asked for, and nothing goes before its answer
+            Assert.Equal(2, rmp);
+            return Task.FromResult<bool?>(++asks % 3 == 0);
+        };
+        Assert.True(Type(def, A350RmpTuning.StandbyKey(2, 1), "118.705"));
+        await Settled(() => _speech.All.Count > 0);
+        var keys = A350Rmp.ComTuningKeys(118_705_000, false, 1);
+        Assert.Equal(keys.Select(k => A350Rmp.Press(2, k)), _sent);
+        Assert.Equal(3 * keys.Count, asks);
+    }
+
+    // A key it never takes ends the run: the line's key would load a frequency short of a digit.
+    [Fact]
+    public async Task A_tune_whose_key_is_not_taken_loads_nothing()
+    {
+        var def = Definition();
+        def.RmpKeyTaken = (_, _, key) => Task.FromResult<bool?>(key != "7");
+        Assert.True(Type(def, A350RmpTuning.StandbyKey(2, 1), "118.705"));
+        await Settled(() => _speech.All.Count > 0);
+        Assert.Equal(A350Rmp.Press(2, "7"), _sent[^1]);
+        Assert.Single(_speech.All);
+    }
+
+    // Where the state cannot be read the keys go at the fixed pace, as before, and are not asked for again in that run.
+    [Fact]
+    public async Task Where_a_key_cannot_be_asked_for_a_tune_keeps_its_pace()
+    {
+        var waits = new List<int>();
+        var def = Definition(ms => { waits.Add(ms); return Task.CompletedTask; });
+        int asks = 0;
+        def.RmpKeyTaken = (_, _, _) => { asks++; return Task.FromResult<bool?>(null); };
+        Assert.True(Type(def, A350RmpTuning.StandbyKey(2, 1), "118.705"));
+        await Settled(() => _speech.All.Count > 0);
+        var keys = A350Rmp.ComTuningKeys(118_705_000, false, 1);
+        Assert.Equal(keys.Select(k => A350Rmp.Press(2, k)), _sent);
+        Assert.Equal(1, asks);
+        Assert.Equal(keys.Count, waits.Count(ms => ms == A350Rmp.KeyGapMs));
+    }
+
     [Fact]
     // Final review M6: a swap starts from a fresh entry too, so a half-typed entry left on the RMP is never activated by it.
     public async Task A_swap_presses_the_vhf_page_a_fresh_entry_and_the_lines_activation_key()
@@ -237,7 +284,7 @@ public class A350RmpTuningTests
         await Settled(() => _speech.All.Count > 0);
         Assert.Equal(A350Rmp.ComTuningKeys(121_900_000, false, 1).Select(k => A350Rmp.Press(2, k)), _sent);
         Assert.All(_sent, rpn => Assert.EndsWith("_2_Set)", rpn));
-        Assert.Equal(150, gaps[0]);
+        Assert.Equal(A350Rmp.KeyGapMs, gaps[1]);   // after the wait before the ask: the test's sim cannot be asked
         Assert.Equal(new[] { "VHF 1 standby 121.900" }, _speech.All);   // the read-back, once
     }
 
