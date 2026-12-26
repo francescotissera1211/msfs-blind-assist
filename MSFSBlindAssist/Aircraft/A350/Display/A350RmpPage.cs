@@ -36,7 +36,7 @@ public static class A350RmpPage
         else if (page.Any(c => c.Text is "MENU" or "DATALINK ROUTER" && c.Y < 120)) KeyList(page, lines);
         else RadioPage(page, lines, capture.Shapes ?? Array.Empty<DrawnShape>());
         // What no rule read still reads: a sighted pilot sees it. A page's own headings are said in its lines' words.
-        foreach (var rest in page.Where(c => c.Text is not ("FREQ" or "CRS" or "STBY" or "EQPT STATUS" or "DTLNK COM STATUS") && !c.Text.Contains('!')
+        foreach (var rest in page.Where(c => c.Text is not ("_" or "." or "FREQ" or "CRS" or "STBY" or "EQPT STATUS" or "DTLNK COM STATUS") && !c.Text.Contains('!')
                      && !lines.Any(l => l.Spoken.Contains(c.Text, StringComparison.Ordinal))).OrderBy(c => c.Y).ThenBy(c => c.X))
             lines.Add(new RmpLine(A350DrawLayout.Speak(new[] { rest })));
         lines.AddRange(squawk.Select(c => new RmpLine(A350DrawLayout.Speak(new[] { c }))));
@@ -85,9 +85,8 @@ public static class A350RmpPage
         {
             var active = cells.FirstOrDefault(c => !used.Contains(c) && c.X < LeftColumn && Math.Abs(c.Y - name.Y) <= 12);
             var right = cells.Where(c => !used.Contains(c) && c.X >= RightColumn && Math.Abs(c.Y - name.Y) <= 12).ToList();
-            // Digits typed and not loaded are drawn one by one, 40 px apart ("1", "2", "8", ".", "2", "0", "0", 2026-12-24): one entry.
-            var typed = right.Where(c => c.Text.Length == 1 && (char.IsDigit(c.Text[0]) || c.Text[0] == '.')).OrderBy(c => c.X).ToList();
-            var standby = typed.Count > 0 ? typed[0] with { Text = string.Concat(typed.Select(c => c.Text)) } : right.FirstOrDefault();
+            var typed = right.Where(IsEntryCharacter).ToList();
+            var standby = typed.Count > 0 ? Entered(typed) : right.FirstOrDefault();
             if (active == null && standby == null) continue;
             used.Add(name);
             var parts = new List<string>();
@@ -102,6 +101,19 @@ public static class A350RmpPage
         }
         foreach (var rest in cells.Where(c => !used.Contains(c)).OrderBy(c => c.Y).ThenBy(c => c.X))
             lines.Add(new RmpLine(A350DrawLayout.Speak(new[] { rest }), rest.X >= RightColumn && rest.Y >= 430 ? A350Rmp.LineSelectKey(Row(rest.Y)) : null));
+    }
+
+    /// <summary>A character of an entry typed and not complete or loaded, drawn one by one 40 px apart ("1", "2", "8", ".", "2", "0", "0",
+    /// 2026-12-24; "1", "1", "_", ".", "_", "_", 2026-12-26).</summary>
+    private static bool IsEntryCharacter(DrawnCell c) => c.Text.Length == 1 && (char.IsDigit(c.Text[0]) || c.Text[0] is '.' or '_');
+
+    /// <summary>An entry under way as one text: what is typed of it, the places still empty ("_") and a point with nothing after it left
+    /// out; "blank" before its first digit.</summary>
+    private static DrawnCell Entered(IEnumerable<DrawnCell> characters)
+    {
+        var typed = characters.OrderBy(c => c.X).ToList();
+        string text = string.Concat(typed.Select(c => c.Text)).Replace("_", "", StringComparison.Ordinal).TrimEnd('.');
+        return typed[0] with { Text = text.Length > 0 ? text : "blank" };
     }
 
     /// <summary>The colour of the smallest filled box a text stands in; null with none.</summary>
@@ -122,13 +134,15 @@ public static class A350RmpPage
     /// <summary>The LS and VOR pages: a frequency left under FREQ, a course right under CRS, per receiver.</summary>
     private static void TuningPage(List<DrawnCell> cells, List<RmpLine> lines)
     {
-        var values = cells.Where(c => c.Text is not ("FREQ" or "CRS") && c.Y > 120 && (c.X < LeftColumn || c.X is >= 800 and < 950)).ToList();
+        // The RMP's messages stand under the last row, at y 656 ("VHF1 REVERTED TO PREV ENTRY", read as the LS's frequency, 2026-12-26).
+        var values = cells.Where(c => c.Text is not ("FREQ" or "CRS") && c.Y is > 120 and < 600 && (c.X < LeftColumn || c.X is >= 800 and < 950)).ToList();
         foreach (int row in values.Select(v => Row(v.Y)).Distinct().OrderBy(r => r))
         {
             string name = cells.FirstOrDefault(c => c.X is >= LeftColumn and < RightColumn && c.Text.StartsWith("VOR", StringComparison.Ordinal) && Row(c.Y) == row)?.Text ?? "LS";
-            foreach (var value in values.Where(v => Row(v.Y) == row).OrderBy(v => v.X))
+            foreach (var side in values.Where(v => Row(v.Y) == row).GroupBy(v => v.X < LeftColumn).OrderByDescending(g => g.Key))
             {
-                bool frequency = value.X < LeftColumn;
+                bool frequency = side.Key;
+                var value = side.All(IsEntryCharacter) ? Entered(side) : side.First();
                 string shown = value.Text.Contains('!') ? "not set" : value.Text;
                 lines.Add(new RmpLine($"{name} {(frequency ? "frequency" : "course")}: {shown}, {value.Colour}",
                     frequency ? A350Rmp.ActivationKey(row) : A350Rmp.LineSelectKey(row), Typed: true, IsFrequency: frequency));

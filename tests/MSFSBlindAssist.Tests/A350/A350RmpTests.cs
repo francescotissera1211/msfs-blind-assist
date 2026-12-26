@@ -10,7 +10,6 @@ public class A350RmpTests
     [Theory]
     [InlineData('0', "0")]
     [InlineData('9', "9")]
-    [InlineData('.', "PERIOD")]
     public void A_typed_character_is_a_keypad_key(char c, string key)
     {
         Assert.Equal(key, A350Rmp.KeyFor(c));
@@ -21,6 +20,7 @@ public class A350RmpTests
     {
         Assert.Null(A350Rmp.KeyFor('A'));
         Assert.Null(A350Rmp.KeyFor(' '));
+        Assert.Null(A350Rmp.KeyFor('.'));   // the keypad has one, which the aircraft never takes
     }
 
     [Fact]
