@@ -908,8 +908,8 @@ You do not have to remember the window's keys. After the list, Tab reaches a **S
 
 To tune a VHF radio:
 
-1. Press Ctrl+1, Ctrl+2 or Ctrl+3 to pick the radio line.
-2. Type the frequency. The digits and the point go to the cockpit RMP's keypad as you type; the leading 1 and the point are optional, so 2 1 9 is 121.900 and 8 7 is 118.700. The RMP never shows what you type, so Backspace deletes the last digit and tells you what is left.
+1. Press Ctrl+1, Ctrl+2 or Ctrl+3 to pick the radio line. From a button or the Squawk box these keys also bring you back to the list, where the digits are typed.
+2. Type the frequency. The digits go to the cockpit RMP's keypad as you type; the leading 1 and the point are optional, so 2 1 9 is 121.900 and 8 7 is 118.700. A point you type is only for you: the A350 sets its own and ignores the keypad's. For the same reason an HF frequency below 10 MHz cannot be typed: 8.864 becomes 88.640, as the line read back tells you. The RMP never shows what you type, so Backspace deletes the last digit and tells you what is left.
 3. Press Enter. The frequency becomes that radio's standby, and BA reads the line back (*"standby unchanged"* if the RMP refused it).
 4. Press Alt+1, Alt+2 or Alt+3 to swap that radio's standby in. BA reads it back.
 

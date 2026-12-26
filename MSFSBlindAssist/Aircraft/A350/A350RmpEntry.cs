@@ -53,10 +53,11 @@ public sealed class A350RmpEntry
     }
 
     /// <summary>The keys that type <paramref name="c"/> for <paramref name="line"/>: a new entry selects its line first;
-    /// none when the character has no key.</summary>
+    /// none when the character has no key. A point is kept in the entry as typed and presses nothing (<see cref="A350Rmp.KeyFor"/>).</summary>
     public IReadOnlyList<string> Type(char c, int line)
     {
-        if (A350Rmp.KeyFor(c) is not { } key)
+        string? key = A350Rmp.KeyFor(c);
+        if (key == null && c != '.')
             return Array.Empty<string>();
         var keys = new List<string>();
         if (_typed.Length == 0)
@@ -65,10 +66,13 @@ public sealed class A350RmpEntry
             Line = line;
             LeftOnRmp = false;
         }
-        keys.Add(key);
+        if (key != null) keys.Add(key);
         _typed.Append(c);
         return keys;
     }
+
+    /// <summary>The CLR presses that delete what of this entry stands on the RMP: its digits, not its point.</summary>
+    private IEnumerable<string> Clears => A350Rmp.KeysFor(Typed).Select(_ => "CLR");
 
     /// <summary>The keys that move what is typed to <paramref name="line"/>: deleted on the line it is on, that line
     /// selected (another line's key: it empties that entry), typed again. None with nothing typed or on its own line.</summary>
@@ -76,8 +80,7 @@ public sealed class A350RmpEntry
     {
         if (_typed.Length == 0 || line == Line)
             return Array.Empty<string>();
-        var keys = Enumerable.Repeat("CLR", _typed.Length).Append(A350Rmp.LineSelectKey(line))
-            .Concat(Typed.Select(c => A350Rmp.KeyFor(c)!)).ToList();
+        var keys = Clears.Append(A350Rmp.LineSelectKey(line)).Concat(A350Rmp.KeysFor(Typed)).ToList();
         Line = line;
         return keys;
     }
@@ -96,19 +99,21 @@ public sealed class A350RmpEntry
         return new[] { A350Rmp.LineSelectKey(line) };
     }
 
-    /// <summary>The key that deletes the last character typed (CLR), or null when nothing is typed.</summary>
+    /// <summary>The key that deletes the last character typed (CLR), or null when nothing is typed or it was the point, which stands on no
+    /// RMP.</summary>
     public string? DeleteLast()
     {
         if (_typed.Length == 0)
             return null;
+        bool digit = _typed[^1] != '.';
         _typed.Length--;
-        return "CLR";
+        return digit ? "CLR" : null;
     }
 
     /// <summary>The CLR presses that delete everything typed, or what a broken entry left on the RMP; the entry is then empty.</summary>
     public IReadOnlyList<string> Abandon()
     {
-        var keys = Enumerable.Repeat("CLR", LeftOnRmp ? ClearPresses : _typed.Length).ToArray();
+        var keys = (LeftOnRmp ? Enumerable.Repeat("CLR", ClearPresses) : Clears).ToArray();
         LeftOnRmp = false;
         _typed.Clear();
         return keys;
