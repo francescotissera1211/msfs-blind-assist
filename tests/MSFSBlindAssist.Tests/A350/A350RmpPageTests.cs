@@ -155,6 +155,37 @@ public class A350RmpPageTests
         Assert.Equal("ADK1", Line("v2_rmp1_nav_ls_adk1", "LS frequency: not set, amber").Key);
     }
 
+    // Live 2026-12-26: "VOR1 frequency: 1", "VOR1 frequency: 1" and "VOR1 frequency: _" were three lines, and the RMP's message under the
+    // rows was "LS frequency: VHF1 REVERTED TO PREV ENTRY".
+    [Fact]
+    public void A_half_typed_frequency_is_one_line_and_a_message_is_no_frequency()
+    {
+        Assert.Equal(new[]
+        {
+            "VOR1 frequency: 11, cyan", "VOR1 course: 110, cyan",
+            "VOR2 frequency: 114.40, white", "VOR2 course: not set, amber",
+            "VHF1 REVERTED TO PREV ENTRY, white",
+        }, Said("v2_rmp_vor_two"));
+        Assert.Equal("ADK1", Line("v2_rmp_vor_two", "VOR1 frequency: 11, cyan").Key);
+        Assert.Contains("VOR1 course: 1, cyan", Said("v2_rmp_vor_crs1"));
+        Assert.Equal("HF1: active 6.200, white; standby 56.100, cyan", Said("v2_rmp_hf_three")[0]);
+    }
+
+    // The places of an entry still empty are drawn "_": a VHF line with one digit typed read them as lines of their own.
+    [Fact]
+    public void The_empty_places_of_a_radios_entry_are_not_read()
+    {
+        var hf = A350Fixtures.Capture("v2_rmp_hf_three.json");
+        string[] places = { "5", "_", ".", "_", "_", "_" };
+        int at = 0;
+        var texts = hf.Texts.Select(t => t.X is >= 800 and < 1000 && Math.Abs(t.Y - 164) < 2 ? t with { Text = places[at++] } : t).ToArray();
+        Assert.Equal(places.Length, at);
+        var read = A350RmpPage.Read(hf with { Texts = texts });
+        Assert.Equal("HF1: active 6.200, white; standby 5, cyan", read[0].Spoken);
+        Assert.True(read[0].EntryUnderWay);
+        Assert.DoesNotContain(read, l => l.Spoken.Contains('_') || l.Spoken.StartsWith('.'));
+    }
+
     [Fact]
     public void The_vor_page_names_each_receiver_and_an_unset_course()
     {
@@ -237,9 +268,9 @@ public class A350RmpPageTests
     }
 
     [Theory]
-    [InlineData("109.5", true, new[] { "1", "0", "9", "PERIOD", "5", "0" })]
-    [InlineData("113.90", true, new[] { "1", "1", "3", "PERIOD", "9", "0" })]
-    [InlineData("11390", true, new[] { "1", "1", "3", "PERIOD", "9", "0" })]
+    [InlineData("109.5", true, new[] { "1", "0", "9", "5", "0" })]
+    [InlineData("113.90", true, new[] { "1", "1", "3", "9", "0" })]
+    [InlineData("11390", true, new[] { "1", "1", "3", "9", "0" })]
     [InlineData("70", false, new[] { "0", "7", "0" })]
     [InlineData("270", false, new[] { "2", "7", "0" })]
     [InlineData("360", false, new[] { "3", "6", "0" })]
