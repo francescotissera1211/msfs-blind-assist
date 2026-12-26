@@ -307,4 +307,34 @@ public class A350RmpWindowEntryScopeTests
         rig.Press(Keys.Alt | Keys.D1);
         Assert.Equal(0, told);
     }
+
+    // Alt+1 and Escape, or the Side box moved at once: the window reads nothing back, and tells so.
+    [Theory]
+    [InlineData("read", true)]
+    [InlineData("closed", false)]
+    [InlineData("side", false)]
+    [InlineData("undrawn", false)]
+    public async Task A_swap_tells_whether_its_line_was_read_back(string then, bool said)
+    {
+        using var rig = new Rig(Vhf);
+        var ended = new List<(int, bool)>();
+        rig.Window.VhfReadBack += (line, read) => { lock (ended) ended.Add((line, read)); };
+        rig.Press(Keys.Alt | Keys.D1);
+        if (then == "closed") rig.Window.Dispose();
+        else if (then == "side") rig.Window.SideBox.SelectedIndex = 1;
+        else if (then == "undrawn") rig.Screen = null;
+        await Until(() => { lock (ended) return ended.Count > 0; });
+        Assert.Equal(new[] { (1, said) }, ended);
+    }
+
+    // The definition hears both: what its call-outs leave to the window, and what the window then did not say.
+    [Fact]
+    public void The_definition_listens_to_the_windows_tunes_and_their_read_backs()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MSFSBlindAssist.sln"))) dir = dir.Parent;
+        string text = File.ReadAllText(Path.Combine(dir!.FullName, "MSFSBlindAssist", "Aircraft", "IniBuildsA350Definition.Hotkeys.cs"));
+        Assert.Contains("window.VhfTuned += NoteOwnTune;", text);
+        Assert.Contains("window.VhfReadBack += (line, said) => NoteTuneReadBack(line, said, announcer);", text);
+    }
 }
