@@ -312,6 +312,35 @@ public class A350BaroEntryRunTests
         Assert.Equal(new[] { "Speed 220 knots, preset" }, _speech.All);
     }
 
+    // OTHH 2026-12-26 14:48:15: the altitude knob pushed from V/S +2000 said "Vertical speed 0 feet per minute" and the climb went on;
+    // the figure streams before the dashes.
+    [Fact]
+    public void A_push_out_of_vs_says_no_zero_and_a_level_off_that_stands_is_said()
+    {
+        var vs = Window("V/S window");
+        _cache[Key("INI_FCU_VS_DASHED")] = 0;
+        _cache[Key("INI_TRACK_FPA_STATE")] = 0;
+        _cache[vs.Key] = 2000;
+        _def.ProcessSimVarUpdate(vs.Key, 2000, _speech);   // the baseline
+        BatchAfter(1000);
+        Deliver("INI_VVI_DIAL", 0);
+        BatchAfter(1000);
+        Deliver("INI_FCU_VS_DASHED", 1);
+        BatchAfter(3000);
+        BatchAfter(1000);
+        Assert.Empty(_speech.All);
+
+        Deliver("INI_VVI_DIAL", 2000);
+        Deliver("INI_FCU_VS_DASHED", 0);
+        BatchAfter(1000);
+        Deliver("INI_VVI_DIAL", 0);
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Vertical speed 2000 feet per minute" }, _speech.All);
+        BatchAfter(1000);
+        BatchAfter(1000);
+        Assert.Equal(new[] { "Vertical speed 2000 feet per minute", "Vertical speed 0 feet per minute" }, _speech.All);
+    }
+
     [Fact]
     public async Task An_isis_on_its_own_std_is_left_alone_and_said_last()
     {
