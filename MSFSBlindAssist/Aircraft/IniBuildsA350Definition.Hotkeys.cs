@@ -337,6 +337,11 @@ public partial class IniBuildsA350Definition
 
     private Func<SimConnectManager, int, string, Task<bool?>>? _rmpKeyTaken;
 
+    /// <summary>How often a key's copy is read before its ask counts as unanswered, and the wait between two reads: about a second. The copy
+    /// goes through the calculator bridge, which can lag by many frames, and a new ask has a new number: given up after four reads in a row
+    /// (15 ms), a steady lag left every ask unanswered, and a frequency could not be typed at all (live 2026-12-26).</summary>
+    private const int KeyCopyReads = 25, KeyCopyWaitMs = 40;
+
     /// <summary>Whether the aircraft has taken a key: its L:var, back at 0 once it is, copied with the ask's number before it, so a read that
     /// left before the copy is told from its answer. Null when it cannot be read.</summary>
     private async Task<bool?> KeyTakenAsync(SimConnectManager simConnect, string lvar)
@@ -346,8 +351,9 @@ public partial class IniBuildsA350Definition
         {
             int ask = _keyAsk = _keyAsk % 1000 + 1;
             Send(simConnect, FormattableString.Invariant($"(L:{lvar}, number) 0 != {ask * 10} + (>L:{KccuKeyVar})"));
-            for (int n = 0; n < 4; n++)
+            for (int n = 0; n < KeyCopyReads; n++)
             {
+                if (n > 0) await Delay(KeyCopyWaitMs);
                 if (await ReadFresh(simConnect, KccuKeyVar, 1000) is not { } read) return null;
                 int answer = (int)Math.Round(read);
                 if (answer / 10 == ask) return answer % 10 == 0;

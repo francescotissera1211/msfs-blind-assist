@@ -22,7 +22,8 @@ internal static class A350DisplayLight
     /// <summary>The keys' own panel, after the power keys' one.</summary>
     public const string Panel = "Display Brightness";
 
-    /// <summary>How long a press holds the key: one step (live at 100 and 150 ms; 250 ms moved two or three).</summary>
+    /// <summary>How long a press holds the key: one step, now and then two (live: 18 of 20 presses of 100 or 150 ms moved one; 250 ms moved
+    /// two or three). Never shorter: a key let go between two of the aircraft's frames may do nothing.</summary>
     public const int KeyMs = 100;
 
     /// <summary>A display unit: its keys' name in the cockpit, its variables' name, and what the Display Power panel calls it.</summary>

@@ -18,9 +18,10 @@ public sealed record SdField(string Label, float X, float Y, string? Unit = null
 /// the unit the page draws itself: LBS or KG, LBS/H or KG/H, LBS/MIN or KG/MIN). Caption is a text drawn there as a name, not a value
 /// (a door's number in its symbol): drawn alone, it reads nothing. IsName: the text drawn there is an item's number whose colour is its
 /// state (a pack's, an engine's "1"), read as the item's name with that colour ("Pack 1, amber"), but only when the text drawn is
-/// Expect, the number the name stands for: anything else there (an amber "XX") reads as a value with its label and colour.</summary>
+/// Expect, the number the name stands for: anything else there (an amber "XX") reads as a value with its label and colour. Each: its
+/// texts are items of their own, said "A and B" (ENG's two igniters).</summary>
 public sealed record SdValue(string Label, float X, float Y, string? Unit = null, float Width = 0, string? Caption = null,
-    bool IsName = false, float Reach = 10, string? Expect = null);
+    bool IsName = false, float Reach = 10, string? Expect = null, bool Each = false);
 
 /// <summary>A label or unit a system page draws that names one of its values: folded into that value's line, never read alone. Its text
 /// as <see cref="A350SdText.Clean"/> reads it ("RAIN RPLNT"), and where it is drawn.</summary>
@@ -565,6 +566,8 @@ public static class A350SdPage
                 items.Add((row, ordered[0].X, A350DrawLayout.Speak(new[] { ordered[0] with { Text = v.Label } })));
                 continue;
             }
+            if (v.Each && ordered.All(c => c.Colour == ordered[0].Colour))
+                ordered = new List<DrawnCell> { ordered[0] with { Text = string.Join(" and ", ordered.Select(c => c.Text)) } };
             var unit = units.GetValueOrDefault(v) ?? UnitOf(v);
             items.Add((row, ordered[0].X, v.Label + ": " + SpeakWithUnit(AsOneRange(ordered), string.IsNullOrEmpty(unit) ? null : unit)));
         }
@@ -647,7 +650,7 @@ public static class A350SdPage
     {
         // ENG: labels and units in the middle column, engine 1's values left of them, engine 2's right. During a start (plan v2-05 Task 6,
         // v2_sd_eng_start_t00 to _t70) the ignition letter under IGN (engine 2's "A" at 609, 808 at t50; engine 1's "B" at 203, 808 in
-        // v2_sd_eng_start1_t15 and _t35: measured in Task 7, not 420 px left of engine 2's as Task 6 assumed) and the start valves'
+        // v2_sd_eng_start1_t15 and _t35: each engine's A stands 14 px left of its B, both drawn in a relight in the air) and the start valves'
         // pressures under that (196 and 616, 911, PSI drawn once between them). IGN is folded only while a letter stands under it; drawn
         // alone (t00, t15, t35, t70) it reads as drawn (fix round 1).
         [1] = Table(
@@ -656,10 +659,10 @@ public static class A350SdPage
                 Eng("fuel flow", 333, "{flow}"), Eng("N2", 395, "%"), Eng("N3", 430, "%"), Eng("oil quantity", 521, "QT"),
                 Eng("oil temperature", 557, "°C"), Eng("oil pressure", 627, "PSI"),
                 Eng("vibration N1", 696, null), Eng("vibration N2", 730, null), Eng("vibration N3", 765, null),
-                Eng("igniter", 808, null), Eng("start air pressure", 911, "PSI"),
+                Eng("igniter", 808, null).Select(v => v with { Each = true }).ToArray(), Eng("start air pressure", 911, "PSI"),
             }.SelectMany(e => e).ToArray(),
             Labels(("FF", 391, 333), ("N2", 371, 395), ("N3", 371, 430), ("OIL", 386, 490), ("VIB", 383, 675), ("N1", 391, 696),
-                ("N2", 391, 730), ("N3", 391, 765)).Append(new SdLabel("IGN", 384, 806) { OnlyWith = new[] { (203f, 808f), (609f, 808f) } })
+                ("N2", 391, 730), ("N3", 391, 765)).Append(new SdLabel("IGN", 384, 806) { OnlyWith = new[] { (189f, 808f), (203f, 808f), (609f, 808f), (623f, 808f) } })
                 .ToArray()),
         // HYD: the system's name (GREEN, YELLOW, amber at low pressure) is read as drawn, as 1.2.8 read it; each engine's number is
         // drawn coloured as the engine. In each engine pump's ring (plan v2-05 Task 7, v2_sd_hyd_apu): its LO, said by the pump's symbol
