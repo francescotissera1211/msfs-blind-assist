@@ -259,6 +259,13 @@ public class SayIntentionsDestinationCandidatesTests
     [InlineData("Runway 34L taxi via W1, J, L.")]
     [InlineData("Emirates 844 Super, runway 34L, taxi via W1, J, L, hold short of runway 34R.")]
     [InlineData("Runway three four left, taxi via W1, J, L.")]
+    [InlineData("Taxi via W1, J, L to holding point runway 34L.")]
+    [InlineData("Taxi via W1, J, L, holding point runway 34L.")]
+    [InlineData("Taxi via W1, J, L to runway 34L.")]
+    [InlineData("Taxi holding point runway 34L via W1, J, L.")]
+    [InlineData("Runway 34L at L2, taxi via W1, J, L.")]
+    [InlineData("Runway 34L. Taxi via W1, J, L.")]
+    [InlineData("Taxi to holding point Lima 2 for departure runway 34L via W1, J, L.")]
     public void A_departure_clearance_wins_over_the_last_landings_gate(string clearance)
     {
         var (candidates, arrivalGate) = MainForm.BuildSayIntentionsDestinationCandidates(
@@ -289,6 +296,12 @@ public class SayIntentionsDestinationCandidatesTests
     [InlineData("When clear of runway 34L taxi via W1, J, L.", "34L")]
     [InlineData("Vacate runway 34L, taxi via W1, J, L.", "34L")]
     [InlineData("Exit the runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Cross runway 34R and runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Hold short of runway 34R and runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Backtrack runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Landing runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Taxi to holding point K vacating runway 34L.", "34L")]
+    [InlineData("Taxi via W1, J. Aircraft ahead goes to runway 34L.", "34L")]
     [InlineData("", "34L")]
     public void The_assigned_gate_stays_the_destination_without_both_signs(string clearance, string? routeEnd)
     {
@@ -297,6 +310,16 @@ public class SayIntentionsDestinationCandidatesTests
 
         Assert.All(candidates, c => Assert.False(c.IsRunway));
         Assert.Equal("Gate B9", arrivalGate);
+    }
+
+    // The patterns overlap on spaces; a long run of them must not hang the import.
+    [Fact]
+    public void A_clearance_full_of_spaces_is_read_at_once()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        MSFSBlindAssist.Services.SayIntentions.SayIntentionsClearanceParser.ParseTaxiToRunway(
+            "Taxi to runway" + new string(' ', 2000) + "via A");
+        Assert.True(clock.ElapsedMilliseconds < 1000, $"{clock.ElapsedMilliseconds} ms");
     }
 
     [Fact]

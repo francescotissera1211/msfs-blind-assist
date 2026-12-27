@@ -1909,8 +1909,8 @@ airport and so seats.
 
 `BuildSayIntentionsDestinationCandidates` now offers that runway, and nothing else, when
 two signs agree: the controller SENDS the aircraft to it ("taxi to runway X", "taxi to
-holding point runway X", "taxi to holding point L, runway X", or the usual wording in the
-United States, "runway X, taxi via": `SayIntentionsClearanceParser.ParseTaxiToRunway`;
+holding point L, runway X", either of them after the taxiways as well, or the usual wording in
+the United States, "runway X, taxi via": `SayIntentionsClearanceParser.ParseTaxiToRunway`;
 never "taxi to hold short of runway X", nor a runway it is told to cross or leave) and names no
 gate, and `taxi_route` ends at the same runway. Neither sign is enough alone. A landing
 runway named in passing ("runway 24R, exit right at C4, taxi to the gate via …") is not
@@ -1922,6 +1922,9 @@ failures above. It also wins where `taxi_route` names a taxiway after the depart
 old gate is then named in the route's announcement, and the pilot picks the runway in the
 window. Not measured: a clearance after landing whose limit is a runway on the way ("taxi to
 holding point runway X"); its `taxi_route` should go on to the gate, and then the gate wins.
+Nor a landing back at the same airport within 30 minutes, before Ground has spoken: the
+departure clearance can still be the newest one, but at LEIB `taxi_route` was replaced at
+touchdown, and then it no longer ends at that runway.
 
 A gate candidate is resolved in **three steps** — its name, then this scenery's own other
 names for it, then the coordinate SayIntentions published beside the name. Each is weaker
