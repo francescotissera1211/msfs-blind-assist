@@ -632,6 +632,14 @@ without SRS or CLB; a script that flies by hand does nothing else in its loop; t
 a SimConnect placement drops the autopilots and, in the air, leaves the take-off trim against a much higher speed. After a
 flight that ends like the lost take-offs, load the flight again before measuring anything.
 
+**Later autolands in one session swerved** (eight autolands, 2026-12-26 and 27, OMDB and OTHH): the first one after each of
+four loads kept to the centerline, all four later ones left it at touchdown, by 44 m to 430 m. Two of those four have another
+possible cause (one engine out with the other in full reverse; the ash cloud situation flown before), two have none. Recorded
+frame by frame on the last one (wind calm, LAND3 DUAL, 2 m off the centerline, 1 degree of crab): rudder 0.02 until 0.1 s
+after touchdown, 0.93 at 1.3 s, with ROLL OUT on the FMA. No axis event came from any program (a control test showed the
+recorder catches them). That a state kept from the first landing causes it is a guess from the pattern, not proven. A test
+that needs an autoland starts with a fresh load.
+
 ## Not yet proven on 2.0.0
 
 Read or pressed by code that runs on 2.0.0, but not yet seen in the state that proves it:
