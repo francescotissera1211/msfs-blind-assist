@@ -1,5 +1,5 @@
 // Characterization tests for where TaxiRouter leaves the LAST cleared taxiway for a stand
-// (LeaveBeforeTheParallelLane, [RTE-43]).
+// (LeaveBeforeTheParallelLane, [RTE-48]).
 //
 // Regression pinned: OEJN (Jeddah), flown 2026-12-24, clearance "... K5, KA" to stand B13. The online names call both
 // apron lanes KA, so the KA node nearest the stand is on the inner lane. The route passed B13's own lead-in, turned onto

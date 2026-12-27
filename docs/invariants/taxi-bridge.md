@@ -23,7 +23,7 @@ Changed after review (2026-11-27): the shared-loop test, the leg's beginning rea
 
 VirtualPilot (`taxi wrongturn turnpicks departures`, the same airports and navdata, a frozen main with the same harness against this change): of 6,889 routes 325 changed at 65 airports, 259 shorter and 66 longer; 208 findings went and 30 came, each on a route that changed, none a stop on runway pavement, an unheld runway entry or a flight that no longer arrives; 250 Turn picks refused before as "does not lead to", whose way on went out and back ([TURN-4]), are now honoured or refused for another reason ([virtual-pilot.md](../virtual-pilot.md), twelfth round). → [taxi-guidance.md](../taxi-guidance.md)
 
-## RTE-43
+## RTE-48
 
 One name can cover two parallel lanes of an apron: the online names call both lanes south of OEJN's B stands KA. The last cleared taxiway's leg ends on the node of that name nearest the stand (`FindNearestNodeOnTaxiwayToTarget`), which was on the inner lane, so the leg to stand B13 passed B13's own lead-in, crossed to the inner lane over B12L (21 m) and came back: 230 m, with turns of 80 and 90 degrees 55 m apart that an A350 cannot make (flown 2026-12-24, clearance "C, R, H, HC, K5, KA"), for 106 m straight in.
 
