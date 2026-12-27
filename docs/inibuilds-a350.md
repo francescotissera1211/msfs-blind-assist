@@ -633,7 +633,7 @@ four loads kept to the centerline, all four later ones left it at touchdown, by 
 possible cause (one engine out with the other in full reverse; the ash cloud situation flown before), two have none. Recorded
 frame by frame on the last one (wind calm, LAND3 DUAL, 2 m off the centerline, 1 degree of crab): rudder 0.02 until 0.1 s
 after touchdown, 0.93 at 1.3 s, with ROLL OUT on the FMA. No axis event came from any program (a control test showed the
-recorder catches them). That a state kept from the first landing causes it is a guess from the pattern, not proven. A test
+recorder catches them; a program writing a variable instead of sending an event would not show). That a state kept from the first landing causes it is a guess from the pattern, not proven. A test
 that needs an autoland starts with a fresh load.
 
 ## Not yet proven on 2.0.0
