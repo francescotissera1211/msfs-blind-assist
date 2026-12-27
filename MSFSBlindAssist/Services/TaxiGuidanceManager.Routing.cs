@@ -1442,6 +1442,7 @@ public partial class TaxiGuidanceManager
             _lastSpeedWarningTime = DateTime.MinValue;
             _lastIncursionWarningTime = DateTime.MinValue;
             _offRouteSince = DateTime.MinValue;
+            _turnTowardRoute.Reset();
             _hasJoinedRoute = false;
             _minPerpWhileUnjoinedM = double.MaxValue;
             _lastSegmentAdvanceTime = DateTime.MinValue;

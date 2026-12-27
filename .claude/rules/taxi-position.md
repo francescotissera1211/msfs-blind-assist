@@ -8,6 +8,7 @@ paths:
   - "MSFSBlindAssist/Navigation/Route*.cs"
   - "MSFSBlindAssist/Navigation/TaxiLeadIn.cs"
   - "MSFSBlindAssist/Navigation/TaxiwayChangeGate.cs"
+  - "MSFSBlindAssist/Navigation/TurnTowardRoute.cs"
   - "MSFSBlindAssist/Services/StartWarningChatterGate.cs"
   - "MSFSBlindAssist/Navigation/LoadRefusalRollback.cs"
   - "MSFSBlindAssist/Navigation/ReachabilityRefusalGate.cs"
@@ -27,6 +28,7 @@ paths:
   - "tests/MSFSBlindAssist.Tests/**/*ReachabilityRefusalGate*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*StartWarningChatterGate*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*TaxiwayChangeGate*.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*TurnTowardRoute*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*TaxiLeadIn*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*TaxiwayEntryNode*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*OrphanParkingIsland*.cs"
@@ -43,3 +45,4 @@ Loaded when Claude reads matching code. Background: docs/taxi-guidance.md. Full 
 - [RTE-12] `TaxiGraph.DescribeLocation` runs on pool threads: pool-reachable queries take `_structureLock` inside TaxiGraph, its lazy index is read only under it, no post-Build mutation skips it; never widen the runway-start reach without the owner, nor drop the stand's near-runway gate (pavement, runway start, `IsNavdataHoldShort`) (more: see full). Full: docs/invariants/taxi-position.md#rte-12
 - [RTE-27] The start grace window (`START_WARNING_CHATTER_GRACE_SEC`, 12.5 s) follows either start warning: turn, destination-ahead and curve callouts wait it out when safe (`StartWarningChatterGate`), the taxiway-change callout defers (`TaxiwayChangeGate`); never make any of them skip, never gate hold-short or runway-crossing callouts on it. Full: docs/invariants/taxi-position.md#rte-27
 - [RTE-41] The hold-short countdown, the turn notices and "Slow for turn" measure ALONG THE ROUTE to the next stop or junction (`RouteAhead`), never to the current segment's end alone, latched per stop or junction, never cleared on a segment advance; the incursion guard silently latches a later-segment next stop within 600 ft, never skips it. Full: docs/invariants/taxi-position.md#rte-41
+- [RTE-50] While the aircraft is turning the way the tone points (`TurnTowardRoute.IsUnderWay`) it is not off route, wherever the turning circle takes it, for one turn of at most 270°; never judge a turn by position alone, and never exempt a turn away from the tone. Full: docs/invariants/taxi-position.md#rte-50
