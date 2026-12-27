@@ -2655,6 +2655,18 @@ public partial class TaxiGraph
     }
 
     /// <summary>
+    /// Whether the aircraft is at this stand: within 15 m of its point either way (an aircraft type's own stop can lie short of it), or
+    /// parked past it as <see cref="StandParkedOn"/> says. Further back on the lead-in it still has to roll.
+    /// </summary>
+    public bool IsAtStand(int nodeId, double lat, double lon, double headingDeg)
+    {
+        const double AT_STAND_M = 15.0;
+        return Nodes.TryGetValue(nodeId, out var stand) && stand.Type == TaxiNodeType.Parking
+            && (FastDistanceMeters(lat, lon, stand.Latitude, stand.Longitude) <= AT_STAND_M
+                || StandParkedOn(lat, lon, headingDeg, requiredComponentId: null, excludeBridgeOnlyStandStubs: false)?.NodeId == nodeId);
+    }
+
+    /// <summary>
     /// Describes what the aircraft is currently on: "Gate A25", "Runway 22L",
     /// "Taxiway Bravo", or "" if nothing plausible is nearby.
     ///

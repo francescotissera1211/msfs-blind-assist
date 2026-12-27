@@ -881,7 +881,7 @@ public partial class TaxiGuidanceManager
                     if (reachability == ReachabilityClass.DestinationNotConnected)
                         return RouteReachabilityMessages.DestinationNotConnected(destinationName);
                 }
-                return Fail(startNode.NodeId == destinationNodeId && startNode.Type == TaxiNodeType.Parking
+                return Fail(_graph.IsAtStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading)
                     ? $"You are already at {RouteReachabilityMessages.SpokenDestinationName(destinationName)}."
                     : "Could not calculate a route to the destination.");
             }

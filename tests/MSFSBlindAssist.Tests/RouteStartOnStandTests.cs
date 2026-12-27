@@ -135,6 +135,23 @@ public class RouteStartOnStandTests
         Assert.Equal(joins, !TaxiGuidanceManager.IsStillToBePushedBack(leadIn, index, heading));
     }
 
+    /// <summary>"You are already at C 8." is for an aircraft at the stand. Short of it on the lead-in, the stand is the node ahead, so
+    /// the route's start is the destination there too, and none can be built; but the aircraft still has to roll.</summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(25, true)]      // past the point, as far as it still counts as parked there
+    [InlineData(-14, true)]     // a stop short of the point
+    [InlineData(-20, false)]
+    [InlineData(-40, false)]
+    public void Only_at_the_stand_is_the_aircraft_already_there(double furtherIn, bool there)
+    {
+        double a = NoseIn * Math.PI / 180, lat = (4 + furtherIn * Math.Cos(a)) * M, lon = furtherIn * Math.Sin(a) * M;
+        var c8 = Graph.FindNearestNode(4 * M, 0)!;
+        Assert.Equal(there, Graph.IsAtStand(c8.NodeId, lat, lon, NoseIn));
+        Assert.False(Graph.IsAtStand(Graph.FindNearestNode(-63 * M, 27 * M)!.NodeId, lat, lon, NoseIn));   // C6, next door
+        Assert.False(Graph.IsAtStand(Graph.FindNearestNode(-12 * M, -40 * M)!.NodeId, -12 * M, -40 * M, NoseIn));   // no stand at all
+    }
+
     /// <summary>Everything the guidance manager does with it, from the source text ([VP-1]: the manager has no harness).</summary>
     [Fact]
     public void The_guidance_manager_uses_both()
@@ -146,7 +163,7 @@ public class RouteStartOnStandTests
         string routing = File.ReadAllText(System.IO.Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.Routing.cs"));
         foreach (string call in routing.Split("FindNearestNodeInDirection(").Skip(1))
             Assert.Contains("excludeBridgeOnlyStandStubs: true", call[..Math.Min(300, call.IndexOf(';'))]);
-        Assert.Contains("startNode.NodeId == destinationNodeId", routing);
+        Assert.Contains("_graph.IsAtStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading)", routing);
     }
 
     private static string RepoRoot()
