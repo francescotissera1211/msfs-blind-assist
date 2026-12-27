@@ -63,6 +63,11 @@ internal static class GsxStatusNarration
     private static readonly Regex BusLine =
         new(@"^\s*bus\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    // The meter of a jetway, ground power or stairs connection: "0:48:01 paused $180". GsxBillingTimerAnnouncer owns it: both were
+    // read within a millisecond as pushback began (OTHH, 2026-12-26).
+    private static readonly Regex MeterLine =
+        new(@"^\s*\d+:\d\d:\d\d\s+(?:running|paused)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     // A comma NOT sitting inside a number: "fuel 4,801 lb" is ONE clause, and splitting it
     // would leave "801 lb" to re-announce on every tick. The negative lookahead is what keeps
     // a thousands separator joined, since GSX writes those with no following space.
@@ -100,7 +105,7 @@ internal static class GsxStatusNarration
             {
                 string clause = raw.Trim();
                 if (clause.Length == 0) continue;
-                if (QuantityLine.IsMatch(clause) || BusLine.IsMatch(clause)) continue;
+                if (QuantityLine.IsMatch(clause) || BusLine.IsMatch(clause) || MeterLine.IsMatch(clause)) continue;
                 lines.Add(Spelled(clause));
             }
         }

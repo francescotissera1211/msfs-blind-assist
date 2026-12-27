@@ -104,19 +104,33 @@ public class GsxServiceAnnouncerTests
     private static GsxServiceState Jetway(string state, string statusText) =>
         Row("OperateJetways", "Jetway", state, $"OperateJetways service has been {state}", statusText);
 
-    // GSX leaves the ended connection's line on the jetway row; only the row's state moved, seven minutes later.
+    // A line stays on the row as the service's state moves, minutes later.
     [Fact]
     public void A_line_still_standing_as_the_service_changes_state_is_not_read_again()
     {
         var a = new GsxServiceAnnouncer();
         a.Update(new[] { Jetway("completed", "all 2 docked, 0:43:57 running $173") });
-        Assert.Empty(a.Update(new[] { Jetway("completed", "0:43:58 running $173") }));
 
+        Assert.Equal(new[] { "Jetway 1 docked, 1 undocked." },
+            a.Update(new[] { Jetway("completed", "1 docked, 1 undocked, 0:43:58 running $173") }));
         Assert.Equal(new[] { "Jetway service has been bypassed." },
-            a.Update(new[] { Jetway("bypassed", "0:43:58 running $173") }));
-        Assert.Equal(new[] { "Jetway 0:43:58 paused $173." },
-            a.Update(new[] { Jetway("bypassed", "0:43:58 paused $173") }));
-        Assert.Empty(a.Update(new[] { Jetway("available", "0:43:58 paused $173") }));
+            a.Update(new[] { Jetway("bypassed", "1 docked, 1 undocked, 0:43:58 running $173") }));
+        Assert.Empty(a.Update(new[] { Jetway("available", "1 docked, 1 undocked, 0:43:58 paused $173") }));
+    }
+
+    // OTHH, 2026-12-26: "Jetway 0:48:01 paused $180." and "Jetway operations timer stopped, 48 minutes, amount 180.03." within a
+    // millisecond. The second is GsxBillingTimerAnnouncer's, which owns the meter.
+    [Fact]
+    public void The_meter_of_a_connection_is_left_to_the_billing_timer()
+    {
+        var a = new GsxServiceAnnouncer();
+        a.Update(new[] { Jetway("available", "") });
+
+        Assert.Equal(new[] { "Jetway complete.", "Jetway all 2 docked." },
+            a.Update(new[] { Jetway("completed", "all 2 docked, 0:00:00 running $0") }));
+        Assert.Equal(new[] { "Jetway service has been bypassed." },
+            a.Update(new[] { Jetway("bypassed", "0:48:01 running $180") }));
+        Assert.Empty(a.Update(new[] { Jetway("bypassed", "0:48:01 paused $180") }));
     }
 
     [Fact]

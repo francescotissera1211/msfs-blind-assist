@@ -43,6 +43,16 @@ public class GsxStatusNarrationTests
     public void An_object_name_run_together_reads_as_words(string gsx, string spoken) =>
         Assert.Equal(new[] { spoken }, GsxStatusNarration.VehicleLines(gsx));
 
+    // The meter's figures are GsxBillingTimerAnnouncer's. Every wording is one GSX sent (gsx.log, gsx-services.json).
+    [Theory]
+    [InlineData("docked\n0:10:06 running $117", "docked")]
+    [InlineData("all 2 docked, 0:00:00 running $0", "all 2 docked")]
+    [InlineData("1 docked, 1 undocked, 0:00:00 running $0", "1 docked|1 undocked")]
+    [InlineData("1:07:59 paused $213", null)]
+    [InlineData("defuel 124/10969 kg, aircraft 17769 kg", "defuel 124/10969 kg|aircraft 17769 kg")]
+    public void A_connections_meter_is_no_narration(string gsx, string? spoken) =>
+        Assert.Equal(spoken?.Split('|') ?? Array.Empty<string>(), GsxStatusNarration.VehicleLines(gsx));
+
     [Fact]
     public void Every_vehicle_line_of_the_live_capture_is_narration()
     {
