@@ -276,13 +276,14 @@ public static class A350GroundDisplays
             var receiver = top.FirstOrDefault(c => c.Colour == "white" && c.Text.Any(char.IsLetter));
             if (receiver != null) said.Add(receiver.Text);
             var frequency = top.Where(c => c != receiver).ToList();
-            if (frequency.Count > 0) said.Add(string.Concat(frequency.Select(c => c.Text)));
+            if (frequency.Count > 0) said.Add(A350PfdDeviation.BlockText(receiver?.Text ?? "", string.Concat(frequency.Select(c => c.Text))));
             if (course.Count > 0) said.Add($"course {string.Concat(course.Select(c => c.Text))}");
             said.AddRange(ident.Select(c => c.Text));
             o.Add($"Receiver: {string.Join(", ", said)}, {value.Concat(course).Concat(ident).FirstOrDefault()?.Colour ?? courseName.Colour}");
             // The bar belongs to the course pointer, which stands only with a course ("---" draws none).
             if (receiver != null && course.Any(c => c.Text.Any(char.IsDigit)) && beams?.BarLine(receiver.Text) is { } bar) o.Add(bar);
-            if (receiver != null && A350PfdDeviation.IsLsReceiver(receiver.Text) && A350PfdDeviation.NdGlideslope(capture) is { } glideslope) o.Add(glideslope);
+            if (receiver != null && (A350PfdDeviation.IsLsReceiver(receiver.Text) || A350PfdDeviation.IsFls(receiver.Text))
+                && A350PfdDeviation.NdGlideslope(capture) is { } glideslope) o.Add(glideslope);
         }
         // The TO waypoint block, top right (1.2.8's climb: the name "BI614" white at 654,36, the track to it "296" green at 759,36, the
         // distance a line under, "6." and a smaller "2" green then "NM" cyan at 732 to 751,69, the ETA "07:20" green at 780,100). One line,
@@ -1033,7 +1034,7 @@ public static class A350GroundDisplays
                      && (Math.Abs(c.Y - HudLinearDeviationTop) <= 3 || Math.Abs(c.Y - HudLinearDeviationBottom) <= 3)).Take(1).ToList())
         {
             used.Add(c);
-            o.Add($"Linear deviation: {c.Text}, {(Math.Abs(c.Y - HudLinearDeviationTop) <= 3 ? "below" : "above")} the profile, {c.Colour}");
+            o.Add(A350PfdSymbols.DeviationFigure(c.Text, Math.Abs(c.Y - HudLinearDeviationTop) <= 3 ? "below" : "above"));
         }
         if (A350HudSymbols.LinearDeviation(capture, HudTapePxPerFoot) is { } deviation) o.Add(deviation);
         // The guidance cue, a ring 7 px under the flight path vector's box centre while the aircraft follows it.
@@ -1106,7 +1107,7 @@ public static class A350GroundDisplays
         if (ls.Count > 0)
         {
             used.UnionWith(ls);
-            var words = ls.Select(c => c.Text).Where((t, i) => i == 0 || t != ls[i - 1].Text).ToList();
+            var words = ls.Select(c => c.Text).Where((t, i) => i == 0 || t != ls[i - 1].Text).Select(t => A350PfdDeviation.BlockText(ls[0].Text, t)).ToList();
             o.Add($"LS: {string.Join(", ", words)}, {ls[0].Colour}");
         }
         // On the ground the runway or taxiway the aircraft is on, as in the ND's box (800,1205: "16R-34L", then "L7", OTHH, 2026-12-25).

@@ -277,7 +277,10 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   the speed tape's marks, limits and trend, each with an offset measured against the PFD of the same seconds (within a knot over about a
   hundred pairs, 2026-12-24 to 27), the energy chevrons (level 5 px under the vector's middle; above it in every acceleration of
   0.5 kt a second or more, below it in every such deceleration, 616 draws), the speed error bar (5.4 px a knot, 19 at most), the slip index
-  and the ILS's scales (54 px a dot). The chevrons' dashed forms in the picture were never drawn. The linear deviation's whole dot stands
+  and the ILS's scales (54 px a dot). A satellite approach (FLS) puts double diamonds on the same scales, other pieces of the picture; the
+  PFD and the ND on ROSE LS draw them too (`A350PfdDeviation`; RNAV 34R at OTHH, 2026-12-27). The glideslope's figures differ a little
+  between the two, 1.1 dots on the HUD beside 1.3 on the PFD, which draws its scale closer together toward the ends: each is read as it
+  is drawn. On the ND the localizer's bar has no line with an FLS: no radio receives it, and the bar is taken from the radio. The chevrons' dashed forms in the picture were never drawn. The linear deviation's whole dot stands
   at the profile's altitude on the altitude tape, as on the PFD, where it had no line either.
 
 ### E/WD, SD and the ECAM control panel
@@ -463,8 +466,8 @@ controls and 449 lamps; against 1.2.8, 53 controls added, 13 removed, 42 changed
 **Measured live.** The lamp sweep: 299 offered lights, every one matching its rule; the battery fault light flashes about 8
 s at switch-on; the fire test latches. The panel sweep: 95 panels, 323 set and slider rows and 243 presses, 14 rows not
 answering, each for the aircraft's reason (the HUD not fitted, the brake fans set by the livery, gear Up on the ground, the
-ELT guard, the gear bay doors' question, the runway condition knob, which needs the display service); 18 typed rows were not
-driven by the sweep.
+ELT guard, the gear bay doors' question, the runway condition knob, which needs the display service); the 18 typed rows were not
+driven by the sweep, but typed one by one on 2026-12-27, each taken by the aircraft.
 
 **The layout since 2026-12-21** (after that sweep; not swept again): 73 panels in six sections. A section's panels stand in
 the order the First Officer's flows touch them, one app panel per cockpit panel, both pilots' rows on it under their full
@@ -661,7 +664,8 @@ flight that ends like the lost take-offs, load the flight again before measuring
 
 Read or pressed by code that runs on 2.0.0, but not yet seen in the state that proves it:
 
-- **PFD**: the Mach target's line in Mach mode (F5); the tests still skipped name the recording each needs.
+- **PFD**: a managed Mach target off the speed tape (a selected one is recorded: "Selected speed: Mach 0.62, cyan"); the tests still
+  skipped name the recording each needs.
 - **FCU**: a push or pull of the speed or heading says no preset (F6, `A350FcuCallouts.PresetSettleMs`).
 - **E/WD and SD**: WHEEL's XX by the gear doors (its gear system failed, `A350SdPage.GearDoors`), known from the page's code alone.
 - **ND**: the localizer's bar beyond 90 degrees; the level-off in a descent and the intercept point; a pointer where the ND shows true north (its words always count from magnetic north); an ADF
@@ -704,4 +708,3 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
 - **The refuel panel**: no panel or reader built.
 - **The printer**: its status lights not checked against a 2.0.0 print (its titles are: `A350PrintoutTests`).
 - **Pauses**: the autopilot-disconnect protection's pause.
-- **Panels**: the 18 typed rows the sweep did not drive.

@@ -486,7 +486,9 @@ public static class A350Pfd
         var lsType = cells.Where(c => !used.Contains(c) && c.Colour == "magenta" && Math.Abs(c.X - LsTypeX) <= 10
             && Math.Abs(c.Y - LsTypeY) <= 10 && c.Text.Trim() is { Length: > 1 } t && t.All(char.IsLetter)).Take(1).ToList();
         used.UnionWith(lsType);
-        var lsBlock = cells.Where(c => c.X < 140 && c.Y is >= 670 and < 760 && (c.Colour == "magenta" || c.Text.Trim() == "nm"))
+        // Its units are texts of their own over the figures: "nm", and "d", the degree sign of an FLS's slope.
+        static bool IsUnit(DrawnCell c) => c.Text.Trim() is "nm" or "d";
+        var lsBlock = cells.Where(c => c.X < 140 && c.Y is >= 670 and < 760 && (c.Colour == "magenta" || IsUnit(c)))
             .OrderBy(c => c.Y).ThenBy(c => c.X).ToList();   // the heading scale's labels share the band, white
         if (lsBlock.Any(c => c.Colour == "magenta") || lsType.Count > 0)
         {
@@ -494,12 +496,13 @@ public static class A350Pfd
             // still the ident. A text on none of them is no part of the block and reads as drawn.
             static bool OnLine(DrawnCell c) => new[] { LsIdentY, LsFrequencyY, LsDmeY }.Any(y => Math.Abs(c.Y - y) <= 8);
             used.UnionWith(lsBlock.Where(OnLine));
-            string Row(float y) => string.Concat(lsBlock.Where(c => c.Text.Trim() != "nm" && Math.Abs(c.Y - y) <= 8)
+            string Row(float y) => string.Concat(lsBlock.Where(c => !IsUnit(c) && Math.Abs(c.Y - y) <= 8)
                 .OrderBy(c => c.X).Select(c => c.Text.Trim()));
+            string type = lsType.Select(c => c.Text.Trim()).FirstOrDefault() ?? "";
             // With no ident known the ident's row holds the frequency too (110.10 twice at 13 NM, live 2026-10-30, when MSFSBA did not
             // answer the display's NAV IDENT:3): one is enough.
-            string head = string.Join(" ", new[] { Row(LsIdentY), Row(LsFrequencyY) }.Where(s => s.Length > 0).Distinct());
-            head = string.Join(", ", lsType.Select(c => c.Text.Trim()).Append(head).Where(s => s.Length > 0));
+            string head = string.Join(" ", new[] { Row(LsIdentY), A350PfdDeviation.BlockText(type, Row(LsFrequencyY)) }.Where(s => s.Length > 0).Distinct());
+            head = string.Join(", ", new[] { type, head }.Where(s => s.Length > 0));
             string dme = Row(LsDmeY) is { Length: > 0 } d ? $", {d} NM" : "";
             ls.Add($"LS: {head}{dme}, magenta");
         }
@@ -520,14 +523,16 @@ public static class A350Pfd
         used.UnionWith(offScaleHeading);
 
         // The speed tape: its target while off the scale, magenta managed (the V2 before takeoff), cyan selected; V1 in
-        // cyan under it.
+        // cyan under it. In Mach mode the target is a Mach number ("0.62" at x 144, y 621, 2026-12-27).
+        static bool IsMach(string text) => text.Length == 4 && text.StartsWith("0.", StringComparison.Ordinal) && text[2..].All(char.IsDigit);
         foreach (var c in cells.Where(c => !used.Contains(c) && c.X < 250 && c.Y >= FmaBottom && c.Y < BottomLine
-                     && (c.Colour == "cyan" || c.Colour == "magenta" && c.Text.Length > 0 && c.Text.All(char.IsDigit))))
+                     && (c.Colour == "cyan" || c.Colour == "magenta" && (Digits(c.Text) || IsMach(c.Text)))))
         {
             used.Add(c);
-            o.Add(c.Colour == "magenta" ? $"Speed target: {c.Text}, magenta"
+            string speed = IsMach(c.Text) ? "Mach " + c.Text : c.Text;
+            o.Add(c.Colour == "magenta" ? $"Speed target: {speed}, magenta"
                 : Math.Abs(c.X - V1X) <= 8 && Math.Abs(c.Y - V1Y) <= 8 ? $"V1: {c.Text}, cyan"
-                : $"Selected speed: {c.Text}, cyan");
+                : $"Selected speed: {speed}, cyan");
         }
 
         // The altitude: the tape's label nearest the index with the drum's tens label nearest its window; the drum's big
@@ -553,16 +558,16 @@ public static class A350Pfd
         }
         // The linear deviation off the scale (the flight to EDDB, level below the vertical profile on the approach): a green half dot
         // at the altitude tape's edge (x 585 to 603, 9 px high: at its top, the profile above the scale) and its figure beside it, green
-        // at x 580 ("28", "07"). The figure as drawn; which way from the half dot's edge, or, in a draw that holds its shapes away from its
+        // at x 580 ("28", "07"), in hundreds of feet. Which way from the half dot's edge, or, in a draw that holds its shapes away from its
         // texts (1 of 189 on the flight to OTHH), from the end of the tape the figure stands at.
         foreach (var c in cells.Where(c => !used.Contains(c) && c.Colour == "green" && Math.Abs(c.X - LinearDeviationX) <= 4
                      && c.Y is >= FmaBottom and < 640 && Digits(c.Text)).Take(1))
         {
             used.Add(c);
             string side = LinearDeviationDot(capture) is { } dot
-                ? dot.Y0 < AltitudeTapeTop + 15 ? ", below the profile" : dot.Y1 > AltitudeTapeBottom - 15 ? ", above the profile" : ""
-                : c.Y < AltitudeTapeTop + 60 ? ", below the profile" : c.Y > AltitudeTapeBottom - 60 ? ", above the profile" : "";
-            o.Add($"Linear deviation: {c.Text.Trim()}{side}, green");
+                ? dot.Y0 < AltitudeTapeTop + 15 ? "below" : dot.Y1 > AltitudeTapeBottom - 15 ? "above" : ""
+                : c.Y < AltitudeTapeTop + 60 ? "below" : c.Y > AltitudeTapeBottom - 60 ? "above" : "";
+            o.Add(A350PfdSymbols.DeviationFigure(c.Text.Trim(), side));
         }
         if (A350PfdSymbols.LinearDeviation(capture, TapePxPerFoot) is { } deviation) o.Add(deviation);
         // METRIC ALT: the altitude in meters in the box under the tape ("20" at x 692 y 696 with the field at 81 ft), in the

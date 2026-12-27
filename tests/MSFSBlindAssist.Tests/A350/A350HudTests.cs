@@ -159,7 +159,21 @@ public class A350HudTests
         var lines = Read("v2_hud_cpt_flight_approach");
         Assert.Contains("N, green", lines);
         Assert.DoesNotContain("13, green", lines);
-        Assert.Contains("Linear deviation: 13, above the profile, green", lines);
+        Assert.Contains("Linear deviation: 1300 feet above the profile, green", lines);
+    }
+
+    // The satellite approach RNAV 34R at OTHH, 2026-12-27: double diamonds on the ILS's scales, in the same seconds as the PFD's
+    // (A350PfdDeviationTests). The PFD draws its glideslope scale closer together toward its ends, the HUD does not: 1.3 dots there, 1.1 here.
+    [Theory]
+    [InlineData("intercept", "More than 2 dots left of localizer", "1.1 dots below glideslope")]
+    [InlineData("turning_on", "1.4 dots left of localizer", "More than 2 dots below glideslope")]
+    [InlineData("go_around", "More than 2 dots right of localizer", "More than 2 dots above glideslope")]
+    public void A_satellite_approachs_marks_read_as_the_ils_ones_do(string moment, string localizer, string glideslope)
+    {
+        var lines = Read("v2_hud_cpt_fls_" + moment);
+        Assert.Equal(localizer + ", green", Assert.Single(lines, l => l.Contains("localizer", StringComparison.Ordinal)));
+        Assert.Equal(glideslope + ", green", Assert.Single(lines, l => l.Contains("glideslope", StringComparison.Ordinal)));
+        Assert.Single(lines, l => l.StartsWith("LS: FLS, OTHH34R, 3.0 degrees, ", StringComparison.Ordinal));
     }
 
     // Recorded with A350Capture on the way to OTHH, 2026-12-24: 033 in the cruise at FL220 with the metric altitudes on, 059 and 084 in the

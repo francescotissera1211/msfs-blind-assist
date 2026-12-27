@@ -896,7 +896,7 @@ public class A350PfdTests
     {
         var pfd = Own("v2_unit_inner_left_flight3_autoemer_010");
         var said = Assert.Single(A350Pfd.Read(pfd), l => l.StartsWith("Linear deviation: ", StringComparison.Ordinal));
-        Assert.EndsWith(", below the profile, green", said);
+        Assert.EndsWith("00 feet below the profile, green", said);
         Assert.Contains(said, A350Pfd.Read(pfd with { Shapes = Array.Empty<DrawnShape>() }));
     }
 }

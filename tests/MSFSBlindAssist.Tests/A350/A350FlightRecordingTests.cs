@@ -90,7 +90,7 @@ public class A350FlightRecordingTests
     [InlineData("v2_unit_inner_left_flight1_170", "FMA lateral: NAV, green; EXTEND SPD BRK, white", "Speed target: 250, magenta", "Vertical display: Flaps 1 point, white: 26 NM, 3500 feet", "Flaps 2 point, white")]
     [InlineData("v2_unit_inner_left_flight1_202", "FMA lateral: ROLL OUT, green", "FMA approach: LAND3; DUAL, white", "DECEL, green", "0.2 dots left of localizer", "Position: 16R-34L, yellow")]
     [InlineData("v2_unit_inner_left_flight1_203", "AUTO BRK OFF, amber", "LDG 34L WET-5, green")]
-    [InlineData("v2_unit_inner_right_flight1_170", "FMA lateral: LOC*, green", "FMA approach: LAND3; SINGLE, white", "Linear deviation: 09, below the profile, green", "VFE next: 212, amber")]
+    [InlineData("v2_unit_inner_right_flight1_170", "FMA lateral: LOC*, green", "FMA approach: LAND3; SINGLE, white", "Linear deviation: 900 feet below the profile, green", "VFE next: 212, amber")]
     [InlineData("v2_unit_inner_right_flight1_187", "FMA lateral: FLARE, green", "FMA engagement: AP1+2; 1 FD 2, white", "Radio altitude: 5, amber", "On the localizer")]
     public void The_pfd_and_the_nd_read_from_the_stand_to_the_rollout(string fixture, params string[] lines) => Reads(fixture, lines);
 

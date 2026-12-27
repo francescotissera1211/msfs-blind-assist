@@ -54,6 +54,11 @@ internal static class A350HudSymbols
     private static readonly (float X, float Y) LocalizerScale = (1715, 20), LocalizerMark = (1757, 70), LocalizerLeftHalf = (1703, 70),
         LocalizerRightHalf = (-1721, -95), GlideslopeScale = (1996, 20), GlideslopeMark = (1972, 169), GlideslopeLowerHalf = (1972, 239),
         GlideslopeUpperHalf = (-1996, -257);
+
+    /// <summary>The same for an FLS, whose marks are double diamonds: whole 51 x 38 and 37 x 51, the halves 26 x 37 and 37 x 26 (62 recordings
+    /// of the approach RNAV 34R at OTHH, 2026-12-27).</summary>
+    private static readonly (float X, float Y) FlsLocalizerMark = (1749, 102), FlsLocalizerLeftHalf = (1695, 103), FlsLocalizerRightHalf = (-1721, -140),
+        FlsGlideslopeMark = (1922, 160.5f), FlsGlideslopeLowerHalf = (1922, 238.5f), FlsGlideslopeUpperHalf = (-1959, -265);
     private const float DotPx = 54;
 
     private static float MiddleX(DrawnShape s) => (s.X0 + s.X1) / 2;
@@ -64,6 +69,10 @@ internal static class A350HudSymbols
         (capture.Shapes ?? Array.Empty<DrawnShape>()).Where(s => A350GroundDisplays.IsHudSprite(s, atlasX, atlasY));
 
     private static DrawnShape? Sprite(A350DrawCapture capture, (float X, float Y) atlas) => Sprites(capture, atlas.X, atlas.Y).FirstOrDefault();
+
+    /// <summary>The first of these pictures the draw holds.</summary>
+    private static DrawnShape? First(A350DrawCapture capture, params (float X, float Y)[] atlas) =>
+        atlas.Select(a => Sprite(capture, a)).FirstOrDefault(s => s != null);
 
     /// <summary>The speed tape's marks and trend. <paramref name="knots"/> gives the speed at a height by the labels nearest it.</summary>
     public static IEnumerable<string> SpeedTape(A350DrawCapture capture, Func<float, double> knots)
@@ -129,13 +138,15 @@ internal static class A350HudSymbols
     {
         if (Sprite(capture, LocalizerScale) is { } row)
         {
-            if (Sprite(capture, LocalizerMark) is { } mark) yield return A350PfdDeviation.Said(true, (MiddleX(mark) - MiddleX(row)) / DotPx, false) + ", green";
-            else if ((Sprite(capture, LocalizerLeftHalf) ?? Sprite(capture, LocalizerRightHalf)) is { } half) yield return A350PfdDeviation.Said(true, MiddleX(half) - MiddleX(row), true) + ", green";
+            if (First(capture, LocalizerMark, FlsLocalizerMark) is { } mark) yield return A350PfdDeviation.Said(true, (MiddleX(mark) - MiddleX(row)) / DotPx, false) + ", green";
+            else if (First(capture, LocalizerLeftHalf, LocalizerRightHalf, FlsLocalizerLeftHalf, FlsLocalizerRightHalf) is { } half)
+                yield return A350PfdDeviation.Said(true, MiddleX(half) - MiddleX(row), true) + ", green";
         }
         if (Sprite(capture, GlideslopeScale) is { } column)
         {
-            if (Sprite(capture, GlideslopeMark) is { } mark) yield return A350PfdDeviation.Said(false, (MiddleY(mark) - MiddleY(column)) / DotPx, false) + ", green";
-            else if ((Sprite(capture, GlideslopeLowerHalf) ?? Sprite(capture, GlideslopeUpperHalf)) is { } half) yield return A350PfdDeviation.Said(false, MiddleY(half) - MiddleY(column), true) + ", green";
+            if (First(capture, GlideslopeMark, FlsGlideslopeMark) is { } mark) yield return A350PfdDeviation.Said(false, (MiddleY(mark) - MiddleY(column)) / DotPx, false) + ", green";
+            else if (First(capture, GlideslopeLowerHalf, GlideslopeUpperHalf, FlsGlideslopeLowerHalf, FlsGlideslopeUpperHalf) is { } half)
+                yield return A350PfdDeviation.Said(false, MiddleY(half) - MiddleY(column), true) + ", green";
         }
     }
 }

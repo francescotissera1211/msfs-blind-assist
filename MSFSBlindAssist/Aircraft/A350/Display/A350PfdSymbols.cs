@@ -113,6 +113,10 @@ internal static class A350PfdSymbols
         return tens < 20 ? "Linear deviation: on the profile, green" : $"Linear deviation: {Whole(tens)} feet {(feetAbove > 0 ? "above" : "below")} the profile, green";
     }
 
+    /// <summary>The same off the scale, from the figure beside the half dot: hundreds of feet, 99 at most.</summary>
+    public static string DeviationFigure(string hundreds, string side) =>
+        $"Linear deviation: {int.Parse(hundreds, CultureInfo.InvariantCulture) * 100} feet{(hundreds == "99" ? " or more" : "")}{(side.Length > 0 ? $" {side} the profile" : "")}, green";
+
     // ---- round the attitude
 
     /// <summary>The flight director, the slip index, the sidestick order, the yaw bar and the tail strike limit, each while drawn.</summary>
