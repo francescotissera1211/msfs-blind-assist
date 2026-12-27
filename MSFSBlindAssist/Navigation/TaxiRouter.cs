@@ -101,7 +101,7 @@ public class TaxiRouter
 
     /// <summary>
     /// The aircraft a cleared route starts at, for <see cref="FindConstrainedPath"/> to keep it going on ahead
-    /// (<see cref="RouteStraightOn"/>, [RTE-44]). Null (the default) knows no direction and changes nothing.
+    /// (<see cref="RouteStraightOn"/>, [RTE-49]). Null (the default) knows no direction and changes nothing.
     /// </summary>
     internal RouteAircraft? Aircraft { get; set; }
 

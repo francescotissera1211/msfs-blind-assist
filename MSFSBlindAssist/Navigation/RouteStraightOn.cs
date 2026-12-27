@@ -6,7 +6,7 @@ namespace MSFSBlindAssist.Navigation;
 public readonly record struct RouteAircraft(double Latitude, double Longitude, double HeadingTrue);
 
 /// <summary>
-/// The way straight on for a cleared route that would open by turning the aircraft round ([RTE-44]).
+/// The way straight on for a cleared route that would open by turning the aircraft round ([RTE-49]).
 /// The router scores where the first cleared taxiway meets the next by the way there and on to the
 /// DESTINATION, knowing neither which way the aircraft points nor where the clearance goes from there.
 /// OTHH, 2026-12-24: rolling north along L9 after landing, cleared "L9, K, L11 ..." to a gate in the

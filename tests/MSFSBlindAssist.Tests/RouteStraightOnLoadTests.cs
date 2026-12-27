@@ -6,7 +6,7 @@ using MSFSBlindAssist.Services;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// [RTE-44] with [RTE-39] in <see cref="TaxiGuidanceManager.LoadRoute"/>: which leading taxiways are left out is judged on the
+/// [RTE-49] with [RTE-39] in <see cref="TaxiGuidanceManager.LoadRoute"/>: which leading taxiways are left out is judged on the
 /// route the pilot gets. Where the way straight on makes too long a lead-in and the route that turns round is taken after all, the
 /// taxiway only the way straight on drove is left out and said.
 /// </summary>

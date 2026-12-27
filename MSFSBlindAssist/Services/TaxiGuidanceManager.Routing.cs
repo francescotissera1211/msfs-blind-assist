@@ -581,7 +581,7 @@ public partial class TaxiGuidanceManager
             }
 
             // From here on every cleared route is built from the aircraft: one that would open by turning it round goes
-            // on ahead instead where that reaches the clearance too [RTE-44], never from runway pavement. A runway start has
+            // on ahead instead where that reaches the clearance too [RTE-49], never from runway pavement. A runway start has
             // its own order (ahead before behind), and a landing-exit route its own retry below.
             if (runwayStart == null && string.IsNullOrEmpty(startTaxiwayName) && !landingRolloutRoute)
                 router.Aircraft = StraightOnFrom(aircraftLat, aircraftLon, headingTrue);
@@ -609,7 +609,7 @@ public partial class TaxiGuidanceManager
                 int undriven = 0;
                 bool leaveOut = false;
                 JudgeStart();
-                // The way straight on [RTE-44] can be too long a lead-in where the route that turns round is not: a turn-round on
+                // The way straight on [RTE-49] can be too long a lead-in where the route that turns round is not: a turn-round on
                 // the pavement is still better than a straight line over the grass. Judged here, before anything is left out: the
                 // route the pilot then gets can turn back at a taxiway the way straight on drove, or drive one it did not.
                 if (router.Aircraft != null
@@ -893,7 +893,7 @@ public partial class TaxiGuidanceManager
                     accepted = TaxiLeadIn.IsAcceptable(
                         leadIn.DistanceMeters, leadInGap, route.ConstrainedFallbackReason);
                 }
-                // The way straight on [RTE-44] too long a lead-in onto a lone cleared taxiway: the route that turns round
+                // The way straight on [RTE-49] too long a lead-in onto a lone cleared taxiway: the route that turns round
                 // is judged instead. (With more than one it was, where the taxiways to leave out were counted.)
                 if (!accepted && router.Aircraft != null)
                 {

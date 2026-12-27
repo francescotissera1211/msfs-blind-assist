@@ -5,7 +5,7 @@ using static MSFSBlindAssist.Tests.OthhL9JunctionFixture;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// [RTE-44]: a cleared route does not open by turning the aircraft round when going on ahead reaches the same cleared taxiway.
+/// [RTE-49]: a cleared route does not open by turning the aircraft round when going on ahead reaches the same cleared taxiway.
 /// OTHH 2026-12-24 14:17: stopped on L9, heading 349, K 177 m ahead and 140 m behind, cleared north to L11; the gate is in the
 /// south, so the router took the K junction behind.
 /// </summary>

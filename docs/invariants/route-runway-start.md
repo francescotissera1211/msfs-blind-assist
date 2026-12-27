@@ -55,15 +55,15 @@ It is judged from the node the route starts at when the decision is made: the ru
 
 The sentence is published in `LastRouteStartWarning` as well as the summary. `StartGuidance`'s first callout cuts the queued summary off, and the form's standstill utterance is the one place a route's own warnings are reliably heard (HLD-17).
 
-`Count` starts from the route a runway start already built and hands back the route it settled on, and `LoadRoute` adopts it, so no route is built twice, except from a lead-in when a Turn pick keeps the taxiway `Count` would leave out (the full clearance's route is then built once more), and when the way straight on is refused as a lead-in ([RTE-44]), which is judged again from the start. `taxi_router.log` still shows one build for each runway-start candidate tried and for each clearance `Count` tries, two for a clearance with a repeated taxiway (plain and honoured): the number of builds says nothing about a fallback, its `FALLBACK:` line does.
+`Count` starts from the route a runway start already built and hands back the route it settled on, and `LoadRoute` adopts it, so no route is built twice, except from a lead-in when a Turn pick keeps the taxiway `Count` would leave out (the full clearance's route is then built once more), and when the way straight on is refused as a lead-in ([RTE-49]), which is judged again from the start. `taxi_router.log` still shows one build for each runway-start candidate tried and for each clearance `Count` tries, two for a clearance with a repeated taxiway (plain and honoured): the number of builds says nothing about a fallback, its `FALLBACK:` line does.
 
-A lead-in still starts at the nearest node whatever the heading, so some routes open with "Taxiway X is behind you" where they used to open with a far-start warning and a straight line; since [RTE-44] only where nothing ahead reaches the clearance as well.
+A lead-in still starts at the nearest node whatever the heading, so some routes open with "Taxiway X is behind you" where they used to open with a far-start warning and a straight line; since [RTE-49] only where nothing ahead reaches the clearance as well.
 
 Measure any change with `VirtualPilot missedexit`, on both navdata sets (`--sim fs2020` and `--sim fs2024`).
 
 Reworded 2026-11-30: the one-line form said "one a Turn pick (or an end-of-row stop, never set today) is keyed to" until the end-of-row stops were removed on 2026-11-29 (above); the rule is unchanged.
 
-## RTE-44
+## RTE-49
 
 **A cleared route never opens by turning the aircraft round when going on ahead reaches the same cleared taxiway.** OTHH, 2026-12-24: an A350 stopped on L9 after landing (25.28185, 51.59534, heading 349°), cleared "L9, K, L11, J, L10, K, G, W1" to A7. L9 meets K 177 m ahead and 140 m behind. `TaxiRouter.FindBestIntersection` takes the junction with the shortest way there and on to the DESTINATION (south), knowing neither the heading nor the next cleared taxiway (L11, north), so the route opened with "Taxiway L9 is behind you. Turn right to come around." The heading guarded the start node only. With L9 taken out of the list the route went back over runway 16R.
 
