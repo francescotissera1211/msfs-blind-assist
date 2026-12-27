@@ -273,6 +273,12 @@ shows that airport ([A350-53]): on the ground the ND in Plan shows the departure
   heading: 250", or track while the FMA shows TRACK or FPA, as on the PFD; not seen at the left edge. The minimum stands across two
   FMA columns, BARO under the lateral one and its figure under the engagement's; METRIC ALT adds the selected altitude as one text
   ("6710M") and the altitude as a figure and an "M" of its own. Its darkness is the closing black overlay at alpha 1 minus brightness.
+  What it says with a drawn mark alone (`A350HudSymbols`) are pieces of one picture, `HudElements.png`, known by where in it each starts:
+  the speed tape's marks, limits and trend, each with an offset measured against the PFD of the same seconds (within a knot over about a
+  hundred pairs, 2026-12-24 to 27), the energy chevrons (level 5 px under the vector's middle; above it in every acceleration of
+  0.5 kt a second or more, below it in every such deceleration, 616 draws), the speed error bar (5.4 px a knot, 19 at most), the slip index
+  and the ILS's scales (54 px a dot). The chevrons' dashed forms in the picture were never drawn. The linear deviation's whole dot stands
+  at the profile's altitude on the altitude tape, as on the PFD, where it had no line either.
 
 ### E/WD, SD and the ECAM control panel
 

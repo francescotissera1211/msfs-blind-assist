@@ -120,16 +120,23 @@ public static class A350PfdDeviation
             return null;
         var d = onAxis[0];
         float offset = localizer ? (d.X0 + d.X1) / 2 - LocalizerCenterX : (d.Y0 + d.Y1) / 2 - GlideslopeCenterY;
-        // The diamond is the beam: right of the center the aircraft is left of the localizer, below it the aircraft is above the glideslope.
-        string side = localizer ? (offset > 0 ? "left of localizer" : "right of localizer") : (offset > 0 ? "above glideslope" : "below glideslope");
         bool whole = localizer ? Sized(d, WholeAlong, WholeAcross) : Sized(d, WholeAcross, WholeAlong);
         bool half = localizer ? Sized(d, HalfAlong, HalfAcross) : Sized(d, HalfAcross, HalfAlong);
         if (half && Math.Abs(Math.Abs(offset) - HalfOut) <= HalfWindow)
-            return "more than 2 dots " + side;
-        if (!whole || Math.Abs(offset) > 2 * DotPx + AxisWindow)
-            return null;
-        double dots = offset / DotPx;
-        return Math.Abs(dots) < 0.05 ? (localizer ? "on the localizer" : "on the glideslope")
+            return Words(localizer, offset, beyond: true);
+        return !whole || Math.Abs(offset) > 2 * DotPx + AxisWindow ? null : Words(localizer, offset / DotPx, beyond: false);
+    }
+
+    /// <summary>A line of the same words for a display that draws the scale its own way (the HUD): how many dots the diamond stands right of or
+    /// under its scale's center, or, beyond the scale, on which side.</summary>
+    internal static string Said(bool localizer, double dots, bool beyond) => Capital(Words(localizer, dots, beyond));
+
+    /// <summary>The diamond is the beam: right of the center the aircraft is left of the localizer, below it the aircraft is above the glideslope.</summary>
+    private static string Words(bool localizer, double dots, bool beyond)
+    {
+        string side = localizer ? (dots > 0 ? "left of localizer" : "right of localizer") : (dots > 0 ? "above glideslope" : "below glideslope");
+        return beyond ? "more than 2 dots " + side
+            : Math.Abs(dots) < 0.05 ? (localizer ? "on the localizer" : "on the glideslope")
             : $"{Math.Abs(dots).ToString("0.0", CultureInfo.InvariantCulture)} dots {side}";
     }
 }

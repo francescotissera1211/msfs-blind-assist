@@ -18,7 +18,7 @@ public class A350HudTests
     {
         "FMA vertical: ALT, green", "FMA lateral: HDG, green", "FMA engagement: 1 FD 2, green", "Ground speed: 0, green",
         "Speed: 30 knots or less, green", "Speed target: 100, green", "Altitude: 28 feet, green",
-        "Flight path vector: on the heading, green", "Selected altitude: 100, green",
+        "Flight path vector: on the heading, green", "Energy chevrons: level with the flight path vector, green", "Selected altitude: 100, green",
         "QNH: 995, green", "Speed scale: 40, 60, green", "Altitude scale: 005, 000, 005, green",
         "Pitch: 0.2 degrees down", "Heading: 011, green", "Bank: wings level", "Heading scale: 00, 01, 02, green", "Pitch scale: -5, -10, green",
     };
@@ -46,7 +46,8 @@ public class A350HudTests
     {
         Assert.Equal(new[]
         {
-            "FMA engagement: 1 FD 2, green", "Ground speed: 0, green", "Flight path vector: on the heading, green", "QNH: 995, green",
+            "FMA engagement: 1 FD 2, green", "Ground speed: 0, green", "Flight path vector: on the heading, green",
+            "Energy chevrons: level with the flight path vector, green", "QNH: 995, green",
             "Heading: 011, green", "Bank: wings level", "Heading scale: 00, 01, 02, green",
         }, Read("v2_hud_cpt_deployed_stand_declutter"));
     }
@@ -253,6 +254,82 @@ public class A350HudTests
         Assert.Contains("Guidance cue: centered on the flight path vector, green", approach);
         Assert.Contains("Guidance cue: up and right of the flight path vector, green", Read("v2_hud_cpt_flight1_176"));
     }
+
+    // The arrival and the final to OMDB 30L of 2026-12-27, against the PFD recorded in the same seconds. The PFD's figures are these but for
+    // a knot here and there: at 05 F speed 154, at 12 short-term managed speed 155, V alpha prot 122 and the trend to 148.
+    [Theory]
+    [InlineData("arr1", "Speed target: 230", "Speed margins: 210 to 235", "Green dot: 195", "Speed trend: decreasing to 222 knots",
+        "Energy chevrons: level with the flight path vector", "Slip index: centered")]
+    [InlineData("fin30l_05", "VMAX: 219", "VLS: 146", "F speed: 155", "VFE next: 206", "Speed target: 136",
+        "Energy chevrons: level with the flight path vector", "0.8 dots right of localizer", "More than 2 dots below glideslope")]
+    [InlineData("fin30l_12", "Speed target: 136", "Short-term managed speed: 154", "F speed: 154", "VLS: 146", "V alpha prot: 123", "V alpha max: 112",
+        "Speed trend: decreasing to 147 knots", "Energy chevrons: above the flight path vector", "0.1 dots right of localizer", "2.0 dots below glideslope")]
+    public void Its_marks_say_what_the_pfd_says(string recording, params string[] marks)
+    {
+        var lines = Read("v2_hud_cpt_flight5_" + recording);
+        foreach (string mark in marks) Assert.Contains(mark + ", green", lines);
+    }
+
+    // A mark parked at the tape's end is not on it, and the linear deviation's dot on the altitude tape is no speed.
+    [Fact]
+    public void A_mark_off_the_tape_is_not_read()
+    {
+        var turn = Read("v2_hud_cpt_flight_turn");
+        Assert.DoesNotContain(turn, l => l.StartsWith("VLS: ", StringComparison.Ordinal) || l.StartsWith("V alpha max: ", StringComparison.Ordinal));
+        Assert.Single(turn, l => l.StartsWith("Short-term managed speed: ", StringComparison.Ordinal));
+        Assert.DoesNotContain(Read("v2_hud_cpt_flight5_arr1"), l => l.StartsWith("Short-term managed speed: ", StringComparison.Ordinal) || l.StartsWith("VLS: ", StringComparison.Ordinal));
+    }
+
+    // While a speed is selected the target's triangle is hollow.
+    [Fact]
+    public void With_a_speed_selected_it_says_the_selected_speed()
+    {
+        var turn = Read("v2_hud_cpt_flight_turn");
+        Assert.Contains("Selected speed: 190, green", turn);
+        Assert.Contains("S speed: 163, green", turn);
+        Assert.DoesNotContain(turn, l => l.StartsWith("Speed target: ", StringComparison.Ordinal));
+        Assert.Contains("More than 2 dots right of localizer, green", turn);
+    }
+
+    // The bar beside the vector: down when slower than the target, up when faster, 102 px (19 knots) at most.
+    [Fact]
+    public void The_speed_error_bar_says_how_far_off_the_target_the_speed_is()
+    {
+        Assert.Contains("Speed error bar: 4 knots below the target, green", Read("v2_hud_cpt_flight5_arr1"));    // 226 of 230
+        Assert.Contains("Speed error bar: 14 knots above the target, green", Read("v2_hud_cpt_flight5_fin30l_12"));   // 150 of 136
+        Assert.Contains("Speed error bar: 19 knots or more above the target, green", Read("v2_hud_cpt_flight_approach"));   // 259 of 132
+        Assert.Contains("Speed error bar: on the target, green", Read("v2_hud_cpt_flight_cruise"));
+    }
+
+    // On the roll-out at 77 knots, the target 132 written in its black on green box: the scale's own 120, at the height such a box stands at, was
+    // said as a second target and left out of the scale.
+    [Fact]
+    public void A_figure_of_the_speed_scale_is_no_target()
+    {
+        var rollOut = Read("v2_hud_cpt_flight3_app_143");
+        Assert.Contains("Speed target: 132, green", rollOut);
+        Assert.DoesNotContain("Speed target: 120, green", rollOut);
+        Assert.Contains("Speed scale: 40, 60, 80, 100, 120, green", rollOut);
+    }
+
+    // The linear deviation's whole dot stands on the altitude tape at the profile's altitude, with no figure, on both displays.
+    [Theory]
+    [InlineData("v2_hud_cpt_flight5_arr1", "on the profile")]
+    [InlineData("v2_hud_cpt_flight_turn", "270 feet below the profile")]
+    public void The_linear_deviations_dot_says_how_far_off_the_profile_it_is(string recording, string deviation) =>
+        Assert.Contains($"Linear deviation: {deviation}, green", Read(recording));
+
+    [Theory]
+    [InlineData("v2_pfd_cpt_descent_circled_1", "on the profile")]
+    [InlineData("v2_pfd_cpt_doh_downwind_ls", "480 feet below the profile")]
+    [InlineData("v2_unit_inner_left_flight1_187", "520 feet below the profile")]
+    public void The_pfds_dot_says_the_same(string recording, string deviation) =>
+        Assert.Equal($"Linear deviation: {deviation}, green", Assert.Single(A350Pfd.Read(A350Fixtures.OwnOf(recording + ".json", "PFD")!), l => l.StartsWith("Linear deviation: ", StringComparison.Ordinal)));
+
+    // In the climb the trend's arrow ends where the tape shows no more.
+    [Fact]
+    public void A_trend_at_its_arrows_end_says_or_more() =>
+        Assert.Contains("Speed trend: increasing to 96 knots or more, green", Read("v2_hud_cpt_takeoff_v1"));
 
     // The drift the vector shows is the one the heading and the wind on the same glass make at the speed flown: 283 and 304/47 give
     // 2.1 degrees left, 211 and 327/30 give 4 left, 155 and 350/11 give half a degree right.

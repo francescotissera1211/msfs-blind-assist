@@ -985,24 +985,20 @@ public static class A350GroundDisplays
             o.Add(knots <= 30 ? $"Speed: 30 knots or less, {speed.Colour}" : string.Create(CultureInfo.InvariantCulture, $"Speed: {knots:0} knots, {speed.Colour}"));
         }
         // The speed target off the tape's scale: its number black on a filled box, said in the box's colour, above the tape (y 410) when
-        // faster than the scale shows, under it (y 893) when slower (VAPP 123 at 210 kt on the approach, 2026-11-03).
-        foreach (var target in cells.Where(c => !used.Contains(c) && Math.Abs(c.X - 193) <= 4 && (Math.Abs(c.Y - 410) <= 8 || Math.Abs(c.Y - 893) <= 8) && Digits(c)).ToList())
+        // faster than the scale shows, under it (y 893) when slower (VAPP 123 at 210 kt on the approach, 2026-11-03). Black alone: a figure
+        // of the scale, 4 px beside it and green, passes both places as it moves (62 of 258 recordings: "Speed target: 180" beside the 136).
+        foreach (var target in cells.Where(c => !used.Contains(c) && c.Colour == "black" && Math.Abs(c.X - 193) <= 2
+                     && (Math.Abs(c.Y - 410) <= 8 || Math.Abs(c.Y - 893) <= 8) && Digits(c)).ToList())
         {
             used.Add(target);
             var box = capture.Shapes?.LastOrDefault(s => s.Image == 0 && s.Kind == "fill" && s.X1 - s.X0 < 200
                 && s.X0 <= target.X && s.X1 >= target.X && s.Y0 <= target.Y && s.Y1 >= target.Y);
-            o.Add($"Speed target: {target.Text}, {(target.Colour == "black" && box != null ? A350Rgba.NameOf(box.Colour) : target.Colour)}");
+            o.Add($"Speed target: {target.Text}, {(box != null ? A350Rgba.NameOf(box.Colour) : target.Colour)}");
         }
-        // The tape's symbols, HudElements.png sprites (plan 24): each read off its labels' line plus its own offset, only between the
-        // tape's ends (an off-scale symbol is parked at y 369.5 or 908).
+        // The tape's marks, drawn without a text.
         if (speedLabels.Count > 0)
-            foreach (var (name, atlasX, atlasY, offset) in HudTapeSymbols)
-                if (HudSprite(capture, atlasX, atlasY) is { } symbol && (symbol.Y0 + symbol.Y1) / 2 is var y && y > HudTapeTop && y < HudTapeBottom)
-                {
-                    var near = speedLabels.OrderBy(c => Math.Abs(c.Y - y)).First();
-                    double knots = int.Parse(near.Text, CultureInfo.InvariantCulture) + (near.Y - y) / HudSpeedPxPerKnot - offset;
-                    o.Add(string.Create(CultureInfo.InvariantCulture, $"{name}: {Math.Round(knots, MidpointRounding.AwayFromZero):0}, green"));
-                }
+            o.AddRange(A350HudSymbols.SpeedTape(capture, y => speedLabels.OrderBy(c => Math.Abs(c.Y - y)).First() is var near
+                ? int.Parse(near.Text, CultureInfo.InvariantCulture) + (near.Y - y) / HudSpeedPxPerKnot : 0));
         Named("V1", c => Math.Abs(c.X - 220) <= 4 && Digits(c) && c.Text.Length >= 2);
         foreach (var mach in cells.Where(c => !used.Contains(c) && c.Text.Length > 1 && c.Text[0] == '.' && c.Text[1..].All(char.IsDigit)).ToList())
         {
@@ -1039,6 +1035,7 @@ public static class A350GroundDisplays
             used.Add(c);
             o.Add($"Linear deviation: {c.Text}, {(Math.Abs(c.Y - HudLinearDeviationTop) <= 3 ? "below" : "above")} the profile, {c.Colour}");
         }
+        if (A350HudSymbols.LinearDeviation(capture, HudTapePxPerFoot) is { } deviation) o.Add(deviation);
         // The guidance cue, a ring 7 px under the flight path vector's box centre while the aircraft follows it.
         var vector = HudFlightPathVectors.Select(a => HudSprite(capture, a.X, a.Y, HudVectorWidth)).FirstOrDefault(v => v != null);
         if (vector != null && HudSprite(capture, HudCueAtlas.X, HudCueAtlas.Y) is { } cue)
@@ -1056,6 +1053,7 @@ public static class A350GroundDisplays
             o.Add(Math.Abs(drift) < 0.25 ? "Flight path vector: on the heading, green"
                 : string.Create(CultureInfo.InvariantCulture, $"Flight path vector: {Math.Abs(drift):0.0} degrees {(drift > 0 ? "right" : "left")}, green"));
         }
+        o.AddRange(A350HudSymbols.Attitude(capture, vector));
         // Low down the radio altitude, 70 px under the flight path vector at its x (every round of the approach of 2026-11-03).
         if (vector != null)
         {
@@ -1102,6 +1100,7 @@ public static class A350GroundDisplays
             o.Add($"Selected altitude in meters: {c.Text[..^1]}, {c.Colour}");
         }
         if (metricAltitude != null) o.Add(metricAltitude);
+        o.AddRange(A350HudSymbols.LandingSystem(capture));
         // The LS block (x 142): its source, ident, frequency and distance top to bottom; an ident not decoded shows the frequency again.
         var ls = cells.Where(c => !used.Contains(c) && Math.Abs(c.X - 142) <= 4 && c.Y is >= 980 and < 1130).OrderBy(c => c.Y).ToList();
         if (ls.Count > 0)
@@ -1160,14 +1159,8 @@ public static class A350GroundDisplays
     /// recordings of 2026-12-24 that draw it: 250 and 300 with the PFD's selected heading the same).</summary>
     private const float HudTargetOverHeadingRow = 42;
 
-    /// <summary>The HUD's speed tape symbols in HudElements.png (2048 x 2048), each with the knots it reads above its labels' line (plan
-    /// 24, against the PFD on the second flight: the target triangle 220, 250, 335; VFE next 255), and where the tape parks one off its
-    /// scale.</summary>
-    private static readonly (string Name, float AtlasX, float AtlasY, double Offset)[] HudTapeSymbols =
-    {
-        ("Speed target", 284, 10, 1.9), ("VFE next", 121, 28, 1.3),
-    };
-    private const float HudTapeTop = 375, HudTapeBottom = 900, HudLinearDeviationX = 1280, HudLinearDeviationTop = 434, HudLinearDeviationBottom = 858;
+    /// <summary>Where the linear deviation's figure stands off its scale, on the altitude tape.</summary>
+    private const float HudLinearDeviationX = 1280, HudLinearDeviationTop = 434, HudLinearDeviationBottom = 858;
 
     /// <summary>The flight path vector's sprites (its forms with and without the diamond) and the guidance cue's ring, which sits 7 px
     /// under the vector's box centre while the aircraft follows it.</summary>
@@ -1189,8 +1182,11 @@ public static class A350GroundDisplays
     private static readonly System.Text.RegularExpressions.Regex HudSlope = new(@"^-\d+\.\d$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static DrawnShape? HudSprite(A350DrawCapture capture, float atlasX, float atlasY, float atLeast = 0) =>
-        capture.Shapes?.FirstOrDefault(s => s.Image > 1 && s.X1 - s.X0 >= atLeast && Math.Abs(s.PatternW - 2048) < 2 && Math.Abs(s.X0 - s.PatternX - atlasX) < 1.5f
-            && Math.Abs(s.Y0 - s.PatternY - atlasY) < 1.5f);
+        capture.Shapes?.FirstOrDefault(s => s.X1 - s.X0 >= atLeast && IsHudSprite(s, atlasX, atlasY));
+
+    /// <summary>Whether a shape is the piece of HudElements.png that starts at this place of the picture.</summary>
+    internal static bool IsHudSprite(DrawnShape s, float atlasX, float atlasY) =>
+        s.Image > 1 && Math.Abs(s.PatternW - 2048) < 2 && Math.Abs(s.X0 - s.PatternX - atlasX) < 1.5f && Math.Abs(s.Y0 - s.PatternY - atlasY) < 1.5f;
 
     private static int HeadingLabel(DrawnText t) => int.Parse(t.Text.Trim(), CultureInfo.InvariantCulture);
 

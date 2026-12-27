@@ -99,6 +99,20 @@ internal static class A350PfdSymbols
         }
     }
 
+    // ---- the altitude tape
+
+    /// <summary>The linear deviation on the scale: a whole green dot, 16 px, at the profile's altitude on the tape, whose index is y 382 (the
+    /// dot's middle in the managed descent of the flight to OTHH, on the profile). Off the scale it is half a dot with a figure.</summary>
+    public static string? LinearDeviation(A350DrawCapture capture, float pxPerFoot) =>
+        Shapes(capture).FirstOrDefault(s => Is(s, "fill", "green", 586, 16, 16, 1)) is { } dot ? DeviationWords((MiddleY(dot) - A350Pfd.SpeedSymbolIndexY) / pxPerFoot) : null;
+
+    /// <summary>How far above its descent profile the aircraft is, by the tens of feet a dot can be read to.</summary>
+    public static string DeviationWords(double feetAbove)
+    {
+        double tens = Math.Round(Math.Abs(feetAbove) / 10, MidpointRounding.AwayFromZero) * 10;
+        return tens < 20 ? "Linear deviation: on the profile, green" : $"Linear deviation: {Whole(tens)} feet {(feetAbove > 0 ? "above" : "below")} the profile, green";
+    }
+
     // ---- round the attitude
 
     /// <summary>The flight director, the slip index, the sidestick order, the yaw bar and the tail strike limit, each while drawn.</summary>

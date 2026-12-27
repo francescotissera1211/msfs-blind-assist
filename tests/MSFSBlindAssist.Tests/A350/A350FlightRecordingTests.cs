@@ -43,7 +43,7 @@ public class A350FlightRecordingTests
     [Theory]
     [InlineData("v2_isis1_powerup1_001", "ATT flag, red", "SPD flag, red", "ALT flag, red", "INIT 90 s, red")]
     [InlineData("v2_sfd_powerup1_001", "ATT flag, red", "SPD flag, red", "ALT flag, red", "INIT 90 s, red")]
-    [InlineData("v2_snd_powerup1_001", "INIT s, red")]
+    [InlineData("v2_snd_powerup1_001", "INIT 90 s, red")]
     [InlineData("v2_isis1_flight1_008", "Speed: 218 knots", "Altitude: 22233 feet", "Pitch: 7.5 degrees up", "Baro: 1019, cyan", "Heading source: IR3, white")]
     [InlineData("v2_sfd_flight1_008", "Speed: 218 knots", "Altitude: 22233 feet", "Pitch: 7.5 degrees up", "Baro: 1019, cyan", "Heading source: IR3, white")]
     [InlineData("v2_snd_cruise", "Ground speed: 426, green", "Heading: 246, white", "Position source: GPIR3, white")]

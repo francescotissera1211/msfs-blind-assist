@@ -564,6 +564,7 @@ public static class A350Pfd
                 : c.Y < AltitudeTapeTop + 60 ? ", below the profile" : c.Y > AltitudeTapeBottom - 60 ? ", above the profile" : "";
             o.Add($"Linear deviation: {c.Text.Trim()}{side}, green");
         }
+        if (A350PfdSymbols.LinearDeviation(capture, TapePxPerFoot) is { } deviation) o.Add(deviation);
         // METRIC ALT: the altitude in meters in the box under the tape ("20" at x 692 y 696 with the field at 81 ft), in the
         // drum's colour.
         foreach (var c in cells.Where(c => !used.Contains(c) && Drum(c.Colour) && c.X is >= 660 and < 720 && c.Y is >= 680 and < 715
