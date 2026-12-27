@@ -12,9 +12,9 @@ namespace MSFSBlindAssist.Navigation;
 public static class RouteStartAtHold
 {
     /// <summary>
-    /// The node to start from instead of <paramref name="start"/>: the next one out from the runway, on the way the aircraft came, or
-    /// <paramref name="start"/> itself unless the aircraft stands at a stop of <paramref name="destDesignator"/>'s runway: at or short of
-    /// it (<see cref="RouteRunwayCrossings.StopPassedToleranceMetres"/>, as for every other stop), facing it, and off the pavement.
+    /// The node to start from instead of <paramref name="start"/>, when that is a stop of <paramref name="destDesignator"/>'s runway or
+    /// lies just inside one: the next node out from the runway. It stays <paramref name="start"/> with the aircraft on a runway's
+    /// pavement or past the stop by more than <see cref="RouteRunwayCrossings.StopPassedToleranceMetres"/>, as for every other stop.
     /// The stops are the ones <c>TruncateToHoldShort</c> can choose: a scenery hold line, the picked holding point, and, at an entry
     /// with neither, the last node far enough back.
     /// </summary>
@@ -90,18 +90,21 @@ public static class RouteStartAtHold
         }
     }
 
-    /// <summary>The node the aircraft came from to <paramref name="stop"/>, or null when it is past the stop or not facing it.</summary>
+    /// <summary>
+    /// The node a way in to <paramref name="stop"/> comes from, the one most in line with the aircraft's heading; null when the aircraft
+    /// is past the stop. One facing away (pushed there tail first, or just off the runway) has to turn round, but the stop is the same.
+    /// </summary>
     private static TaxiNode? BehindTheStop(TaxiGraph graph, TaxiNode stop, Func<TaxiNode, TaxiNode, double, bool> isFurtherOut,
         double lat, double lon, double headingTrue)
     {
         TaxiNode? best = null;
-        double bestOff = MaxOffHeadingDegrees;
+        double bestOff = double.MaxValue;
         foreach (var back in Neighbours(graph, stop))
         {
             if (!isFurtherOut(back, stop, -0.5)) continue;
             double inward = NavigationCalculator.CalculateBearing(back.Latitude, back.Longitude, stop.Latitude, stop.Longitude);
-            double off = Math.Abs(((inward - headingTrue) % 360.0 + 540.0) % 360.0 - 180.0);
-            if (off > bestOff || MetresPast(stop, inward, lat, lon) > RouteRunwayCrossings.StopPassedToleranceMetres) continue;
+            double off = DegreesApart(inward, headingTrue);
+            if (off >= bestOff || MetresPast(stop, inward, lat, lon) > RouteRunwayCrossings.StopPassedToleranceMetres) continue;
             best = back;
             bestOff = off;
         }
@@ -123,8 +126,26 @@ public static class RouteStartAtHold
     /// <summary>Where no line is drawn, the stop is the last node at least this far from the runway entry.</summary>
     public const double SyntheticBackoffMetres = 60.0;
 
-    // Facing the stop: beyond a right angle the aircraft is leaving the runway, or was pushed there tail first.
-    private const double MaxOffHeadingDegrees = 90.0;
+    /// <summary>
+    /// The aircraft is on the segment to within <see cref="RouteRunwayCrossings.RouteJoinMaxCrossTrackMetres"/>, so a first node far
+    /// behind it is nothing to warn of. On an apron further off, the route does begin far from it.
+    /// </summary>
+    public static bool IsOnSegment(TaxiNode from, TaxiNode to, double lat, double lon)
+    {
+        double inward = NavigationCalculator.CalculateBearing(from.Latitude, from.Longitude, to.Latitude, to.Longitude);
+        double past = MetresPast(to, inward, lat, lon);
+        double metres = TaxiGraph.FastDistanceMeters(to.Latitude, to.Longitude, lat, lon);
+        double sideways = Math.Sqrt(Math.Max(0.0, metres * metres - past * past));
+        return sideways <= RouteRunwayCrossings.RouteJoinMaxCrossTrackMetres
+               && past <= RouteRunwayCrossings.StopPassedToleranceMetres
+               && -past <= TaxiGraph.FastDistanceMeters(from.Latitude, from.Longitude, to.Latitude, to.Longitude);
+    }
+
+    /// <summary>The aircraft faces along the segment rather than back along it.</summary>
+    public static bool IsFacingAlong(TaxiNode from, TaxiNode to, double headingTrue)
+        => DegreesApart(NavigationCalculator.CalculateBearing(from.Latitude, from.Longitude, to.Latitude, to.Longitude), headingTrue) <= 90.0;
+
+    private static double DegreesApart(double a, double b) => Math.Abs(((a - b) % 360.0 + 540.0) % 360.0 - 180.0);
 
     /// <summary>How far past the stop the aircraft is, along the way in; negative short of it.</summary>
     private static double MetresPast(TaxiNode stop, double inwardBearing, double lat, double lon)

@@ -90,10 +90,39 @@ public class RouteStartAtHoldTests
     public void An_aircraft_well_past_the_line_is_not_taken_back_to_it()
         => Assert.True(North(Load(108).Segments[0].FromNode) <= 121.0);
 
-    // Off the runway and stopped with the line behind it: the route must not open by turning towards the way it is facing first.
-    [Fact]
-    public void An_aircraft_facing_away_from_the_runway_starts_as_before()
-        => Assert.Equal(121.0, North(Load(125, heading: 0).Segments[0].FromNode));
+    // Pushed back there tail first, or just off the runway and going back: it has to turn round, and it is told so. The line still stops it.
+    [Theory]
+    [InlineData(125)]
+    [InlineData(130)]
+    public void An_aircraft_facing_away_from_the_runway_turns_round_and_holds_at_the_line(double north)
+    {
+        foreach (bool cleared in new[] { true, false })
+        {
+            var manager = LoadInto(north, heading: 0, cleared);
+            Assert.Equal(121.0, North(manager.CurrentRoute!.Segments[^1].ToNode));
+            Assert.True(manager.CurrentRoute!.Segments[^1].IsHoldShortPoint);
+            Assert.NotNull(manager.LastRouteInitialTurnCue);
+        }
+    }
+
+    // On an apron 200 m beside L, with the line's node the nearest one ahead: the route holds at the line, and the pilot hears how far off it begins.
+    [Theory]
+    [InlineData(100)]
+    [InlineData(85)]
+    public void From_an_apron_beside_it_the_line_stops_the_route_and_the_far_start_is_said(double heading)
+    {
+        var graph = Field(new List<TaxiPath>
+        {
+            T("L", 15, 700, 15, 121, endType: "HSND"), T("L", 15, 121, 15, 60, startType: "HSND"), T("L", 15, 60, 15, 6),
+        });
+        var manager = new TaxiGuidanceManager(new SpeechCapture());
+        Assert.Null(manager.LoadRoute(new NoAirport(), "TEST", RunwayFixture.Lat(125), RunwayFixture.Lon(-185), heading,
+            At(graph, 15, 6).NodeId, "Runway 09", null,
+            destinationHeading: 90, destinationThresholdLat: RunwayFixture.Lat(0), destinationThresholdLon: RunwayFixture.Lon(60),
+            destinationHeadingTrue: 90, isRunwayDestination: true, prebuiltGraph: graph));
+        Assert.Equal(121.0, North(manager.CurrentRoute!.Segments[^1].ToNode));
+        Assert.Contains("the route begins", manager.LastRouteStartWarning);
+    }
 
     private static TaxiNode At(TaxiGraph graph, double east, double north)
         => graph.FindNearestNode(RunwayFixture.Lat(north), RunwayFixture.Lon(east))!;

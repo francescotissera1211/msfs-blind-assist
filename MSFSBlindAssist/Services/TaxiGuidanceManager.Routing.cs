@@ -534,7 +534,7 @@ public partial class TaxiGuidanceManager
             int settledStartNodeId = 0;
             // The start picked on the aircraft's own runway [RTE-37]; 0 for every other start.
             int runwayStartNodeId = 0;
-            bool startsAtHold = false;   // RouteStartAtHold: the first node lies behind the aircraft, at the far end of its own segment
+            bool startsAtHold = false;   // RouteStartAtHold moved the start one node back
 
             if (isCrossComponentRoute)
             {
@@ -1358,7 +1358,8 @@ public partial class TaxiGuidanceManager
                 double startGapM = TaxiGraph.FastDistanceMeters(
                     aircraftLat, aircraftLon, firstRouteNode.Latitude, firstRouteNode.Longitude);
                 // A start picked on the aircraft's own runway is a roll along it, not a far-away route.
-                if (startGapM > RouteStartGate.FAR_START_WARN_M && _routeStartGapMeters <= 0.0 && !startsAtHold)
+                if (startGapM > RouteStartGate.FAR_START_WARN_M && _routeStartGapMeters <= 0.0
+                    && !(startsAtHold && RouteStartAtHold.IsOnSegment(firstRouteNode, route.Segments[0].ToNode, aircraftLat, aircraftLon)))
                     routeStartWarning =
                         $"Warning: the route begins {FormatDistance(startGapM)} from your position.";
             }
