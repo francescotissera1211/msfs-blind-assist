@@ -116,6 +116,23 @@ public class GsxBillingTimerAnnouncerTests
         Assert.Equal("GPU operations timer running.", Assert.Single(said));
     }
 
+    // "Restart GSX" with the jetways docked (OMDB B24, 2026-12-27): the engine stopped, settled its invoice and sent one more billing
+    // patch with the jetway's clock at zero, which was said as "Jetway operations timer running." 36 s before the restarted engine's.
+    [Fact]
+    public void A_billing_patch_of_a_stopped_engine_is_no_reading()
+    {
+        var state = new GsxRemoteState();
+        state.Apply(GsxFrame.Parse("""{"type":"hello","protocol":1,"gsxRunning":true}"""));
+        state.Apply(GsxFrame.Parse("""{"type":"snapshot","billing":{"timers":[]}}"""));
+        Assert.True(MSFSBlindAssist.Services.GsxService.BillingPublished(state));
+
+        state.Apply(GsxFrame.Parse("""{"type":"event","topic":"engine","gsxRunning":false,"restarting":true}"""));
+        Assert.False(MSFSBlindAssist.Services.GsxService.BillingPublished(state));
+
+        state.Apply(GsxFrame.Parse("""{"type":"event","topic":"engine","gsxRunning":true}"""));
+        Assert.True(MSFSBlindAssist.Services.GsxService.BillingPublished(state));
+    }
+
     [Fact]
     public void Two_timers_sharing_a_subservice_are_tracked_separately()
     {

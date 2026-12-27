@@ -984,11 +984,14 @@ public sealed class GsxService : IDisposable
         // reading that GSX actually made.
         // An OBJECT-valued key: GSX does publish null-valued snapshot keys
         // ("prompt": null in the live fixture), and a null billing is no reading.
-        bool billingPublished = _state.TryGet("billing", out var billingEl)
-                                && billingEl.ValueKind == JsonValueKind.Object;
-        foreach (string phrase in _timerAnnouncer.Update(Billing, DateTime.UtcNow, billingPublished))
+        foreach (string phrase in _timerAnnouncer.Update(Billing, DateTime.UtcNow, BillingPublished(_state)))
             Announce(phrase, GsxSpeechSource.BillingTimer);
     }
+
+    /// <summary>Whether the state holds a billing reading of GSX's running engine. A stopped one still sends a patch while it settles
+    /// the invoice, a docked jetway's clock back at zero: no connection starts there.</summary>
+    internal static bool BillingPublished(GsxRemoteState state) =>
+        state.GsxRunning && state.TryGet("billing", out var billing) && billing.ValueKind == JsonValueKind.Object;
 
     /// <summary>
     /// Reparses the invoice and announces it AT MOST ONCE — and never one that was
