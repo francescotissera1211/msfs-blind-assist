@@ -8,7 +8,7 @@ namespace MSFSBlindAssist.Tests;
 /// <summary>
 /// Calculate pressed while the aircraft stands at the hold line of the runway it is routed to. OTHH 34L on L, 2026-12-27: the route
 /// started ON that line's node, so the line was behind its first segment and could not stop it. The stop came at the next place the
-/// route offered: 17 m from the runway's centreline, or, on a longer way round, at another taxiway's hold.
+/// route offered: another taxiway's hold after a way round, or, on a drawn-out entry as here, 53 m from the runway's centreline.
 /// </summary>
 public class RouteStartAtHoldTests
 {

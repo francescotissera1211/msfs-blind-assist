@@ -71,6 +71,8 @@ This gives the pilot the connector name (`Hold short taxiway A5`) instead of a g
 
 The destination name passed to `TruncateToHoldShort` (e.g. `09R`) is stamped onto the final segment's `HoldShortRunway` so the announcement is specific ("Hold short runway 09 Right") even when the hold-short node itself has no runway label.
 
+**A route calculated at that hold line** (2026-12-27, OTHH 34L on L). Only a segment's END can be the stop, and the node nearest to an aircraft waiting at the line is the line's own (without a clearance, where the start is the nearest node ahead, the node just beyond it). The route then started past the line, and the stop came at the next place it offered: 53 m from the centreline on a drawn-out entry, or at another taxiway's hold after a way round. `Navigation.RouteStartAtHold.Find` starts such a route one node further out, so the line ends its first segment. Only for a runway destination, with the aircraft facing the line, off the runway's clear margin and at most `RouteRunwayCrossings.StopPassedToleranceMetres` (10 m) past it; never for a landing-exit route or a route that starts with a lead-in. An off-route recalculation does not need it: none runs within `NEAR_DESTINATION_SUPPRESS_RECALC_M` of the destination.
+
 ### ATC-constrained routing
 
 The router follows the pilot's clearance in order, not the globally shortest path:

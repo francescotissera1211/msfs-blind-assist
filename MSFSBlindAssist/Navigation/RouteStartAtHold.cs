@@ -5,9 +5,9 @@ namespace MSFSBlindAssist.Navigation;
 /// <summary>
 /// The start of a route calculated at the hold line of the runway it goes to. The node nearest to an aircraft stopped at that line is the
 /// line's own, and a route that starts there has the line behind its first segment: only a segment's END can be the destination stop
-/// (<c>TaxiGuidanceManager.TruncateToHoldShort</c>), so the stop came at the next place the route offered. OTHH 34L on L, 2026-12-27:
-/// 17 m from the runway's centreline, or at another taxiway's hold after a way round. Starting one node back makes the line the
-/// end of the first segment again, where the stop is placed and called as on the way there.
+/// (<c>TaxiGuidanceManager.TruncateToHoldShort</c>), so the stop came at the next place the route offered: OTHH 34L on L, 2026-12-27, at
+/// another taxiway's hold after a way round; on a drawn-out entry, 53 m from the centreline. Starting one node back makes the line
+/// the end of the first segment again, where the stop is placed and called as on the way there.
 /// </summary>
 public static class RouteStartAtHold
 {
