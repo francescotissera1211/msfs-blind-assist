@@ -194,7 +194,7 @@ public class A350NdWindowEfisTests
     // Arm runway said nothing with no runway chosen (OMDB, 2026-12-27: the box was empty, the arrival's map not loaded).
     [Theory]
     [InlineData(true, "Choose a landing runway, then Arm runway.")]
-    [InlineData(false, "No landing runway is listed yet: press Read exits first.")]
+    [InlineData(false, "No landing runway is listed yet. With an arrival in the flight plan, press Read exits.")]
     public async Task Arm_runway_with_none_chosen_says_what_to_do(bool listed, string expected)
     {
         var speech = new SpeechCapture();
@@ -202,6 +202,18 @@ public class A350NdWindowEfisTests
         await form.FillRunwaysAsync();
         await form.ArmRunwayAsync();
         Assert.Equal(new[] { expected }, speech.All);
+    }
+
+    // "Press Read exits" would be the wrong answer while that is what the ND is busy with.
+    [Fact]
+    public async Task Arm_runway_while_the_exits_are_read_says_that_the_nd_is_busy()
+    {
+        var speech = new SpeechCapture();
+        using var form = WithRunways(null, speech: speech);
+        typeof(A350NdWindow).GetField("_arming", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(form, true);
+        await form.ArmRunwayAsync();
+        Assert.Equal(new[] { A350NdWindow.StillBusy }, speech.All);
     }
 
     // The owner, 2026-12-21: after Read exits the box "only shows the runway that is actually selected as the landing runway, so

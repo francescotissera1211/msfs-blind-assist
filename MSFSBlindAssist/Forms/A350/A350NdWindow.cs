@@ -600,8 +600,9 @@ public sealed class A350NdWindow : Form
         int side = Side;
         if (_runways.SelectedItem is not string rwy)
         {
-            _announcer.Announce(_runways.Items.Count > 0 ? "Choose a landing runway, then Arm runway."
-                : "No landing runway is listed yet: press Read exits first.");
+            if (_arming || _input.Busy) _announcer.AnnounceImmediate(StillBusy);
+            else _announcer.Announce(_runways.Items.Count > 0 ? "Choose a landing runway, then Arm runway."
+                : "No landing runway is listed yet. With an arrival in the flight plan, press Read exits.");
             return;
         }
         await RunAsync(side, A350BtvArming.RunwaySteps(rwy, KnobNow(side, true), KnobNow(side, false), _runwaysAirport),
