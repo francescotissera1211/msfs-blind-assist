@@ -28,6 +28,18 @@ public class GsxBillingTimerAnnouncerTests
         Assert.Empty(a.Update(Billing(("Jetway operations", 0.1, true, 0)), T0));
     }
 
+    // GSX publishes its first billing reading as the first connection of the flight is made: the jetways docked at 22:09:52 (OTHH,
+    // 2026-12-26) and nothing said that their timer ran.
+    [Fact]
+    public void A_timer_that_starts_with_the_first_reading_is_announced()
+    {
+        var a = new GsxBillingTimerAnnouncer();
+        a.Update(GsxBilling.Empty, T0, billingPublished: false);
+        Assert.Equal("Jetway operations timer running.",
+            Assert.Single(a.Update(Billing(("Jetway operations", 0.001, true, 0)), T0.AddSeconds(1))));
+        Assert.Empty(a.Update(Billing(("Jetway operations", 0.002, true, 0)), T0.AddSeconds(5)));
+    }
+
     [Fact]
     public void A_timer_that_starts_running_is_announced()
     {
