@@ -680,6 +680,6 @@ Read or pressed by code that runs on 2.0.0, but not yet seen in the state that p
   their usual displays and draw "AUTOSAVE IN PROGRESS (MAX 15 SECONDS)" alone: every display window says so. The tablet's and the OIS's pause box shows
   its toolbar text without a button. Said as "Sim paused" and "Sim unpaused" (`A350PauseAlerts`).
 - **The refuel panel**: no panel or reader built.
-- **The printer**: its titles and its status lights not checked against a 2.0.0 print.
+- **The printer**: its status lights not checked against a 2.0.0 print (its titles are: `A350PrintoutTests`).
 - **Pauses**: the autopilot-disconnect protection's pause.
 - **Panels**: the 18 typed rows the sweep did not drive.
