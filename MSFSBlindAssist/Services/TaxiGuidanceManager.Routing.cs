@@ -740,6 +740,19 @@ public partial class TaxiGuidanceManager
                 return Fail("Could not find a nearby taxiway node.");
             }
 
+            // At the destination runway's own hold line the nearest node is the line itself, which a route that
+            // starts there cannot stop at: start one node back.
+            if (isRunwayDestination && !landingRolloutRoute && runwayStart == null && !attemptLeadIn
+                && string.IsNullOrEmpty(startTaxiwayName))
+            {
+                var beforeLine = RouteStartAtHold.Find(_graph, startNode,
+                    destinationName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase) ? destinationName.Substring(7).Trim() : null,
+                    aircraftLat, aircraftLon, headingTrue);
+                if (beforeLine.NodeId != startNode.NodeId)
+                    _guidanceLog.Info($"Route start at the runway's hold line {startNode.NodeId}: from node {beforeLine.NodeId} instead");
+                startNode = beforeLine;
+            }
+
             // Calculate route.
             // The node the ROUTE actually starts from. Normally startNode, but the lead-in
             // fallback below rebuilds from firstTwNode — and the holding-point pin re-routes
