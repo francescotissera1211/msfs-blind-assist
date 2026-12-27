@@ -118,8 +118,10 @@ public sealed class GsxServiceAnnouncer
             if (_previous.TryGetValue(s.Id, out var was) && _baselined)
             {
                 Tick(s.Id);
+                int before = said.Count + bypassed.Count;
+                bool ended = was.State != now.State;
 
-                if (was.State != now.State)
+                if (ended)
                 {
                     // A service that changed state starts its counters over
                     // (available -> performing on a turnaround replays 0..N),
@@ -140,12 +142,9 @@ public sealed class GsxServiceAnnouncer
                             bypassed.Add(Name(s));
                         }
                         if (!another) said.Add(statePhrase);
-                        Spoke(s.Id);
                     }
 
                     EmitStateChange(s, was.State, now.State, statePhrase);
-                    // The run just ended: flush its tally before the gates start over.
-                    FlushSummary(s.Id, now.State);
                     // The crew lines stay known: one still standing is no news because the
                     // state moved ("Pushback raising towbar wheels." was read twice in 13 s). A new run's differ, come after a blank, or count from the start again.
                     _spoken[s.Id] = new Spoken(null, null, null, null,
@@ -154,12 +153,10 @@ public sealed class GsxServiceAnnouncer
                 else if (BusPhrase(s, was, now) is { Length: > 0 } busPhrase)
                 {
                     said.Add(busPhrase);
-                    Spoke(s.Id);
                 }
                 else if (ProgressPhrase(s, was, now, nowUtc) is { Length: > 0 } p)
                 {
                     said.Add(p);
-                    Spoke(s.Id);
                 }
 
                 // ADDITIVE, deliberately outside the else-chain above. The chain picks ONE
@@ -172,8 +169,11 @@ public sealed class GsxServiceAnnouncer
                 if (StatusNarrationPhrase(s) is { Length: > 0 } narration)
                 {
                     said.Add(narration);
-                    Spoke(s.Id);
                 }
+
+                // Once a tick, whatever it said, and in the run the tick ended: only then does the summary reconcile.
+                if (said.Count + bypassed.Count > before) Spoke(s.Id);
+                if (ended) FlushSummary(s.Id, now.State);
             }
 
             else if (!_baselined && GsxStatusNarration.VehicleLines(s.StatusText) is { Count: > 0 } standing)
@@ -184,7 +184,6 @@ public sealed class GsxServiceAnnouncer
                 if (standing.Where(GsxStatusNarration.WaitsForThePilot).ToList() is { Count: > 0 } waiting)
                 {
                     said.Add($"{Name(s)} {string.Join(", ", waiting)}.");
-                    Spoke(s.Id);
                 }
             }
 
