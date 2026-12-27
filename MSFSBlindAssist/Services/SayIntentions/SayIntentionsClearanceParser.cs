@@ -205,14 +205,25 @@ public static class SayIntentionsClearanceParser
         return match.Success ? CleanRunway(NormalizeSpokenRunway(match.Groups["runway"].Value)) : null;
     }
 
+    // A holding point may be named first ("holding point Lima 2, runway 34L"), but never past a word that starts another instruction.
+    private const string HoldingPoint =
+        @"HOLD(?:ING)?[\s-]+POINT(?:\s+(?:OF|AT|FOR))?(?:\s+THE)?" +
+        @"(?:(?:\s+(?!(?:RUNWAYS?|CROSS(?:ING)?|HOLD(?:ING)?|SHORT|REMAIN|VIA|TAXI|THEN|AND)\b)[A-Z0-9]+){1,3}?[\s,-]+RUNWAY\s*" +
+        @"|" + PrefixToRunway + @")";
+
+    // "Runway 34L, taxi via ...": not where the words before it say hold short of it, cross it or leave it.
+    private const string NotARunwayLeftOrPassed =
+        @"(?<!\b(?:SHORT|OF|CROSS(?:ING|ED)?|CLEAR|VACAT(?:E|ED|ING)|EXIT(?:ED|ING)?|LEAV(?:E|ING)|OFF|ON)\s+(?:THE\s+)?)";
+
     private static readonly Regex TaxiToRunwayCapture = new(
-        @"\bTAXI\s+TO\s+(?:THE\s+)?(?:" + HoldPrefix + PrefixToRunway + @"|RUNWAY\s*)(?<runway>" + RunwayToken + @")",
+        @"\bTAXI\s+TO\s+(?:THE\s+)?(?:" + HoldingPoint + @"|RUNWAY\s*)(?<runway>" + RunwayToken + @")" +
+        @"|" + NotARunwayLeftOrPassed + @"\bRUNWAY\s+(?<runway>" + RunwayToken + @")\s*,?\s*TAXI\s+VIA\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    /// <summary>The runway in "taxi to runway X" or "taxi to (the) holding point runway X", or null.
+    /// <summary>The runway in "taxi to runway X", "taxi to (the) holding point (L,) runway X" or "runway X, taxi via", or null.
     /// <see cref="ParseDestinationRunway"/> misses the second, whose hold phrase is masked, and takes any other
     /// runway the clearance names, the one just landed on included. Only words that SEND the aircraft to the
-    /// runway may outrank a standing arrival gate ([SI-5]).</summary>
+    /// runway may outrank a standing arrival gate ([SI-5]); "taxi to hold short of runway X" sends it to a line on the way.</summary>
     public static string? ParseTaxiToRunway(string? clearance)
     {
         if (string.IsNullOrWhiteSpace(clearance)) return null;

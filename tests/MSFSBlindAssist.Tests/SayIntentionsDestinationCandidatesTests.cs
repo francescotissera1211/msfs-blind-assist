@@ -253,6 +253,12 @@ public class SayIntentionsDestinationCandidatesTests
     [InlineData("Emirates 844 Super, taxi to the holding point of runway three four left via W1, J, L.")]
     [InlineData("Taxi to holding point 34L via W1, J, L.")]
     [InlineData("Taxi to runway 34L via W1, J, L.")]
+    // The holding point named before the runway, and the usual wording in the United States.
+    [InlineData("Taxi to holding point L, runway 34L, via W1, J, L.")]
+    [InlineData("Taxi to holding point Lima 2 runway 34L via W1, J, L.")]
+    [InlineData("Runway 34L taxi via W1, J, L.")]
+    [InlineData("Emirates 844 Super, runway 34L, taxi via W1, J, L, hold short of runway 34R.")]
+    [InlineData("Runway three four left, taxi via W1, J, L.")]
     public void A_departure_clearance_wins_over_the_last_landings_gate(string clearance)
     {
         var (candidates, arrivalGate) = MainForm.BuildSayIntentionsDestinationCandidates(
@@ -275,6 +281,14 @@ public class SayIntentionsDestinationCandidatesTests
     [InlineData("Taxi via W1, J, hold short of runway 34L.", "34L")]
     [InlineData("Taxi via W1, J, cross runway 34L, L.", "34L")]
     [InlineData("Taxi to gate B9 via W1, J, holding point runway 34L.", "34L")]
+    [InlineData("Taxi to hold short of runway 34L via W1, J, L.", "34L")]
+    [InlineData("Taxi to holding point L, cross runway 34L, via J.", "34L")]
+    [InlineData("Taxi to holding point L, hold short of runway 34L.", "34L")]
+    [InlineData("Hold short of runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Cross runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("When clear of runway 34L taxi via W1, J, L.", "34L")]
+    [InlineData("Vacate runway 34L, taxi via W1, J, L.", "34L")]
+    [InlineData("Exit the runway 34L, taxi via W1, J, L.", "34L")]
     [InlineData("", "34L")]
     public void The_assigned_gate_stays_the_destination_without_both_signs(string clearance, string? routeEnd)
     {
