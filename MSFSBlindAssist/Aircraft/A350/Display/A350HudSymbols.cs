@@ -49,9 +49,11 @@ internal static class A350HudSymbols
 
     private static readonly (float X, float Y) RollPointer = (225, 6), Slip = (216, 37);
 
-    /// <summary>The ILS's scales and their marks, whole and, off the scale, half: a dot is 54 px on both.</summary>
-    private static readonly (float X, float Y) LocalizerScale = (1715, 20), LocalizerMark = (1757, 70), LocalizerHalf = (1703, 70),
-        GlideslopeScale = (1996, 20), GlideslopeMark = (1972, 169), GlideslopeHalf = (-1996, -257);
+    /// <summary>The ILS's scales and their marks: a dot is 54 px on both. Off the scale a mark is half: the picture's left half (18 x 25)
+    /// and lower half (24 x 18), and each turned round for the other end, its pattern then counting back from its far corner.</summary>
+    private static readonly (float X, float Y) LocalizerScale = (1715, 20), LocalizerMark = (1757, 70), LocalizerLeftHalf = (1703, 70),
+        LocalizerRightHalf = (-1721, -95), GlideslopeScale = (1996, 20), GlideslopeMark = (1972, 169), GlideslopeLowerHalf = (1972, 239),
+        GlideslopeUpperHalf = (-1996, -257);
     private const float DotPx = 54;
 
     private static float MiddleX(DrawnShape s) => (s.X0 + s.X1) / 2;
@@ -128,12 +130,12 @@ internal static class A350HudSymbols
         if (Sprite(capture, LocalizerScale) is { } row)
         {
             if (Sprite(capture, LocalizerMark) is { } mark) yield return A350PfdDeviation.Said(true, (MiddleX(mark) - MiddleX(row)) / DotPx, false) + ", green";
-            else if (Sprite(capture, LocalizerHalf) is { } half) yield return A350PfdDeviation.Said(true, MiddleX(half) - MiddleX(row), true) + ", green";
+            else if ((Sprite(capture, LocalizerLeftHalf) ?? Sprite(capture, LocalizerRightHalf)) is { } half) yield return A350PfdDeviation.Said(true, MiddleX(half) - MiddleX(row), true) + ", green";
         }
         if (Sprite(capture, GlideslopeScale) is { } column)
         {
             if (Sprite(capture, GlideslopeMark) is { } mark) yield return A350PfdDeviation.Said(false, (MiddleY(mark) - MiddleY(column)) / DotPx, false) + ", green";
-            else if (Sprite(capture, GlideslopeHalf) is { } half) yield return A350PfdDeviation.Said(false, MiddleY(half) - MiddleY(column), true) + ", green";
+            else if ((Sprite(capture, GlideslopeLowerHalf) ?? Sprite(capture, GlideslopeUpperHalf)) is { } half) yield return A350PfdDeviation.Said(false, MiddleY(half) - MiddleY(column), true) + ", green";
         }
     }
 }

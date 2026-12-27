@@ -270,6 +270,26 @@ public class A350HudTests
         foreach (string mark in marks) Assert.Contains(mark + ", green", lines);
     }
 
+    // Beyond its scale a mark is half drawn: the picture holds the lower and the left half, and the other two are those turned round.
+    [Fact]
+    public void A_mark_beyond_its_scale_says_its_side()
+    {
+        var above = Read("v2_hud_cpt_flight1_095");
+        Assert.Contains("More than 2 dots above glideslope, green", above);
+        Assert.Contains("More than 2 dots right of localizer, green", above);
+        Assert.Contains("More than 2 dots below glideslope, green", Read("v2_hud_cpt_flight5_fin30l_05"));
+    }
+
+    // The right half was in none of 700 recordings: here the left one turned round and put at the scale's right end (its middle at x 800).
+    [Fact]
+    public void A_localizer_mark_at_the_scales_right_end_is_left_of_the_localizer()
+    {
+        var capture = A350Fixtures.Capture("v2_hud_cpt_flight1_095.json");
+        var turned = capture.Shapes!.Select(s => !A350GroundDisplays.IsHudSprite(s, 1703, 70) ? s
+            : s with { X0 = 1600 - s.X1, X1 = 1600 - s.X0, PatternA = -1, PatternD = -1, PatternX = 1600 - s.X1 + 1703 + 18, PatternY = s.Y0 + 70 + 25 }).ToArray();
+        Assert.Contains("More than 2 dots left of localizer, green", A350GroundDisplays.ReadHud(capture with { Shapes = turned }));
+    }
+
     // A mark parked at the tape's end is not on it, and the linear deviation's dot on the altitude tape is no speed.
     [Fact]
     public void A_mark_off_the_tape_is_not_read()
