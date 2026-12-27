@@ -205,6 +205,21 @@ public static class SayIntentionsClearanceParser
         return match.Success ? CleanRunway(NormalizeSpokenRunway(match.Groups["runway"].Value)) : null;
     }
 
+    private static readonly Regex TaxiToRunwayCapture = new(
+        @"\bTAXI\s+TO\s+(?:THE\s+)?(?:" + HoldPrefix + PrefixToRunway + @"|RUNWAY\s*)(?<runway>" + RunwayToken + @")",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>The runway in "taxi to runway X" or "taxi to (the) holding point runway X", or null.
+    /// <see cref="ParseDestinationRunway"/> misses the second, whose hold phrase is masked, and takes any other
+    /// runway the clearance names, the one just landed on included. Only words that SEND the aircraft to the
+    /// runway may outrank a standing arrival gate ([SI-5]).</summary>
+    public static string? ParseTaxiToRunway(string? clearance)
+    {
+        if (string.IsNullOrWhiteSpace(clearance)) return null;
+        var match = TaxiToRunwayCapture.Match(clearance);
+        return match.Success ? CleanRunway(NormalizeSpokenRunway(match.Groups["runway"].Value)) : null;
+    }
+
     /// <summary>The runway the clearance says to hold short OF, or null. First of
     /// <see cref="ParseHoldShortRunways"/> — kept because most clearances hold short
     /// of exactly one runway and most callers want exactly that.</summary>

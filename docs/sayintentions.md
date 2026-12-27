@@ -1897,16 +1897,25 @@ Everywhere else — departures (at the departure airport `flight_destination` di
 an arrival where SayIntentions has not yet published the gate — the pre-existing order
 stands: clearance runway, clearance gate, departure runway, arrival runway.
 
-**Accepted residual, deliberately undesigned-for:** a departure imported while the
-PREVIOUS leg's arrival record still stands (a turnaround before the next SI flight is
-filed, or a round-robin plan whose `flight_destination` equals the departure airport)
-lands in the gate-only branch and cannot seat its cleared runway. When flight.json rolls
-those fields is unobserved (the wire-format caveat above), and in the normal SI workflow
-filing the next flight — which a taxi clearance presupposes — rolls them. The failure is
-loud and diagnosable (the abort names the gate; `destProbe=` in sayintentions.log records
-every candidate and why it missed, including the distance from the published coordinate
-to the nearest stand). Revisit only against a live capture showing a departure clearance
-alongside a standing arrival record.
+**A departure on which the last landing's record still stands** (a turnaround before the
+next SI flight is filed, or a round-robin plan whose `flight_destination` equals the
+departure airport) is the one exception. Until 2026-12-27 it was an accepted residual, to
+be revisited only against a live capture. The capture: OTHH, an aircraft pushed back from
+C8, `flight_destination` OTHH and `assigned_gate` "Gate B9" left from the landing before.
+Ground said "Taxi to holding point runway 34L via W1, J, L." and `taxi_route` read
+"W1, J, L, RWY34L"; the import seated gate B9 and led 5.6 km round the airport to it. The
+failure was not loud as this section used to claim, because the old gate exists at the
+airport and so seats.
+
+`BuildSayIntentionsDestinationCandidates` now offers that runway, and nothing else, when
+two signs agree: the controller SENDS the aircraft to it ("taxi to runway X", "taxi to
+holding point runway X": `SayIntentionsClearanceParser.ParseTaxiToRunway`) and names no
+gate, and `taxi_route` ends at the same runway. Neither sign is enough alone. A landing
+runway named in passing ("runway 24R, exit right at C4, taxi to the gate via …") is not
+"taxi to", and a hold short or a crossing on the way in leaves `taxi_route` ending at a
+taxiway. If that runway cannot be seated either, the import stops as any other does.
+Without `taxi_route` the gate still wins: the transcript alone was the source of the two
+failures above.
 
 A gate candidate is resolved in **three steps** — its name, then this scenery's own other
 names for it, then the coordinate SayIntentions published beside the name. Each is weaker
