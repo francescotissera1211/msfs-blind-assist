@@ -3,76 +3,135 @@ using MSFSBlindAssist.Database.Models;
 namespace MSFSBlindAssist.Navigation;
 
 /// <summary>
-/// The start of a route calculated at the hold line of the runway it goes to. The node nearest to an aircraft stopped at that line is the
-/// line's own, and a route that starts there has the line behind its first segment: only a segment's END can be the destination stop
-/// (<c>TaxiGuidanceManager.TruncateToHoldShort</c>), so the stop came at the next place the route offered: OTHH 34L on L, 2026-12-27, at
-/// another taxiway's hold after a way round; on a drawn-out entry, 53 m from the centreline. Starting one node back makes the line
-/// the end of the first segment again, where the stop is placed and called as on the way there.
+/// The start of a route calculated where the aircraft already waits for the runway it goes to. The node nearest to it is the stop's own,
+/// and a route that starts there has the stop behind its first segment: only a segment's END can be the destination stop
+/// (<c>TaxiGuidanceManager.TruncateToHoldShort</c>), so the stop came at the next place the route offered, or nowhere: OTHH 34L on L,
+/// 2026-12-27, at another taxiway's hold after a way round; on a drawn-out entry, 53 m from the centreline. Starting one node back makes
+/// the stop the end of the first segment again, where it is placed and called as on the way there.
 /// </summary>
 public static class RouteStartAtHold
 {
     /// <summary>
     /// The node to start from instead of <paramref name="start"/>: the next one out from the runway, on the way the aircraft came, or
-    /// <paramref name="start"/> itself unless that is a hold line of <paramref name="destDesignator"/>'s runway, or the node next in from
-    /// one the aircraft stands at, with the aircraft at or short of the line (<see cref="RouteRunwayCrossings.StopPassedToleranceMetres"/>,
-    /// as for every other stop), facing it, and off the pavement.
+    /// <paramref name="start"/> itself unless the aircraft stands at a stop of <paramref name="destDesignator"/>'s runway: at or short of
+    /// it (<see cref="RouteRunwayCrossings.StopPassedToleranceMetres"/>, as for every other stop), facing it, and off the pavement.
+    /// The stops are the ones <c>TruncateToHoldShort</c> can choose: a scenery hold line, the picked holding point, and, at an entry
+    /// with neither, the last node far enough back.
     /// </summary>
-    public static TaxiNode Find(TaxiGraph graph, TaxiNode start, string? destDesignator,
-        double aircraftLat, double aircraftLon, double aircraftHeadingTrue)
+    /// <param name="entry">The runway entry the route goes to.</param>
+    /// <param name="pickedHoldNodeId">The node of the holding point the pilot picked, 0 for none.</param>
+    /// <param name="firstCleared">The first taxiway of the clearance: a stop on another one is not on the way.</param>
+    public static TaxiNode Find(TaxiGraph graph, TaxiNode start, string? destDesignator, TaxiNode? entry, int pickedHoldNodeId,
+        string? firstCleared, double aircraftLat, double aircraftLon, double aircraftHeadingTrue)
     {
         var centerline = string.IsNullOrWhiteSpace(destDesignator) ? null
             : graph.RunwayCenterlines.FirstOrDefault(c => c != null && RouteRunwayCrossings.CenterlineHasDesignator(c, destDesignator));
-        if (centerline == null
-            || RouteRunwayCrossings.RunwayWithinClearMargin(graph.RunwayCenterlines, aircraftLat, aircraftLon) != null)
+        if (centerline == null || RouteRunwayCrossings.RunwayUnder(graph.RunwayCenterlines, aircraftLat, aircraftLon) != null)
             return start;
 
         var shape = RunwayShape.For(centerline);
         double Out(TaxiNode n) => Math.Abs(shape.Project(n.Latitude, n.Longitude).Lateral);
-        bool IsLine(TaxiNode n) => n.Type is TaxiNodeType.HoldShort or TaxiNodeType.ILSHoldShort
-            && RouteRunwayCrossings.HoldNodeDesignators(null, n.HoldShortName)
-                .Any(d => RouteRunwayCrossings.CenterlineHasDesignator(centerline, d));
+        double FromAircraft(TaxiNode n) => TaxiGraph.FastDistanceMeters(n.Latitude, n.Longitude, aircraftLat, aircraftLon);
+        double FromEntry(TaxiNode n) => entry == null ? double.MaxValue
+            : TaxiGraph.FastDistanceMeters(n.Latitude, n.Longitude, entry.Latitude, entry.Longitude);
 
-        // Without a clearance the start is the nearest node AHEAD, so from a line just under the nose it is the one beyond.
-        var line = IsLine(start) ? start
-            : NextOut(graph, start, Out).Where(IsLine)
-                .Where(n => TaxiGraph.FastDistanceMeters(n.Latitude, n.Longitude, aircraftLat, aircraftLon)
-                            <= RouteRunwayCrossings.RouteJoinMaxCrossTrackMetres)
-                .MinBy(n => TaxiGraph.FastDistanceMeters(n.Latitude, n.Longitude, aircraftLat, aircraftLon));
-        if (line == null) return start;
+        bool IsScenerysLine(TaxiNode n)
+        {
+            if (n.Type is not (TaxiNodeType.HoldShort or TaxiNodeType.ILSHoldShort)) return false;
+            var named = RouteRunwayCrossings.HoldNodeDesignators(null, n.HoldShortName);
+            return named.Count == 0 || FromEntry(n) <= DestinationHoldNearMetres
+                || named.Any(d => RouteRunwayCrossings.CenterlineHasDesignator(centerline, d));
+        }
+        // Only for a taxiway without a line of its own there: the last node that is far enough from the entry and clear of every runway.
+        bool FarEnoughBack(TaxiNode n) => FromEntry(n) >= SyntheticBackoffMetres
+            && RouteRunwayCrossings.RunwayWithinClearMargin(graph.RunwayCenterlines, n.Latitude, n.Longitude) == null;
+        bool IsLastNodeFarEnoughBack(TaxiNode n)
+            => entry != null && FarEnoughBack(n)
+               && Neighbours(graph, n).Any(x => FromEntry(x) < FromEntry(n) && !FarEnoughBack(x))
+               && !graph.Nodes.Values.Any(x => FromEntry(x) <= DestinationHoldNearMetres && IsScenerysLine(x)
+                                               && x.TaxiwayNames.Overlaps(n.TaxiwayNames));
+
+        // Further out: from the runway's line, or from an entry that lies along it or across another runway.
+        bool IsFurtherOut(TaxiNode n, TaxiNode than, double byMetres)
+            => Out(n) > Out(than) + byMetres || (entry != null && FromEntry(n) > FromEntry(than) + byMetres);
 
         TaxiNode? best = null;
-        double bestOff = MaxOffHeadingDegrees;
-        foreach (var back in NextOut(graph, line, Out))
+        double bestAway = double.MaxValue;
+        foreach (var stop in AroundTheAircraft(graph, start, IsFurtherOut, FromAircraft))
         {
-            double inward = NavigationCalculator.CalculateBearing(back.Latitude, back.Longitude, line.Latitude, line.Longitude);
-            double off = Math.Abs(((inward - aircraftHeadingTrue) % 360.0 + 540.0) % 360.0 - 180.0);
-            if (off > bestOff || MetresPast(line, inward, aircraftLat, aircraftLon) > RouteRunwayCrossings.StopPassedToleranceMetres)
-                continue;
+            if (stop.NodeId != start.NodeId && !string.IsNullOrEmpty(firstCleared) && !stop.TaxiwayNames.Contains(firstCleared)) continue;
+            if (!IsScenerysLine(stop) && (pickedHoldNodeId == 0 || stop.NodeId != pickedHoldNodeId) && !IsLastNodeFarEnoughBack(stop)) continue;
+            double away = FromAircraft(stop);
+            if (away >= bestAway || BehindTheStop(graph, stop, IsFurtherOut, aircraftLat, aircraftLon, aircraftHeadingTrue) is not { } back) continue;
             best = back;
-            bestOff = off;
+            bestAway = away;
         }
         return best ?? start;
     }
 
-    /// <summary>The nodes joined to <paramref name="node"/> that lie further from the runway, stands left out.</summary>
-    private static IEnumerable<TaxiNode> NextOut(TaxiGraph graph, TaxiNode node, Func<TaxiNode, double> distanceOut)
+    /// <summary>
+    /// <paramref name="start"/>, and what lies outward of it round the aircraft: the start can be the next node AHEAD, or one further on,
+    /// with the stop just under the nose.
+    /// </summary>
+    private static IEnumerable<TaxiNode> AroundTheAircraft(TaxiGraph graph, TaxiNode start,
+        Func<TaxiNode, TaxiNode, double, bool> isFurtherOut, Func<TaxiNode, double> fromAircraft)
+    {
+        var seen = new HashSet<int> { start.NodeId };
+        var next = new Queue<TaxiNode>();
+        next.Enqueue(start);
+        while (next.Count > 0)
+        {
+            var node = next.Dequeue();
+            yield return node;
+            foreach (var n in Neighbours(graph, node))
+                if (isFurtherOut(n, node, 0.5) && fromAircraft(n) <= RouteRunwayCrossings.RouteJoinMaxCrossTrackMetres
+                    && seen.Add(n.NodeId))
+                    next.Enqueue(n);
+        }
+    }
+
+    /// <summary>The node the aircraft came from to <paramref name="stop"/>, or null when it is past the stop or not facing it.</summary>
+    private static TaxiNode? BehindTheStop(TaxiGraph graph, TaxiNode stop, Func<TaxiNode, TaxiNode, double, bool> isFurtherOut,
+        double lat, double lon, double headingTrue)
+    {
+        TaxiNode? best = null;
+        double bestOff = MaxOffHeadingDegrees;
+        foreach (var back in Neighbours(graph, stop))
+        {
+            if (!isFurtherOut(back, stop, -0.5)) continue;
+            double inward = NavigationCalculator.CalculateBearing(back.Latitude, back.Longitude, stop.Latitude, stop.Longitude);
+            double off = Math.Abs(((inward - headingTrue) % 360.0 + 540.0) % 360.0 - 180.0);
+            if (off > bestOff || MetresPast(stop, inward, lat, lon) > RouteRunwayCrossings.StopPassedToleranceMetres) continue;
+            best = back;
+            bestOff = off;
+        }
+        return best;
+    }
+
+    /// <summary>The nodes joined to <paramref name="node"/>, stands left out.</summary>
+    private static IEnumerable<TaxiNode> Neighbours(TaxiGraph graph, TaxiNode node)
     {
         if (!graph.Adjacency.TryGetValue(node.NodeId, out var edges)) yield break;
-        double here = distanceOut(node);
         foreach (var edge in edges)
-            if (graph.Nodes.TryGetValue(edge.ToNodeId, out var n) && n.Type != TaxiNodeType.Parking && distanceOut(n) > here + 0.5)
+            if (graph.Nodes.TryGetValue(edge.ToNodeId, out var n) && n.Type != TaxiNodeType.Parking)
                 yield return n;
     }
 
-    // Facing the line: beyond a right angle the aircraft is leaving the runway, or was pushed there tail first.
+    /// <summary>A hold this close to the runway entry is its hold line whatever it is labelled.</summary>
+    public const double DestinationHoldNearMetres = 200.0;
+
+    /// <summary>Where no line is drawn, the stop is the last node at least this far from the runway entry.</summary>
+    public const double SyntheticBackoffMetres = 60.0;
+
+    // Facing the stop: beyond a right angle the aircraft is leaving the runway, or was pushed there tail first.
     private const double MaxOffHeadingDegrees = 90.0;
 
-    /// <summary>How far past the line the aircraft is, along the way in; negative short of it.</summary>
-    private static double MetresPast(TaxiNode line, double inwardBearing, double lat, double lon)
+    /// <summary>How far past the stop the aircraft is, along the way in; negative short of it.</summary>
+    private static double MetresPast(TaxiNode stop, double inwardBearing, double lat, double lon)
     {
-        double metres = TaxiGraph.FastDistanceMeters(line.Latitude, line.Longitude, lat, lon);
+        double metres = TaxiGraph.FastDistanceMeters(stop.Latitude, stop.Longitude, lat, lon);
         if (metres < 0.5) return 0.0;
-        double bearing = NavigationCalculator.CalculateBearing(line.Latitude, line.Longitude, lat, lon);
+        double bearing = NavigationCalculator.CalculateBearing(stop.Latitude, stop.Longitude, lat, lon);
         return metres * Math.Cos((bearing - inwardBearing) * Math.PI / 180.0);
     }
 }

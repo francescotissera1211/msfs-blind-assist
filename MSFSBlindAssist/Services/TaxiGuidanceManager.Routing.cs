@@ -534,6 +534,7 @@ public partial class TaxiGuidanceManager
             int settledStartNodeId = 0;
             // The start picked on the aircraft's own runway [RTE-37]; 0 for every other start.
             int runwayStartNodeId = 0;
+            bool startsAtHold = false;   // RouteStartAtHold: the first node lies behind the aircraft, at the far end of its own segment
 
             if (isCrossComponentRoute)
             {
@@ -740,16 +741,18 @@ public partial class TaxiGuidanceManager
                 return Fail("Could not find a nearby taxiway node.");
             }
 
-            // At the destination runway's own hold line the nearest node is the line itself, which a route that
-            // starts there cannot stop at: start one node back.
+            // Where the aircraft already waits for the destination runway the nearest node is the stop itself, which a
+            // route that starts there cannot stop at: start one node back.
             if (isRunwayDestination && !landingRolloutRoute && runwayStart == null && !attemptLeadIn
                 && string.IsNullOrEmpty(startTaxiwayName))
             {
                 var beforeLine = RouteStartAtHold.Find(_graph, startNode,
                     destinationName.StartsWith("Runway ", StringComparison.OrdinalIgnoreCase) ? destinationName.Substring(7).Trim() : null,
+                    _graph.Nodes.GetValueOrDefault(destinationNodeId), _holdingPointHoldNodeId, firstCleared,
                     aircraftLat, aircraftLon, headingTrue);
-                if (beforeLine.NodeId != startNode.NodeId)
-                    _guidanceLog.Info($"Route start at the runway's hold line {startNode.NodeId}: from node {beforeLine.NodeId} instead");
+                startsAtHold = beforeLine.NodeId != startNode.NodeId;
+                if (startsAtHold)
+                    _guidanceLog.Info($"Route start at the runway's hold {startNode.NodeId}: from node {beforeLine.NodeId} instead");
                 startNode = beforeLine;
             }
 
@@ -1355,7 +1358,7 @@ public partial class TaxiGuidanceManager
                 double startGapM = TaxiGraph.FastDistanceMeters(
                     aircraftLat, aircraftLon, firstRouteNode.Latitude, firstRouteNode.Longitude);
                 // A start picked on the aircraft's own runway is a roll along it, not a far-away route.
-                if (startGapM > RouteStartGate.FAR_START_WARN_M && _routeStartGapMeters <= 0.0)
+                if (startGapM > RouteStartGate.FAR_START_WARN_M && _routeStartGapMeters <= 0.0 && !startsAtHold)
                     routeStartWarning =
                         $"Warning: the route begins {FormatDistance(startGapM)} from your position.";
             }
@@ -3275,7 +3278,7 @@ public partial class TaxiGuidanceManager
         // ILS-critical-area holds run 90–107.5 m. 60 m is a conservative
         // middle ground that keeps the aircraft off the runway for any code
         // short of a full CAT II/III ILS hold.
-        const double SYNTHETIC_BACKOFF_M = 60.0;
+        const double SYNTHETIC_BACKOFF_M = RouteStartAtHold.SyntheticBackoffMetres;
         // Backoff reference: the point where the route MEETS THE RUNWAY — the destination
         // node — NOT the lineup point. For an ordinary full-length departure the two
         // coincide, so this is a no-op there. They diverge by hundreds of metres on three
@@ -4278,7 +4281,7 @@ public partial class TaxiGuidanceManager
     /// <summary>How far back along the route a destination hold found on runway pavement may move.</summary>
     private const double HOLD_OFF_PAVEMENT_LOOKBACK_M = 200.0;
     /// <summary>A hold this close (route distance) to the runway entry is its hold line whatever it is labelled.</summary>
-    private const double DEST_HOLD_NEAR_M = 200.0;
+    private const double DEST_HOLD_NEAR_M = RouteStartAtHold.DestinationHoldNearMetres;
     /// <summary>No hold further back than this (route distance) from the runway entry is the destination's hold line.</summary>
     private const double DEST_HOLD_MAX_BACK_M = 1000.0;
 
