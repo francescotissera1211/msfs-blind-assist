@@ -873,6 +873,8 @@ public partial class TaxiGuidanceManager
                 // reachability classes (PR #238 review, Task 7 Defect A) -- only DestinationNotConnected
                 // gets the named refusal; LeavingUnconnectedPosition still falls through to the generic
                 // message below, unchanged from before this fix.
+                // Asked now: the rollback puts back the graph from before this call, none on the session's first route.
+                bool atStand = _graph.IsAtStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading);
                 if (LoadRefusalRollback.ShouldRestore(reachability))
                 {
                     _guidanceLog.Info($"Reachability: refused dest=\"{destinationName}\" class={reachability} " +
@@ -881,7 +883,7 @@ public partial class TaxiGuidanceManager
                     if (reachability == ReachabilityClass.DestinationNotConnected)
                         return RouteReachabilityMessages.DestinationNotConnected(destinationName);
                 }
-                return Fail(_graph.IsAtStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading)
+                return Fail(atStand
                     ? $"You are already at {RouteReachabilityMessages.SpokenDestinationName(destinationName)}."
                     : "Could not calculate a route to the destination.");
             }

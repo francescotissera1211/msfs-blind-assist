@@ -163,7 +163,9 @@ public class RouteStartOnStandTests
         string routing = File.ReadAllText(System.IO.Path.Combine(RepoRoot(), "MSFSBlindAssist", "Services", "TaxiGuidanceManager.Routing.cs"));
         foreach (string call in routing.Split("FindNearestNodeInDirection(").Skip(1))
             Assert.Contains("excludeBridgeOnlyStandStubs: true", call[..Math.Min(300, call.IndexOf(';'))]);
-        Assert.Contains("_graph.IsAtStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading)", routing);
+        // Asked before the refusal's rollback, which puts back the graph from before this call (none on the session's first route).
+        int asked = routing.IndexOf("bool atStand = _graph.IsAtStand(destinationNodeId, aircraftLat, aircraftLon, aircraftHeading);", StringComparison.Ordinal);
+        Assert.InRange(asked, 0, routing.IndexOf("no route ac=", StringComparison.Ordinal));
     }
 
     private static string RepoRoot()
