@@ -150,8 +150,9 @@ public class A350NdWindowEfisTests
     private static readonly A350ArrivalRunways Tjsj = new("TJSJ", new[] { "08", "10", "26", "28" }, "10");
 
     /// <summary>The window on a zoomed Plan ND that draws <paramref name="nd"/>, with the aircraft's own runways and exits as given.</summary>
-    private static A350NdWindow WithRunways(A350ArrivalRunways? runways, A350LandingExits? exits = null, A350DrawCapture? nd = null) =>
-        new(_ => nd, _ => Task.FromResult(nd), _ => false, new A350NdInput(_ => { }), new SpeechCapture(), (_, _, _) => { },
+    private static A350NdWindow WithRunways(A350ArrivalRunways? runways, A350LandingExits? exits = null, A350DrawCapture? nd = null,
+        SpeechCapture? speech = null) =>
+        new(_ => nd, _ => Task.FromResult(nd), _ => false, new A350NdInput(_ => { }), speech ?? new SpeechCapture(), (_, _, _) => { },
             (_, mode) => mode ? A350BtvArming.PlanMode : A350BtvArming.ZoomRange, null, new Rows(),
             aircraftExits: () => Task.FromResult(exits), aircraftRunways: () => Task.FromResult(runways))
         {
@@ -188,6 +189,19 @@ public class A350NdWindowEfisTests
         using var form = WithRunways(null);
         await form.FillRunwaysAsync();
         Assert.Empty(RunwayBox(form).Items);
+    }
+
+    // Arm runway said nothing with no runway chosen (OMDB, 2026-12-27: the box was empty, the arrival's map not loaded).
+    [Theory]
+    [InlineData(true, "Choose a landing runway, then Arm runway.")]
+    [InlineData(false, "No landing runway is listed yet: press Read exits first.")]
+    public async Task Arm_runway_with_none_chosen_says_what_to_do(bool listed, string expected)
+    {
+        var speech = new SpeechCapture();
+        using var form = WithRunways(listed ? Tjsj with { Landing = null } : null, speech: speech);
+        await form.FillRunwaysAsync();
+        await form.ArmRunwayAsync();
+        Assert.Equal(new[] { expected }, speech.All);
     }
 
     // The owner, 2026-12-21: after Read exits the box "only shows the runway that is actually selected as the landing runway, so

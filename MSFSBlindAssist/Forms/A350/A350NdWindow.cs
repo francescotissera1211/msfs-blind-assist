@@ -147,13 +147,7 @@ public sealed class A350NdWindow : Form
         _armExit.Click += async (s, e) => await ArmExitAsync();
         _runways = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Landing runway", Width = 120, TabIndex = 3 };
         _armRunway = new Button { Text = "Arm runway", AutoSize = true, TabIndex = 4 };
-        _armRunway.Click += async (s, e) =>
-        {
-            int side = Side;
-            if (_runways.SelectedItem is string rwy)
-                await RunAsync(side, A350BtvArming.RunwaySteps(rwy, KnobNow(side, true), KnobNow(side, false), _runwaysAirport),
-                    $"Landing runway {rwy} set." + A350BtvArming.Back(KnobNow(side, true), KnobNow(side, false)));
-        };
+        _armRunway.Click += async (s, e) => await ArmRunwayAsync();
         _clearBtv = new Button { Text = "Clear BTV", AutoSize = true, TabIndex = 5 };
         _clearBtv.Click += async (s, e) => await ClearBtvAsync();
         _btvStatus = new TextBox { ReadOnly = true, AccessibleName = "BTV", Width = 300, TabIndex = 6 };
@@ -599,6 +593,19 @@ public sealed class A350NdWindow : Form
         _exits.Items.Clear();
         foreach (var e in read.Exits) _exits.Items.Add($"{e.Name}, {e.Metres} m");
         if (_exits.Items.Count > 0) _exits.SelectedIndex = chosen == null ? 0 : read.Exits.ToList().IndexOf(chosen);
+    }
+
+    internal async Task ArmRunwayAsync()
+    {
+        int side = Side;
+        if (_runways.SelectedItem is not string rwy)
+        {
+            _announcer.Announce(_runways.Items.Count > 0 ? "Choose a landing runway, then Arm runway."
+                : "No landing runway is listed yet: press Read exits first.");
+            return;
+        }
+        await RunAsync(side, A350BtvArming.RunwaySteps(rwy, KnobNow(side, true), KnobNow(side, false), _runwaysAirport),
+            $"Landing runway {rwy} set." + A350BtvArming.Back(KnobNow(side, true), KnobNow(side, false)));
     }
 
     private async Task ArmExitAsync()
