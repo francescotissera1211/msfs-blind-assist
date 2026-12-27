@@ -39,6 +39,9 @@ public class RouteStartAtHoldTests
     });
 
     private static TaxiRoute Load(double north, double heading = 180, bool cleared = true)
+        => LoadInto(north, heading, cleared).CurrentRoute!;
+
+    private static TaxiGuidanceManager LoadInto(double north, double heading = 180, bool cleared = true)
     {
         var graph = Field();
         var manager = new TaxiGuidanceManager(new SpeechCapture());
@@ -47,8 +50,21 @@ public class RouteStartAtHoldTests
             cleared ? new List<string> { "L" } : null,
             destinationHeading: 90, destinationThresholdLat: RunwayFixture.Lat(0), destinationThresholdLon: RunwayFixture.Lon(60),
             destinationHeadingTrue: 90, isRunwayDestination: true, prebuiltGraph: graph));
-        return manager.CurrentRoute!;
+        return manager;
     }
+
+    // The same day, live: the line lay 3 m behind, and "Sharp turn right onto taxiway L." came right before "Stop. Hold short of ...".
+    [Theory]
+    [InlineData(126)]
+    [InlineData(121)]
+    [InlineData(117)]
+    [InlineData(113)]
+    public void No_turn_is_called_to_a_line_already_reached(double north)
+        => Assert.Null(LoadInto(north).LastRouteInitialTurnCue);
+
+    [Fact]
+    public void Short_of_the_line_and_facing_the_other_way_the_turn_is_called()
+        => Assert.NotNull(LoadInto(300, heading: 0).LastRouteInitialTurnCue);
 
     private static double North(TaxiNode node) => Math.Round((node.Latitude - RunwayFixture.BaseLat) * RunwayFixture.M);
 

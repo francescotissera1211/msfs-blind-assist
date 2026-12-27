@@ -3802,6 +3802,15 @@ public partial class TaxiGuidanceManager : IDisposable
         LastRouteInitialTurnCue = null;
         if (_route == null || _route.Segments.Count == 0) return;
 
+        // A route calculated at the hold line it ends at (RouteStartAtHold): the aircraft holds there from the first frame, and the
+        // line, a few metres behind the nose, is nothing to turn to.
+        if (_route.Segments.Count == 1 && _route.Segments[0] is { IsHoldShortPoint: true, ToNode: { } line }
+            && TaxiGraph.FastDistanceMeters(lat, lon, line.Latitude, line.Longitude) < ARRIVAL_RADIUS_M)
+        {
+            _initialTurnSign = 0;
+            return;
+        }
+
         double initialErr = ComputeSteeringHeadingError(lat, lon, headingTrue);
         if (preferRampSide && _graph != null)
             initialErr = Navigation.RouteStartTurnCue.PreferRampSide(initialErr, lat, lon, headingTrue,
