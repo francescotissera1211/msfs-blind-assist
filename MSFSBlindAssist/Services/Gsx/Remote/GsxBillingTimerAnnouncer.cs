@@ -53,12 +53,13 @@ public sealed class GsxBillingTimerAnnouncer
     }
 
     /// <param name="billingPublished">
-    /// Whether GSX has published a <c>billing</c> key at all. A snapshot taken while
-    /// Couatl is still booting carries none (observed live: the key arrived as a
+    /// Whether the reading is one GSX's running engine published
+    /// (<c>GsxService.BillingPublished</c>). A snapshot taken while
+    /// Couatl is still booting carries no <c>billing</c> key (observed live: it arrived as a
     /// <c>/billing</c> patch within the same second), and baselining on that ABSENCE
     /// would make the first patch announce an already-running jetway as freshly
-    /// started. False = record nothing, baseline nothing; the first published reading
-    /// is the baseline.
+    /// started. A stopped engine's last patch is no reading either. False = record
+    /// nothing, baseline nothing; the first published reading is the baseline.
     /// </param>
     public IReadOnlyList<string> Update(GsxBilling billing, DateTime nowUtc, bool billingPublished = true)
     {

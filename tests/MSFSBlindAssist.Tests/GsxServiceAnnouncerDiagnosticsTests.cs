@@ -202,6 +202,23 @@ public class GsxServiceAnnouncerDiagnosticsTests
     }
 
     [Fact]
+    public void A_line_said_as_GSX_connects_is_no_tick_of_the_run()
+    {
+        var (a, lines) = Wired();
+        GsxServiceState Board(string state, string crew) => new()
+        {
+            Id = "Boarding", DisplayName = "Board", State = state, StateText = state, StatusText = crew,
+        };
+        Assert.Equal(new[] { "Board waiting for your action: close L1." },
+            a.Update(new[] { Board("performing", "waiting for your action: close L1") }));
+        a.Update(new[] { Board("performing", "waiting for your action: close L1") });
+        a.Update(new[] { Board("available", "") });
+
+        string summary = Assert.Single(lines, l => l.StartsWith("ev=summary", StringComparison.Ordinal));
+        Assert.Contains("ticks=2 spoke=0 silent=2", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_baseline_pass_emits_nothing_at_all()
     {
         // Connecting mid-turnaround is silent by design; the log must not imply otherwise.

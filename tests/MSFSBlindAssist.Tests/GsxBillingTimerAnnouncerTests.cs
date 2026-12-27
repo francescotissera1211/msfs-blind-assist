@@ -133,6 +133,14 @@ public class GsxBillingTimerAnnouncerTests
         Assert.True(MSFSBlindAssist.Services.GsxService.BillingPublished(state));
     }
 
+    // Pinned from the source text: building a GsxService reads the PC's own GSX files.
+    [Fact]
+    public void The_service_asks_whether_the_billing_is_a_running_engines()
+    {
+        string source = File.ReadAllText(Path.Combine(ClaudeContextBudgetTests.RepoRoot(), "MSFSBlindAssist", "Services", "GsxService.cs"));
+        Assert.Contains("_timerAnnouncer.Update(Billing, DateTime.UtcNow, BillingPublished(_state))", source, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Two_timers_sharing_a_subservice_are_tracked_separately()
     {
