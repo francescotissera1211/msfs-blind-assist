@@ -1046,11 +1046,8 @@ What the A350 says on its own, each with its own row in the A350 Monitor Manager
 - **Pictures stay pictures.** The charts and maps on the tablet and the OIS are pictures. The tapes, attitude and symbols on the PFD, ND, HUD, standby and system displays are read as the values and names they show, but for the symbols version 2 does not read yet and those not yet checked in version 2 (all are listed under Displays in [Special windows](#special-windows-5)).
 - **Options you have not fitted:** a control whose option is off says so when you press it, for example *"Fuel jettison is not fitted: the livery decides, and the tablet's Settings page shows it on its External tab."*: fuel jettison, the brake fans, the standby navigation display (*"Standby navigation display is not fitted: the livery decides, and the tablet's Settings page shows it on its Equipment tab."*) and the HUD.
 - **Not yet proven on version 2.** These are read or pressed as described above, but have not yet been tried in a flight on this version of the aircraft, so tell us how they go:
-  - the HUD in flight;
   - **Arm runway** in the ND window setting another runway: the one time it was tried, a taxiway's name lay on the runway's name and BA said so;
-  - the alpha protection and alpha max speeds (Shift+5) at a low speed, where the PFD's speed scale shows them;
-  - the pause when the autopilot drops under time compression;
-  - on the tablet, a failure that is armed or active.
+  - the pause when the autopilot drops under time compression.
 - **After an A350 update, and after some BA updates,** BA prepares the displays again (a few seconds on a fast PC, half a minute or more on an older one); leave BA open until it says the displays are ready. If a display stops reading after an update, report it.
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">
