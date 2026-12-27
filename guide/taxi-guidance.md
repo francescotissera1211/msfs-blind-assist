@@ -1013,7 +1013,7 @@ When you join the new taxiway you hear its name: *"Taxiway B."*
 
 ### Curves {#curves}
 
-A long bend gets one callout at its start, with its side and how far it turns in all: *"In 45 metres, left bend, 170 degrees."*, or *"In 80 metres, right bend onto taxiway J, 90 degrees."* when it leads onto another taxiway. After *"Left now."* its corners are not called one by one: you hear only the name of the taxiway you come onto, and *"Slow for turn."* if you are too fast. Keep following the tone round it.
+A long bend gets one callout at its start, with its side and how far it turns in all: *"In 45 metres, left bend, 170 degrees."*, or *"In 80 metres, right bend onto taxiway J, 90 degrees."* when it leads onto another taxiway. After *"Left now."* its corners are not called one by one. You still hear the name of the taxiway you come onto, *"Slow for turn."* if you are too fast, a taxiway you cross and a hold short coming up. Keep following the tone round it.
 
 Some taxiways bend gradually rather than turning at a junction. When the next 100 metres or so curve by 30 degrees or more, you hear *"Curving left."* or *"Curving right."* Follow the tone round the bend.
 
